@@ -311,7 +311,6 @@ CREATE TABLE transactions (
   cost_asset            TEXT,
   cost_amount           eur_amount,
   price_per_unit        eur_amount,
-  price_eur             eur_amount,
   fee_asset             TEXT,
   fee_amount            eur_amount,
   fee_eur               eur_amount,

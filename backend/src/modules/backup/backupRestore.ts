@@ -38,6 +38,24 @@ function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
 
+// Columnas que ya no existen (migración que las retiró): las copias anteriores
+// las traen y se descartan al restaurar en lugar de rechazar la copia.
+const RETIRED_COLUMNS: Partial<Record<BackupTable, readonly string[]>> = {
+  transactions: ['price_eur'], // 032 (#557): nunca tuvo datos.
+};
+
+function dropRetiredColumns(data: BackupData): BackupData {
+  const out = { ...data };
+  for (const [table, cols] of Object.entries(RETIRED_COLUMNS) as [BackupTable, readonly string[]][]) {
+    out[table] = data[table].map(row => {
+      const copy = { ...row };
+      for (const c of cols) delete copy[c];
+      return copy;
+    });
+  }
+  return out;
+}
+
 /** Comprueba que las columnas de la copia existen hoy: con una versión igual o anterior, siempre. */
 function checkColumns(data: BackupData, columns: Map<BackupTable, Set<string>>): void {
   for (const [table, rows] of Object.entries(data) as [BackupTable, BackupRow[]][]) {
@@ -118,7 +136,7 @@ async function mergeByIdOrName(client: PoolClient, table: 'networks' | 'wallets'
 /** Sustituye los datos por los de la copia, dentro de la transacción de `client`. */
 export async function replaceData(client: PoolClient, partial: Partial<BackupData>): Promise<void> {
   // Una copia previa de una versión anterior puede no tener las tablas nuevas.
-  const data = Object.fromEntries(BACKUP_TABLE_NAMES.map(t => [t, partial[t] ?? []])) as BackupData;
+  const data = dropRetiredColumns(Object.fromEntries(BACKUP_TABLE_NAMES.map(t => [t, partial[t] ?? []])) as BackupData);
   checkColumns(data, await tableColumns(client));
   for (const t of CLEAR_ORDER) await client.query(`DELETE FROM ${t}`);
 

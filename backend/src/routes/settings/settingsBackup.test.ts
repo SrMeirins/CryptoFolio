@@ -138,6 +138,30 @@ describe('routes/settings — copias de seguridad (#453)', () => {
     await pool.query('DELETE FROM backup_snapshots');
   });
 
+  it('una copia anterior con transactions.price_eur se restaura descartándola (#557)', async () => {
+    const file = (await request(app).post('/api/settings/backup').send({})).body;
+    expect(file.data.transactions.length).toBeGreaterThan(0);
+    expect(file.data.transactions[0]).not.toHaveProperty('price_eur');
+    file.schema = 31;
+    for (const t of file.data.transactions) t.price_eur = null;
+    const res = await request(app).post('/api/settings/backup/restore').send({ backup: file, confirm: true });
+    expect(res.status).toBe(200);
+    expect((await pool.query('SELECT count(*)::int AS n FROM transactions')).rows[0].n).toBe(file.data.transactions.length);
+    await pool.query('DELETE FROM backup_snapshots');
+  });
+
+  it('una copia previa guardada antes de la 032 se revierte descartando transactions.price_eur (#557)', async () => {
+    const file = (await request(app).post('/api/settings/backup').send({})).body;
+    for (const t of file.data.transactions) t.price_eur = null;
+    const id = (await pool.query(
+      `INSERT INTO backup_snapshots (schema, counts, data) VALUES (31, $1, $2) RETURNING id`,
+      [JSON.stringify(file.counts), JSON.stringify(file.data)])).rows[0].id;
+    const res = await request(app).post(`/api/settings/backup/snapshots/${id}/revert`).send({ confirm: true });
+    expect(res.status).toBe(200);
+    expect((await pool.query('SELECT count(*)::int AS n FROM transactions')).rows[0].n).toBe(file.data.transactions.length);
+    await pool.query('DELETE FROM backup_snapshots');
+  });
+
   it('una columna que la versión actual no conoce se rechaza', async () => {
     const file = (await request(app).post('/api/settings/backup').send({})).body;
     file.data.wallets[0].columna_rara = 1;
