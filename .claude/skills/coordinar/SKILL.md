@@ -51,7 +51,7 @@ Si `worker-start` falla, no lo repitas: sigue lo que imprime y `references/recov
 ## 4. Al despertar
 
 - **Pregunta del worker:** respóndela con `ORCA orchestration reply` solo si la respuesta sale de la issue o de la especificación. Si no, pregunta al autor.
-- **`worker_done`:** comprueba que el cuerpo de la PR tiene la sección «Revisiones» con las tres revisiones y la e2e completa (`gh pr view <N> --json body`); si falta, devuélvesela al worker con `send`. Después anota la PR y su resumen y libera el worker si sigue abierto. Si no hay ninguna revisión en curso, prepara esta.
+- **`worker_done`:** comprueba que el cuerpo de la PR tiene la sección «Revisiones» con las tres revisiones y la e2e completa (`gh pr view <N> --json body`); si falta, devuélvesela al worker con `send`. Después anota la PR y su resumen. El worker sigue abierto hasta el merge, para recibir los cambios que pida el autor. Si no hay ninguna revisión en curso, prepara esta.
 - **Escalado o fallo:** sigue la guía de Orca y avisa al autor con el motivo.
 
 ## 5. Preparar la revisión in situ (checkout principal)
@@ -64,7 +64,8 @@ Las revisiones van de una en una, en el checkout principal, contra el stack del 
 4. Entrega al autor el resumen del worker y el enlace de la PR, y espera su revisión.
 5. Los cambios que pida se envían a ese worker con `ORCA orchestration send --to dispatch:<id>`. Si el worker ya cerró, se aplican en esta sesión con `/issue <N>`, que retoma la rama.
 6. El merge sigue la fase 5 de `/issue`: la e2e completa ya la pasó el worker en su stack demo, así que aquí solo se vigila el CI, salvo que la revisión o un rebase cambien código (entonces se repite en el stack de `make demo`, nunca en el del autor). Después, doble confirmación.
-7. Después del merge, vuelve a `main` y ejecuta `make rebuild`. Si queda hueco, vuelve al paso 1.
+7. Después del merge, vuelve a `main` y ejecuta `make rebuild`.
+8. Limpieza en Orca: el menú solo muestra lo que está en ejecución. Libera el worker (`ORCA orchestration worker-release --dispatch <id>`) y, si su worktree no tiene cambios, contenedores `cf-wt-<N>` ni volúmenes, quítalo con `ORCA worktree rm --worktree path:<ruta>`. Lo mismo al abandonar una issue. No toques workers ni worktrees de otros proyectos. Si queda hueco, vuelve al paso 1.
 
 ## Prohibido
 
