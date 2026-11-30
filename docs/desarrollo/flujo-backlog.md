@@ -199,6 +199,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
 - **Revisión:** siempre de una en una. Se hace en el checkout principal, contra tu stack con tus datos reales, cambiando a la rama de la PR. Como tu ritmo de revisión marca el ritmo de todo el flujo, no hay más de dos PR por delante de la que estás revisando.
 - **e2e completa por turnos:** la ejecuta cada worker en su stack de demostración; un fichero de bloqueo fuera del repositorio impide que dos se ejecuten a la vez. El coordinador no la repite: solo vigila el CI.
 - **Rebase:** cuando se fusiona una PR, el worker o la sesión que tenga la siguiente rebasa su rama sobre `main` antes de pasar la PR a lista.
+- **Limpieza en Orca:** el menú de Orca solo muestra lo que está en ejecución. Tras el merge, o al abandonar una issue, el coordinador libera el worker y quita su worktree, después de comprobar que no tiene cambios, contenedores ni volúmenes.
 
 ### Autorización
 
