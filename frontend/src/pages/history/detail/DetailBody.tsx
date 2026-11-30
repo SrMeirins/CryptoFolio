@@ -69,7 +69,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
       )}
       <Section title="Flujo FIFO (EUR, como Fiscal)">
         <div className="space-y-3">
-          <FifoFlow tx={tx} fifo={data.fifo} onOpen={onOpen} />
+          <FifoFlow tx={tx} fifo={data.fifo} lots={data.lots} onOpen={onOpen} />
           <FifoHelp tx={tx} />
         </div>
       </Section>

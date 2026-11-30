@@ -44,7 +44,7 @@ function LotButton({ id, name, many = false }: { id: string; name: string; many?
 const VISIBLE_LOTS = 3
 
 /** Un lote de «Salen de»: cuándo se adquirió, dónde está, de dónde viene y su coste. */
-function SourceLot({ c, onOpen }: { c: TransactionDetail['fifo']['consumed'][number]; onOpen: (id: string) => void }) {
+function SourceLot({ c, onOpen, button }: { c: TransactionDetail['fifo']['consumed'][number]; onOpen: (id: string) => void; button: boolean }) {
   const origin = lotOrigin(c)
   return (
     <li className="px-3 py-1.5">
@@ -60,18 +60,36 @@ function SourceLot({ c, onOpen }: { c: TransactionDetail['fifo']['consumed'][num
         </span>
       </div>
       {origin.note && <p className="mt-0.5 text-fg-subtle">{origin.note}</p>}
-      <div className="mt-0.5">
-        <LotButton id={c.lot_id} name={`${formatAmount(c.quantity ?? 0, 8)} ${c.asset} adquiridos el ${fmtDate(c.opened_at).date} en ${c.wallet_name}`} />
-      </div>
+      {button && (
+        <div className="mt-0.5">
+          <LotButton id={c.lot_id} name={`${formatAmount(c.quantity ?? 0, 8)} ${c.asset} adquiridos el ${fmtDate(c.opened_at).date} en ${c.wallet_name}`} />
+        </div>
+      )}
     </li>
   )
 }
 
-export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail['fifo']; onOpen: (id: string) => void }) {
+export function FifoFlow({ tx, fifo, lots = [], onOpen }: {
+  tx: Tx; fifo: TransactionDetail['fifo']
+  /** Lotes lógicos (#556): un solo botón «Ver la vida» por lote lógico. */
+  lots?: TransactionDetail['lots']
+  onOpen: (id: string) => void
+}) {
   const summary = flowSummary(fifo)
   if (fifo.consumed.length === 0 && fifo.opened.length === 0) return <p className="text-xs text-fg-subtle">{summary}</p>
   const groups = sourceGroups(fifo, tx)
   const dests = flowDestinations(fifo)
+  // Un botón por lote lógico, en el primer sitio del diagrama donde aparece.
+  const rootOf = new Map(lots.flatMap(l => l.lot_ids.map(id => [id, l.root_lot_id] as const)))
+  const seen = new Set<string>()
+  const firstOf = (lotId: string) => {
+    const root = rootOf.get(lotId) ?? lotId
+    if (seen.has(root)) return false
+    seen.add(root)
+    return true
+  }
+  const sourceButtons = new Set(groups.flatMap(g => g.lots).filter(c => firstOf(c.lot_id)).map(c => c.id))
+  const destButtons = new Set(dests.filter(d => d.lotIds.length > 0 && firstOf(d.lotIds[0])).map(d => d.key))
   return (
     <figure className="space-y-2 text-xs">
       <figcaption className="text-fg">{summary}</figcaption>
@@ -87,7 +105,7 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                 </div>
                 <p className="px-3 text-fg-subtle">{g.explanation}{g.lots.length > 1 ? ` De ${g.lots.length} lotes, los más antiguos primero.` : ''}</p>
                 <ol className="mt-1.5 divide-y divide-border border-t border-border">
-                  {g.lots.slice(0, VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} />)}
+                  {g.lots.slice(0, VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} button={sourceButtons.has(c.id)} />)}
                 </ol>
                 {g.lots.length > VISIBLE_LOTS && (
                   <details className="border-t border-border">
@@ -95,7 +113,7 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                       Ver los otros {g.lots.length - VISIBLE_LOTS} lotes
                     </summary>
                     <ol className="divide-y divide-border border-t border-border">
-                      {g.lots.slice(VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} />)}
+                      {g.lots.slice(VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} button={sourceButtons.has(c.id)} />)}
                     </ol>
                   </details>
                 )}
@@ -123,7 +141,7 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                   {d.neutral ? 'Sin efecto fiscal' : d.kind === 'nuevo' ? 'Entra en tu cartera con su coste' : 'Sale de tu cartera: tiene ganancia o pérdida'}
                   {d.lotIds.length > 1 ? ` · ${d.lotIds.length} lotes, cada uno con la fecha y el coste de su compra` : ''}
                 </p>
-                {d.lotIds.length > 0 && (
+                {destButtons.has(d.key) && (
                   <div className="mt-0.5">
                     <LotButton id={d.lotIds[0]} many={d.lotIds.length > 1} name={`${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`} />
                   </div>

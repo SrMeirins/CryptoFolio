@@ -78,10 +78,11 @@ describe('detalle de una transacción (#373)', () => {
 
   it('venta: vida del lote consumido (#556), con la compra de origen y todas las operaciones que lo usaron', async () => {
     const d = await detalle('sell');
-    const lot = d.fifo.consumed[0].lot;
-    expect(lot).toMatchObject({ quantity_original: 100, quantity_remaining: 50 });
-    expect(lot.consumed_by.map((c: { transaction_id: string; role: string }) => [c.transaction_id, c.role]))
-      .toEqual([[ids.sell, 'venta'], [ids.transfer, 'traslado']]);
+    // Lote lógico de la compra: 100 adquiridos, 50 sin usar en el exchange y la venta entre sus usos.
+    expect(d.lots).toHaveLength(1);
+    expect(d.lots[0]).toMatchObject({ quantity: 100, remaining: 50, origin: { transaction_id: ids.buy, operation_type: 'BUY' } });
+    expect(d.lots[0].remaining_by_wallet).toEqual([{ wallet_name: 'Exchange', quantity: 50 }]);
+    expect(d.lots[0].uses.map((c: { transaction_id: string; role: string }) => [c.transaction_id, c.role])).toContainEqual([ids.sell, 'venta']);
   });
 
   it('traslado sin efecto fiscal: sin desglose (#556)', async () => {
@@ -92,7 +93,7 @@ describe('detalle de una transacción (#373)', () => {
     const d = await detalle('buy');
     expect(d.fifo.opened).toHaveLength(1);
     expect(d.fifo.opened[0]).toMatchObject({ asset: 'XRP', quantity_original: 100, quantity_remaining: 50 });
-    expect(d.fifo.opened[0].consumed_by.map((c: { transaction_id: string }) => c.transaction_id)).toEqual([ids.sell, ids.transfer]);
+    expect(d.lots[0].uses.map((c: { transaction_id: string }) => c.transaction_id)).toContain(ids.sell);
     expect(d.fiscal_years).toEqual([]);
   });
 

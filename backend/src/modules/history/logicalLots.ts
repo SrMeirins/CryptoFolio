@@ -29,6 +29,9 @@ export interface TreeLot {
   timestamp: string;
   /** Wallet de destino de la operación que abrió el lote (en un traspaso). */
   destination_wallet_id: string | null;
+  /** Cantidad de la operación que abrió el lote: en un traspaso, lo traspasado. */
+  tx_amount: number;
+  created_at: string;
 }
 
 /** Consumo de un lote del árbol. */
@@ -47,8 +50,6 @@ export interface TreeConsumption {
   fee_asset: string | null;
   cost_asset: string | null;
   lot_asset: string;
-  /** La misma operación abre un lote hijo de este: es un traspaso o una reubicación, no un uso. */
-  has_child: boolean;
 }
 
 export interface RouteStep {
@@ -97,6 +98,32 @@ export interface LogicalLot {
 
 const EPS = 1e-9;
 
+/**
+ * Tipo de cada lote hijo: traspaso si está en la wallet de destino de su
+ * operación y forma parte de lo traspasado; si no, reubicación del FIFO global.
+ * En un traspaso cuya comisión se paga con un lote de la propia wallet de
+ * destino, el motor reubica primero (al consumir la comisión) y traslada
+ * después: los últimos hijos creados en destino, hasta la cantidad de la
+ * operación, son el traspaso.
+ */
+function moveKinds(children: readonly TreeLot[]): Map<string, 'traspaso' | 'reubicacion'> {
+  const kinds = new Map<string, 'traspaso' | 'reubicacion'>();
+  const byTx = new Map<string, TreeLot[]>();
+  for (const l of children) {
+    if (l.wallet_id !== l.destination_wallet_id) { kinds.set(l.id, 'reubicacion'); continue; }
+    byTx.set(l.tx_id, [...(byTx.get(l.tx_id) ?? []), l]);
+  }
+  for (const lots of byTx.values()) {
+    let left = lots[0].tx_amount;
+    for (const l of [...lots].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())) {
+      const moved = left > EPS;
+      kinds.set(l.id, moved ? 'traspaso' : 'reubicacion');
+      if (moved) left -= l.quantity_original;
+    }
+  }
+  return kinds;
+}
+
 /** Funde el árbol de una raíz en su lote lógico. Pura: los datos llegan ya leídos. */
 export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], consumptions: readonly TreeConsumption[]): LogicalLot | null {
   const tree = lots.filter(l => l.root_id === rootId);
@@ -105,9 +132,14 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
   const byId = new Map(tree.map(l => [l.id, l]));
 
   // Dónde siguen las unidades sin usar.
-  const where = new Map<string, number>();
-  for (const l of tree) if (l.quantity_remaining > EPS) where.set(l.wallet_name, (where.get(l.wallet_name) ?? 0) + l.quantity_remaining);
-  const remaining_by_wallet = [...where].map(([wallet_name, quantity]) => ({ wallet_name, quantity })).sort((a, b) => b.quantity - a.quantity);
+  const where = new Map<string, { wallet_name: string; quantity: number }>();
+  for (const l of tree) {
+    if (l.quantity_remaining <= EPS) continue;
+    const w = where.get(l.wallet_id) ?? { wallet_name: l.wallet_name, quantity: 0 };
+    w.quantity += l.quantity_remaining;
+    where.set(l.wallet_id, w);
+  }
+  const remaining_by_wallet = [...where.values()].sort((a, b) => b.quantity - a.quantity);
   const remaining = remaining_by_wallet.reduce((s, w) => s + w.quantity, 0);
 
   // Recorrido: la raíz y cada lote hijo, agrupados por operación, tipo y destino.
@@ -115,11 +147,13 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
     transaction_id: root.tx_id, operation_type: root.operation_type, timestamp: root.timestamp,
     kind: 'origen', from_wallet: null, to_wallet: root.wallet_name, quantity: root.quantity_original,
   }];
+  const children = tree.filter(x => x.id !== rootId);
+  const kinds = moveKinds(children);
   const steps = new Map<string, RouteStep>();
-  for (const l of [...tree].filter(x => x.id !== rootId).sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())) {
+  for (const l of [...children].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())) {
     const parent = l.origin_lot_id ? byId.get(l.origin_lot_id) : undefined;
-    const kind = l.wallet_id === l.destination_wallet_id ? 'traspaso' : 'reubicacion';
-    const key = `${l.tx_id}|${kind}|${l.wallet_name}`;
+    const kind = kinds.get(l.id) ?? 'reubicacion';
+    const key = `${l.tx_id}|${kind}|${parent?.wallet_id ?? ''}|${l.wallet_id}`;
     const prev = steps.get(key);
     if (prev) { prev.quantity += l.quantity_original; continue; }
     const step: RouteStep = {
@@ -133,9 +167,19 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
   // Usos: consumos con efecto fiscal y salidas sin efecto que no abren lote hijo.
   // Un mismo consumo repartido entre varios lotes del árbol suma en una línea.
   const uses = new Map<string, LotUseAgg>();
+  // Un consumo sin efecto que abre un hijo con su cantidad es un traspaso o una
+  // reubicación: no es un uso. Uno a uno, para que una comisión sumada al coste
+  // igual a lo traspasado del mismo lote no se confunda con él.
+  const freeChildren = [...children];
+  const takeChild = (c: TreeConsumption) => {
+    const i = freeChildren.findIndex(h => h.origin_lot_id === c.lot_id && h.tx_id === c.tx_id && Math.abs(h.quantity_original - c.quantity) <= EPS);
+    if (i < 0) return false;
+    freeChildren.splice(i, 1);
+    return true;
+  };
   for (const c of consumptions) {
     if (!byId.has(c.lot_id)) continue;
-    if (c.fiscal_event_type === 'NONE' && c.has_child) continue;
+    if (c.fiscal_event_type === 'NONE' && takeChild(c)) continue;
     let role = consumptionRole(c.operation_type, c.tx_asset, c.fiscal_event_type,
       { consumedAsset: c.lot_asset, feeAsset: c.fee_asset, costAsset: c.cost_asset });
     // Comisión de red sumada al coste (#532): sale de un traspaso sin abrir lote.
@@ -201,7 +245,8 @@ export async function getLogicalLots(db: Queryable, lotIds: readonly string[]): 
        SELECT h.id, b.root_id, b.depth + 1 FROM fifo_lots h JOIN baja b ON h.origin_lot_id = b.id WHERE b.depth < $2
      )
      SELECT b.root_id, l.id, l.origin_lot_id, l.asset, l.quantity_original, l.quantity_remaining, l.opened_at,
-       l.wallet_id, w.name AS wallet_name, t.id AS tx_id, t.operation_type, t.timestamp, t.destination_wallet_id
+       l.wallet_id, w.name AS wallet_name, t.id AS tx_id, t.operation_type, t.timestamp, t.destination_wallet_id,
+       t.amount AS tx_amount, l.created_at
      FROM baja b JOIN fifo_lots l ON l.id = b.id
      JOIN wallets w ON w.id = l.wallet_id
      JOIN transactions t ON t.id = l.open_transaction_id
@@ -211,16 +256,13 @@ export async function getLogicalLots(db: Queryable, lotIds: readonly string[]): 
     quantity_original: num(r.quantity_original), quantity_remaining: num(r.quantity_remaining),
     opened_at: r.opened_at, wallet_id: r.wallet_id, wallet_name: r.wallet_name,
     tx_id: r.tx_id, operation_type: r.operation_type, timestamp: r.timestamp, destination_wallet_id: r.destination_wallet_id,
+    tx_amount: num(r.tx_amount), created_at: r.created_at,
   }));
 
   const consRows = (await db.query(
     `SELECT c.id, c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
        tw.name AS tx_wallet_name, c.quantity_consumed, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name,
-       t.fee_asset, t.cost_asset, l.asset AS lot_asset,
-       -- Traspaso o reubicación: la misma operación abre un hijo con la misma cantidad.
-       -- Una comisión sumada al coste sale del mismo lote sin hijo propio.
-       EXISTS (SELECT 1 FROM fifo_lots ch WHERE ch.origin_lot_id = c.lot_id
-         AND ch.open_transaction_id = c.consuming_transaction_id AND ch.quantity_original = c.quantity_consumed) AS has_child
+       t.fee_asset, t.cost_asset, l.asset AS lot_asset
      FROM fifo_lot_consumptions c
      JOIN fifo_lots l ON l.id = c.lot_id
      JOIN transactions t ON t.id = c.consuming_transaction_id
@@ -233,7 +275,6 @@ export async function getLogicalLots(db: Queryable, lotIds: readonly string[]): 
     tx_wallet_name: r.tx_wallet_name, quantity: num(r.quantity_consumed),
     gain_loss_eur: r.gain_loss_eur === null ? null : num(r.gain_loss_eur), fiscal_event_type: r.fiscal_event_type,
     destination_name: r.destination_name, fee_asset: r.fee_asset, cost_asset: r.cost_asset, lot_asset: r.lot_asset,
-    has_child: !!r.has_child,
   }));
 
   return rootIds.map(id => aggregateLogicalLot(id, lots, consumptions)).filter((x): x is LogicalLot => !!x);

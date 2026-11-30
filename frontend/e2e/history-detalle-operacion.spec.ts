@@ -213,8 +213,10 @@ test('traspaso de una compra entera: un solo lote, sin usar y con el traspaso en
   await expect(vida).not.toContainText('Sin usar 98 de 98')
   await expect(vida.getByText('Esta operación')).toHaveCount(1)
   await expect(vida.getByRole('list', { name: 'Recorrido del lote' })).toContainText('traspasa 100 de Wallet A a Wallet B')
-  // «Van a» agrupa los dos lotes hijos y su botón lleva al mismo lote lógico.
-  await dialog.getByRole('button', { name: /^Ver estos lotes en Vida del lote: traslado a Wallet B/ }).click()
+  // Un solo botón «Ver la vida» para el lote lógico, aunque el motor lo parta en dos lotes hijos.
+  const figura = dialog.getByRole('figure')
+  await expect(figura.getByRole('button', { name: /^Ver (la vida de este lote|estos lotes en Vida del lote)/ })).toHaveCount(1)
+  await figura.getByRole('button', { name: /^Ver la vida de este lote/ }).click()
   await expect(vida.locator('[data-lot-ids~="hijo0"]')).toBeFocused()
 })
 

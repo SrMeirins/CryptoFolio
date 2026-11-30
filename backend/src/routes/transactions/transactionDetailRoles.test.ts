@@ -140,8 +140,11 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
   it('una compra dice quién consumió su lote, con papel y destino; un lote nacido en ella no tiene origen', async () => {
     const d = await detalle('buyA');
     expect(d.fifo.opened[0].source).toBeNull();
-    const by = d.fifo.opened[0].consumed_by.map((c: { role: string; destination_name: string; quantity: number }) => [c.role, c.destination_name, c.quantity]);
-    expect(by).toEqual(expect.arrayContaining([['comision_red', 'Fría', 1], ['traslado', 'Fría', 9]]));
+    // Lote lógico (#556): la comisión de red es un uso; el traslado va al recorrido.
+    const lot = d.lots[0];
+    expect(lot.uses.map((c: { role: string; quantity: number }) => [c.role, c.quantity])).toEqual([['comision_red', 1]]);
+    expect(lot.route.map((r: { kind: string; to_wallet: string; quantity: number }) => [r.kind, r.to_wallet, r.quantity])).toEqual([['origen', 'Exchange', 10], ['traspaso', 'Fría', 9]]);
+    expect(lot).toMatchObject({ used: 1, remaining: 9, consistent: true });
   });
 
   it('la comisión de red pagada con un lote de otra wallet reubica esa cantidad: no es un segundo traslado (#556)', async () => {
@@ -151,8 +154,10 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     expect(roles.filter((r: unknown[]) => r[0] === 'traslado')).toHaveLength(1);
     // En la vida del lote del exchange, la misma reubicación con su destino.
     const ex = d.fifo.consumed.find((c: { role: string }) => c.role === 'reubicacion');
-    const usos = ex.lot.consumed_by.map((u: { role: string; destination_name: string }) => [u.role, u.destination_name]).sort();
-    expect(usos).toEqual([['reubicacion', 'Otra'], ['traslado', 'Fría']]);
+    // En el lote lógico del exchange, la reubicación y el traspaso van al recorrido; no son usos.
+    const lot = d.lots.find((l: { lot_ids: string[] }) => l.lot_ids.includes(ex.lot_id));
+    expect(lot.route.map((r: { kind: string; to_wallet: string }) => [r.kind, r.to_wallet])).toEqual([['origen', 'Exchange'], ['reubicacion', 'Otra'], ['traspaso', 'Fría']]);
+    expect(lot.uses).toEqual([]);
     // Y en la cadena del lote reubicado, el paso es una reubicación, no un traspaso.
     const reubicado = d.fifo.opened.find((l: { wallet_name: string }) => l.wallet_name === 'Otra');
     expect(reubicado.chain.map((c: { kind: string }) => c.kind)).toEqual(['origen', 'reubicacion']);
@@ -166,9 +171,9 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     expect(roles).toEqual(expect.arrayContaining([['BNB', 'comision'], ['SINT', 'venta']]));
     // Y en la vida del lote, desde la compra de BNB y desde la propia venta, el mismo papel.
     const compra = await detalle('buyBnb');
-    expect(compra.fifo.opened[0].consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
-    const bnb = d.fifo.consumed.find((c: { asset: string }) => c.asset === 'BNB');
-    expect(bnb.lot.consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
+    expect(compra.lots[0].uses.map((u: { role: string }) => u.role)).toEqual(['comision']);
+    const bnb = d.lots.find((l: { asset: string }) => l.asset === 'BNB');
+    expect(bnb.uses.map((u: { role: string }) => u.role)).toEqual(['comision']);
   });
 
   it('la vida del lote sigue la cadena real de origin_lot_id: compra, traspaso 1 y traspaso 2 (#556)', async () => {
@@ -185,7 +190,7 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const t2 = await detalle('traspaso2');
     expect(t2.fifo.opened[0].source.id).toBe(ids.traspaso1);
     expect(t2.fifo.opened[0].chain.map((s: { transaction_id: string }) => s.transaction_id)).toEqual([ids.compraCadena, ids.traspaso1, ids.traspaso2]);
-    expect(t2.fifo.opened[0].consumed_by[0]).toMatchObject({ transaction_id: ids.ventaCadena, role: 'venta', tx_wallet_name: 'Fría', gain_loss_eur: 4 });
+    expect(t2.lots[0].uses[0]).toMatchObject({ transaction_id: ids.ventaCadena, role: 'venta', tx_wallet_name: 'Fría', gain_loss_eur: 4 });
   });
 
   it('dos consumos iguales del mismo lote: una reubicación y un traslado, uno a uno (#556)', async () => {
@@ -198,7 +203,8 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const d = await detalle('retiroCoste');
     const roles = d.fifo.consumed.map((c: { role: string; quantity: number; fiscal_event_type: string }) => [c.role, c.quantity, c.fiscal_event_type]);
     expect(roles).toEqual(expect.arrayContaining([['comision_red', 1, 'NONE'], ['traslado', 2, 'NONE']]));
-    // También en la vida del lote.
-    expect(d.fifo.consumed[0].lot.consumed_by.map((u: { role: string }) => u.role).sort()).toEqual(['comision_red', 'traslado']);
+    // En el lote lógico, la comisión sumada al coste es un uso sin efecto fiscal; lo traspasado, recorrido.
+    expect(d.lots[0].uses).toEqual([expect.objectContaining({ role: 'comision_red', quantity: 1, fiscal_event_type: 'NONE' })]);
+    expect(d.lots[0].route.map((r: { kind: string; quantity: number }) => [r.kind, r.quantity])).toEqual([['origen', 3], ['traspaso', 2]]);
   });
 });
