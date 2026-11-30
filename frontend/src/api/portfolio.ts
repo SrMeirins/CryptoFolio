@@ -481,6 +481,8 @@ export interface TransactionDetail {
       fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
       /** Papel del consumo en esta operación y destino de un traslado (#405). */
       role: ConsumptionRole; destination_name: string | null
+      /** Vida del lote consumido (#556): cantidad y todas las operaciones que lo usaron, esta incluida. */
+      lot: LotLife
     }[]
     /** Totales de los consumos con efecto fiscal. */
     totals: { cost_eur: number; proceeds_eur: number; gain_loss_eur: number }
@@ -506,6 +508,25 @@ export interface TransactionDetail {
   }
   onchain: { tx_hash: string | null; address: string | null; network: string | null; tx_url: string | null; address_url: string | null }
   fiscal_years: number[]
+  /** Desglose fiscal de cada consumo con efecto fiscal (#556), con la misma lógica que Fiscal. */
+  fiscal: FiscalBreakdownRow[]
+}
+
+/** Uso de un lote FIFO (#556). */
+export interface LotLife {
+  quantity_original: number | null; quantity_remaining: number | null
+  consumed_by: {
+    transaction_id: string; operation_type: string; timestamp: string; quantity: number | null
+    fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+  }[]
+}
+
+/** Valor y gastos de transmisión y de adquisición de un consumo (#556): transmisión - gastos - adquisición - gastos = resultado. */
+export interface FiscalBreakdownRow {
+  consumption_id: string; asset: string; quantity: number; acquired_at: string
+  transmission_eur: number; transmission_fees_eur: number
+  acquisition_eur: number; acquisition_fees_eur: number
+  gain_loss_eur: number
 }
 
 /** Importe en ambas monedas (#376): el cambio EUR ↔ USD no pide nada nuevo. */

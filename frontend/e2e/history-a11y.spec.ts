@@ -46,7 +46,7 @@ test('panel de detalle (#373): se abre con teclado, navega y Esc devuelve el foc
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Cerrar el detalle' })).toBeFocused()
   await expect(page).toHaveURL(/[?&]tx=/)
-  await expect(dialog.getByRole('heading', { name: 'Trazabilidad FIFO (EUR, como Fiscal)' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Flujo FIFO (EUR, como Fiscal)' })).toBeVisible()
   const titulo = await dialog.getByRole('heading', { level: 2 }).textContent()
 
   // Siguiente cambia de transacción sin cerrar el panel; Anterior vuelve.
@@ -76,7 +76,7 @@ test('panel de detalle (#373): una operación relacionada se abre en el mismo pa
   if (await ver.count() === 0) return // sin ventas en estos datos
   await ver.click()
   const dialog = page.getByRole('dialog')
-  const fifo = dialog.locator('section', { has: page.getByRole('heading', { name: /Trazabilidad FIFO/ }) })
+  const fifo = dialog.locator('section', { has: page.getByRole('heading', { name: /Flujo FIFO/ }) })
   const origen = fifo.getByRole('button').first()
   if (await origen.count() === 0) return
   const antes = page.url()
