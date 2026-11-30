@@ -6,7 +6,7 @@ import { flowDestinations, flowSummary, lotOrigin, sourceGroups } from './fifoFl
 type Fifo = TransactionDetail['fifo']
 type Consumed = Fifo['consumed'][number]
 type Opened = Fifo['opened'][number]
-const life = { quantity_original: 1, quantity_remaining: 0, consumed_by: [] }
+const life = { quantity_original: 1, quantity_remaining: 0, chain: [], consumed_by: [] }
 const BUY = { id: 'buy', operation_type: 'BUY', timestamp: '2025-01-01T00:00:00Z' }
 const consumo = (o: Partial<Consumed>): Consumed => ({
   id: 'c', lot_id: 'l', asset: 'AAA', wallet_name: 'Exchange', opened_at: '2025-01-01T00:00:00Z', origin: BUY,
@@ -14,7 +14,7 @@ const consumo = (o: Partial<Consumed>): Consumed => ({
 })
 const lote = (o: Partial<Opened>): Opened => ({
   id: 'n', asset: 'AAA', wallet_name: 'Fría', opened_at: '2025-01-01T00:00:00Z', is_closed: false,
-  quantity_original: 1, quantity_remaining: 1, price_per_unit_eur: 1, fee_eur: 0, source: null, consumed_by: [], ...o,
+  quantity_original: 1, quantity_remaining: 1, price_per_unit_eur: 1, fee_eur: 0, source: null, chain: [], consumed_by: [], ...o,
 })
 const fifo = (consumed: Consumed[], opened: Opened[] = []): Fifo => ({ consumed, opened, totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 } })
 

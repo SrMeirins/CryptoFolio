@@ -29,9 +29,10 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await tx('retiro', { operation_type: 'WITHDRAW', timestamp: '2026-01-11T10:00:00Z', asset: 'SINT', amount: 14, amount_net: 14,
       fee_asset: 'SINT', fee_amount: 1, wallet_id: ex, destination_wallet_id: cold });
 
-    const lot = async (open: string, wallet: string, qty: number, remaining: number) => (await pool.query(
-      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id)
-       VALUES ('SINT', $1, $2, $1, 1, 0, $3, $4, $5) RETURNING id`, [qty, remaining, open, opened, wallet])).rows[0].id;
+    // Un lote trasladado apunta a su lote de origen (origin_lot_id), como hace el motor.
+    const lot = async (open: string, wallet: string, qty: number, remaining: number, origin: string | null = null) => (await pool.query(
+      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id, origin_lot_id)
+       VALUES ('SINT', $1, $2, $1, 1, 0, $3, $4, $5, $6) RETURNING id`, [qty, remaining, open, opened, wallet, origin])).rows[0].id;
     const consume = (lotId: string, qty: number, proceeds: number, gain: number, event: string) => pool.query(
       `INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
        VALUES ($1, $2, $3, $3, $4, $5, $6, NOW())`, [lotId, ids.retiro, qty, proceeds, gain, event]);
@@ -40,8 +41,8 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await consume(a, 1, 1.004, 0.004, 'GAIN');   // comisión de red
     await consume(a, 9, 9, 0, 'NONE');           // traslado
     await consume(b, 5, 5, 0, 'NONE');           // traslado
-    await lot(ids.retiro, cold, 9, 9);
-    await lot(ids.retiro, cold, 5, 5);
+    await lot(ids.retiro, cold, 9, 9, a);
+    await lot(ids.retiro, cold, 5, 5, b);
 
     // Retiro cuya comisión de red sale, por el FIFO global, de un lote más
     // antiguo en otra wallet (#556): esa misma cantidad se reubica desde el
@@ -51,9 +52,9 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await tx('retiroGlobal', { operation_type: 'WITHDRAW', timestamp: '2026-02-01T10:00:00Z', asset: 'SINT', amount: 2, amount_net: 2,
       fee_asset: 'SINT', fee_amount: 1, wallet_id: ex, destination_wallet_id: cold });
     const oldOpened = '2025-01-01T10:00:00Z';
-    const lotAt = async (open: string, wallet: string, qty: number, at: string) => (await pool.query(
-      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id)
-       VALUES ('SINT', $1, 0, $1, 1, 0, $2, $3, $4) RETURNING id`, [qty, open, at, wallet])).rows[0].id;
+    const lotAt = async (open: string, wallet: string, qty: number, at: string, origin: string | null = null) => (await pool.query(
+      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id, origin_lot_id)
+       VALUES ('SINT', $1, 0, $1, 1, 0, $2, $3, $4, $5) RETURNING id`, [qty, open, at, wallet, origin])).rows[0].id;
     const enOtra = await lotAt(ids.buyC, otra, 1, oldOpened);
     const enEx = await lotAt(ids.buyC, ex, 3, oldOpened);
     const consumeG = (lotId: string, qty: number, gain: number, event: string) => pool.query(
@@ -62,8 +63,8 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await consumeG(enOtra, 1, 0.5, 'GAIN');   // comisión de red, del lote de «Otra»
     await consumeG(enEx, 1, 0, 'NONE');       // reubicación a «Otra»
     await consumeG(enEx, 2, 0, 'NONE');       // traslado a «Fría»
-    await lotAt(ids.retiroGlobal, otra, 1, oldOpened);
-    await lotAt(ids.retiroGlobal, cold, 2, oldOpened);
+    await lotAt(ids.retiroGlobal, otra, 1, oldOpened, enEx);
+    await lotAt(ids.retiroGlobal, cold, 2, oldOpened, enEx);
 
     // Venta de SINT por EUR con la comisión en BNB (#556): el BNB se consume aparte.
     await tx('buyBnb', { operation_type: 'BUY', timestamp: '2025-01-05T10:00:00Z', asset: 'BNB', amount: 1, amount_net: 1, cost_asset: 'EUR', cost_amount: 500, wallet_id: ex });
@@ -76,6 +77,21 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     for (const [lotId, qty, cost, proceeds] of [[bnbLot, 0.01, 5, 6], [sintLot, 1, 1, 1.94]] as const) {
       await pool.query(`INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
         VALUES ($1, $2, $3::numeric, $4::numeric, $5::numeric, $5::numeric - $4::numeric, 'GAIN', '2026-03-01T10:00:00Z')`, [lotId, ids.ventaBnb, qty, cost, proceeds]);
+    }
+
+    // Cadena de un lote con dos traslados (#556): compra en el exchange, traslado
+    // a «Otra», traslado a «Fría» y venta allí. Cada lote apunta a su origen.
+    await tx('compraCadena', { operation_type: 'BUY', timestamp: '2024-03-01T10:00:00Z', asset: 'SINT', amount: 4, amount_net: 4, cost_asset: 'EUR', cost_amount: 4, wallet_id: ex });
+    await tx('traspaso1', { operation_type: 'WITHDRAW', timestamp: '2024-04-01T10:00:00Z', asset: 'SINT', amount: 4, amount_net: 4, wallet_id: ex, destination_wallet_id: otra });
+    await tx('traspaso2', { operation_type: 'WITHDRAW', timestamp: '2024-05-01T10:00:00Z', asset: 'SINT', amount: 4, amount_net: 4, wallet_id: otra, destination_wallet_id: cold });
+    await tx('ventaCadena', { operation_type: 'SELL', timestamp: '2024-06-01T10:00:00Z', asset: 'SINT', amount: 4, amount_net: 4, cost_asset: 'EUR', cost_amount: 8, wallet_id: cold });
+    const cadenaAt = '2024-03-01T10:00:00Z';
+    const l0 = await lotAt(ids.compraCadena, ex, 4, cadenaAt);
+    const l1 = await lotAt(ids.traspaso1, otra, 4, cadenaAt, l0);
+    const l2 = await lotAt(ids.traspaso2, cold, 4, cadenaAt, l1);
+    for (const [lotId, txKey, gain, event] of [[l0, 'traspaso1', 0, 'NONE'], [l1, 'traspaso2', 0, 'NONE'], [l2, 'ventaCadena', 4, 'GAIN']] as const) {
+      await pool.query(`INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
+        VALUES ($1, $2, 4, 4, 4 + $3::numeric, $3::numeric, $4, NOW())`, [lotId, ids[txKey], gain, event]);
     }
 
     const { default: router } = await import('./transactionDetail');
@@ -122,5 +138,16 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     expect(compra.fifo.opened[0].consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
     const bnb = d.fifo.consumed.find((c: { asset: string }) => c.asset === 'BNB');
     expect(bnb.lot.consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
+  });
+
+  it('la vida del lote sigue la cadena real de origin_lot_id: compra, traspaso 1 y traspaso 2 (#556)', async () => {
+    const d = await detalle('ventaCadena');
+    const chain = d.fifo.consumed[0].lot.chain.map((s: { transaction_id: string; wallet_name: string }) => [s.transaction_id, s.wallet_name]);
+    expect(chain).toEqual([[ids.compraCadena, 'Exchange'], [ids.traspaso1, 'Otra'], [ids.traspaso2, 'Fría']]);
+    // El lote que abre un traslado enlaza con quien abrió su lote de origen, no por cantidad y fecha.
+    const t2 = await detalle('traspaso2');
+    expect(t2.fifo.opened[0].source.id).toBe(ids.traspaso1);
+    expect(t2.fifo.opened[0].chain.map((s: { transaction_id: string }) => s.transaction_id)).toEqual([ids.compraCadena, ids.traspaso1, ids.traspaso2]);
+    expect(t2.fifo.opened[0].consumed_by[0]).toMatchObject({ transaction_id: ids.ventaCadena, role: 'venta', tx_wallet_name: 'Fría', gain_loss_eur: 4 });
   });
 });

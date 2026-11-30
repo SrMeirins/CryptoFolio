@@ -10,6 +10,9 @@ const TX = '00000000-0000-4000-8000-000000000556'
 const BUY = '00000000-0000-4000-8000-000000000001'
 const LOT = '00000000-0000-4000-8000-0000000000a1'
 const NEW_LOT = '00000000-0000-4000-8000-0000000000b1'
+const WD = '00000000-0000-4000-8000-000000000002'
+const FEE1 = '00000000-0000-4000-8000-000000000003'
+const FEE2 = '00000000-0000-4000-8000-000000000004'
 
 const transaction = {
   id: TX, operation_type: 'SELL_CRYPTO', timestamp: '2026-02-10T10:00:00.000Z',
@@ -29,14 +32,25 @@ const detalle = {
       id: 'c1', lot_id: LOT, asset: 'AAA', wallet_name: 'Exchange X', opened_at: '2025-03-01T10:00:00.000Z',
       origin: { id: BUY, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
       quantity: 0.5, cost_eur: 601, proceeds_eur: 999, gain_loss_eur: 398, fiscal_event_type: 'GAIN', role: 'permuta', destination_name: null,
-      lot: { quantity_original: 1, quantity_remaining: 0.5, consumed_by: [
-        { transaction_id: TX, operation_type: 'SELL_CRYPTO', timestamp: '2026-02-10T10:00:00.000Z', quantity: 0.5, fiscal_event_type: 'GAIN', role: 'permuta', destination_name: null },
-      ] },
+      lot: {
+        quantity_original: 1, quantity_remaining: 0.48,
+        // Cadena real del lote (#556): compra en otra wallet y traspaso a Exchange X.
+        chain: [
+          { lot_id: 'l0', wallet_name: 'Fría', quantity: 1, transaction_id: BUY, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+          { lot_id: LOT, wallet_name: 'Exchange X', quantity: 1, transaction_id: WD, operation_type: 'WITHDRAW', timestamp: '2025-06-01T10:00:00.000Z' },
+        ],
+        consumed_by: [
+          { transaction_id: FEE1, operation_type: 'WITHDRAW', timestamp: '2025-09-01T10:00:00.000Z', quantity: 0.01, gain_loss_eur: 2, fiscal_event_type: 'GAIN', role: 'comision_red', destination_name: 'Fría', tx_wallet_name: 'Binance Y' },
+          { transaction_id: FEE2, operation_type: 'WITHDRAW', timestamp: '2025-10-01T10:00:00.000Z', quantity: 0.01, gain_loss_eur: -1, fiscal_event_type: 'LOSS', role: 'comision_red', destination_name: 'Fría', tx_wallet_name: 'Binance Y' },
+          { transaction_id: TX, operation_type: 'SELL_CRYPTO', timestamp: '2026-02-10T10:00:00.000Z', quantity: 0.5, gain_loss_eur: 398, fiscal_event_type: 'GAIN', role: 'permuta', destination_name: null },
+        ],
+      },
     }],
     totals: { cost_eur: 601, proceeds_eur: 999, gain_loss_eur: 398 },
     opened: [{
       id: NEW_LOT, asset: 'BBB', wallet_name: 'Exchange X', opened_at: '2026-02-10T10:00:00.000Z', is_closed: false,
       quantity_original: 19.98, quantity_remaining: 19.98, price_per_unit_eur: 50, fee_eur: 0, source: null, consumed_by: [],
+      chain: [{ lot_id: NEW_LOT, wallet_name: 'Exchange X', quantity: 19.98, transaction_id: TX, operation_type: 'SELL_CRYPTO', timestamp: '2026-02-10T10:00:00.000Z' }],
     }],
   },
   origin: { import: null, source_rows: 0, original_rows: null },
@@ -105,11 +119,29 @@ test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async
   await expect(dialog.locator(`#vida-lote-${NEW_LOT}`)).toBeFocused()
 })
 
+test('vida del lote: fecha de adquisición, cadena real y comisiones de red agrupadas (#556)', async ({ page }) => {
+  const dialog = await abrir(page, 'dark')
+  const lote = dialog.locator(`#vida-lote-${LOT}`)
+  await expect(lote).toContainText(/Lote adquirido el 01 mar 25 · Compra/)
+  const recorrido = lote.getByRole('list', { name: 'Recorrido del lote' })
+  await expect(recorrido).toContainText('abre el lote en Fría')
+  await expect(recorrido).toContainText('lo traspasa a Exchange X')
+  // Las dos comisiones de red, en una sola línea desplegable con su total.
+  const resumen = lote.getByText('2 comisiones de red · 0,02 AAA')
+  await expect(resumen).toBeVisible()
+  const lista = lote.getByRole('list', { name: 'Comisiones de red pagadas con este lote' })
+  await expect(lista).toBeHidden()
+  await resumen.click()
+  await expect(lista).toBeVisible()
+  await expect(lote).toContainText('aunque los envíos salieron de Binance Y')
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`detalle desplegado sin violaciones WCAG 2.2 AA (tema ${theme}) (#556)`, async ({ page }) => {
     const dialog = await abrir(page, theme)
     await dialog.getByText('Cómo actúa el FIFO en esta operación').click()
     await dialog.getByText('Identificador, archivo de origen y datos on-chain').click()
+    await dialog.getByText('2 comisiones de red · 0,02 AAA').click()
     await expect(dialog.getByRole('button', { name: 'Copiar ID' })).toBeVisible()
     const { violations } = await (await axeEstable(page)).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('[role="dialog"]').analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

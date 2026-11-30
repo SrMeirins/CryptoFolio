@@ -57,7 +57,7 @@ describe('operationFigures (#556)', () => {
       transaction: makeTx({ operation_type: 'BUY', asset: 'AAA', cost_asset: 'EUR', cost_amount: '50' }),
       fifo: { consumed: [], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [{
         id: 'n', asset: 'AAA', wallet_name: 'Exchange', opened_at: '', is_closed: false, quantity_original: 2, quantity_remaining: 2,
-        price_per_unit_eur: 25.5, fee_eur: 1, source: null, consumed_by: [],
+        price_per_unit_eur: 25.5, fee_eur: 1, source: null, chain: [], consumed_by: [],
       }] },
     })
     expect(norm(fig(d, 'coste').value)).toBe('51,00 €')

@@ -30,7 +30,9 @@ const consumo = {
   origin: { id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
   quantity: 0.01, cost_eur: 200, proceeds_eur: 300, gain_loss_eur: 100, fiscal_event_type: 'GAIN' as const,
   role: 'venta' as const, destination_name: null,
-  lot: { quantity_original: 0.02, quantity_remaining: 0.01, consumed_by: [
+  lot: { quantity_original: 0.02, quantity_remaining: 0.01, chain: [
+    { lot_id: 'l1', wallet_name: 'Exchange', quantity: 0.02, transaction_id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+  ], consumed_by: [
     { transaction_id: '00000000-0000-0000-0000-000000000001', operation_type: 'SELL', timestamp: '2026-01-15T10:30:00.000Z', quantity: 0.01, fiscal_event_type: 'GAIN' as const, role: 'venta' as const, destination_name: null },
   ] },
 }
@@ -55,7 +57,7 @@ describe('DetailBody — trazabilidad FIFO (#373)', () => {
     const html = render(detail({ fifo: { consumed: [], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [{
       id: 'l1', asset: 'BTC', wallet_name: 'Exchange', opened_at: '2025-03-01T10:00:00.000Z', is_closed: false,
       quantity_original: 0.02, quantity_remaining: 0.01, price_per_unit_eur: 20000, fee_eur: 0,
-      source: null,
+      source: null, chain: [],
       consumed_by: [{ transaction_id: 'sell-1', operation_type: 'SELL', timestamp: '2026-01-15T10:30:00.000Z', quantity: 0.01, proceeds_eur: 300, gain_loss_eur: 100, fiscal_event_type: 'GAIN', role: 'venta', destination_name: null }],
     }] } }))
     expect(html).toContain('Van a')
@@ -74,7 +76,12 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
   const lote = (id: string, qty: number) => ({
     id, asset: 'BTC', wallet_name: 'Fría', opened_at: '2025-03-01T10:00:00.000Z', is_closed: false,
     quantity_original: qty, quantity_remaining: qty, price_per_unit_eur: 1, fee_eur: 0,
-    source: { id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' }, consumed_by: [],
+    source: { id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+    chain: [
+      { lot_id: `src-${id}`, wallet_name: 'Exchange', quantity: qty, transaction_id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+      { lot_id: id, wallet_name: 'Fría', quantity: qty, transaction_id: '00000000-0000-0000-0000-000000000001', operation_type: 'WITHDRAW', timestamp: '2026-01-15T10:30:00.000Z' },
+    ],
+    consumed_by: [],
   })
   const html = () => render(detail({ fifo: {
     consumed: [comision, traslado], totals: { cost_eur: 0.93, proceeds_eur: 0.934, gain_loss_eur: 0.004 },
@@ -97,7 +104,8 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
     const h = html()
     expect(h).toContain('2 lotes, cada uno con la fecha y el coste de su compra')
     expect(h).toContain('Ver la vida de estos lotes')
-    expect(h.match(/origen de las unidades/g)).toHaveLength(2)
+    // Vida del lote (#556): la cadena real, de la compra a este traspaso.
+    expect(h.match(/lo traspasa a Fría/g)).toHaveLength(2)
     expect(h).toContain('Sin usar 9 de 9')
   })
 })
@@ -270,5 +278,47 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
     const h = render(detail({ transaction: makeTx({ operation_type: 'DEPOSIT_CRYPTO', wallet_name: '<img src=x>' }) }))
     expect(h).toContain('&lt;img src=x&gt;')
     expect(h).not.toContain('<img src=x>')
+  })
+})
+
+// Vida del lote (#556, estudio A): título, recorrido y comisiones de red agrupadas.
+describe('DetailBody — vida del lote (#556)', () => {
+  const tres = (n: number) => ({
+    transaction_id: `w${n}`, operation_type: 'WITHDRAW', timestamp: `2026-0${n}-01T10:00:00.000Z`, quantity: 0.1, gain_loss_eur: 0.01,
+    fiscal_event_type: 'GAIN' as const, role: 'comision_red' as const, destination_name: 'Fría', tx_wallet_name: 'Bitvavo',
+  })
+  const lote = {
+    ...consumo,
+    lot: {
+      quantity_original: 10, quantity_remaining: 5,
+      chain: [
+        { lot_id: 'l0', wallet_name: 'Exchange', quantity: 10, transaction_id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+        { lot_id: 'l1', wallet_name: 'Otra', quantity: 10, transaction_id: 't-1', operation_type: 'WITHDRAW', timestamp: '2025-04-01T10:00:00.000Z' },
+        { lot_id: 'l2', wallet_name: 'Fría', quantity: 10, transaction_id: 't-2', operation_type: 'WITHDRAW', timestamp: '2025-05-01T10:00:00.000Z' },
+        { lot_id: 'l3', wallet_name: 'Bitvavo', quantity: 10, transaction_id: 's-1', operation_type: 'SELL', timestamp: '2025-05-02T10:00:00.000Z' },
+      ],
+      consumed_by: [tres(1), tres(2), tres(3), { ...tres(4), transaction_id: '00000000-0000-0000-0000-000000000001', operation_type: 'SELL', role: 'venta' as const, quantity: 1 }],
+    },
+  }
+  const html = () => render(detail({ fifo: { consumed: [lote], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [] } }))
+
+  it('título con la fecha de adquisición y la operación de origen, y la cadena compra, traspaso 1, traspaso 2', () => {
+    const h = html()
+    expect(h).toMatch(/Lote adquirido el 01 mar 25 · Compra/)
+    expect(h).toContain('abre el lote en Exchange')
+    expect(h).toContain('lo traspasa a Otra')
+    expect(h).toContain('lo traspasa a Fría')
+    expect(h.indexOf('lo traspasa a Otra')).toBeLessThan(h.indexOf('lo traspasa a Fría'))
+    // Un paso abierto por una venta es una reubicación del FIFO global, no un traspaso.
+    expect(h).toContain('lo reubica (FIFO global) a Bitvavo')
+  })
+
+  it('las comisiones de red van en una línea desplegable con su total y quién las pagó', () => {
+    const h = html()
+    expect(h).toMatch(/<details[^>]*><summary[^>]*><span[^>]*>3 comisiones de red · 0,3 BTC<\/span>/)
+    expect(h).toContain('aunque los envíos salieron de Bitvavo')
+    expect(h).toContain('FIFO global')
+    // La venta sigue fuera del desplegable.
+    expect(h).toContain('Esta operación')
   })
 })

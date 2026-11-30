@@ -490,13 +490,11 @@ export interface TransactionDetail {
     opened: {
       id: string; asset: string; wallet_name: string; opened_at: string; is_closed: boolean
       quantity_original: number | null; quantity_remaining: number | null; price_per_unit_eur: number | null; fee_eur: number | null
-      /** Lote de origen de un traslado (#405); null si el lote nace en esta operación. */
+      /** Operación que abrió el lote de origen de un traslado (#405); null si el lote nace en esta operación. */
       source: { id: string; operation_type: string; timestamp: string } | null
-      consumed_by: {
-        transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string
-        quantity: number | null; proceeds_eur: number | null; gain_loss_eur: number | null; fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
-        role: ConsumptionRole; destination_name: string | null
-      }[]
+      /** Cadena real del lote (#556): de la operación que abrió el primero a esta. */
+      chain: LotChainStep[]
+      consumed_by: (LotUse & { proceeds_eur: number | null })[]
     }[]
   }
   origin: {
@@ -512,13 +510,27 @@ export interface TransactionDetail {
   fiscal: FiscalBreakdownRow[]
 }
 
+/** Paso de la cadena de un lote (#556): el lote, su wallet y la operación que lo abrió. */
+export interface LotChainStep {
+  lot_id: string; wallet_name: string; quantity: number | null
+  transaction_id: string; operation_type: string; timestamp: string
+}
+
+/** Una operación que usó unidades de un lote (#556). */
+export interface LotUse {
+  transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string
+  /** Wallet de la operación que consume: con el FIFO global puede no ser la del lote. */
+  tx_wallet_name?: string | null
+  quantity: number | null; gain_loss_eur?: number | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+}
+
 /** Uso de un lote FIFO (#556). */
 export interface LotLife {
   quantity_original: number | null; quantity_remaining: number | null
-  consumed_by: {
-    transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string; quantity: number | null
-    fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
-  }[]
+  /** Cadena real del lote: de la operación que abrió el primero a la que abrió este. */
+  chain: LotChainStep[]
+  consumed_by: LotUse[]
 }
 
 /** Valor y gastos de transmisión y de adquisición de un consumo (#556): transmisión - gastos - adquisición - gastos = resultado. */
