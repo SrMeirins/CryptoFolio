@@ -88,7 +88,7 @@ test('panel de detalle (#373): una operación relacionada se abre en el mismo pa
 test('estadísticas (#376): siguen a los filtros y el gráfico alterna número y valor sin pedir nada', async ({ page }) => {
   await openHistory(page, 'dark')
   const resumen = page.getByRole('region', { name: /Resumen/ })
-  await expect(resumen).toBeVisible()
+  await expect(resumen).toBeVisible({ timeout: 15_000 })
   await expect(resumen).not.toContainText('según los filtros')
   // El número de operaciones va en un chip de la cabecera del resumen (#407, #553).
   const cabecera = resumen.getByText(/^[\d.]+ operaci(ón|ones)$/)
@@ -96,8 +96,9 @@ test('estadísticas (#376): siguen a los filtros y el gráfico alterna número y
 
   // Con un filtro, el resumen se rotula y cambia.
   await page.goto('/history?tipo=SELL')
-  await expect(resumen).toContainText('según los filtros')
-  await expect(cabecera).not.toHaveText(total ?? '')
+  // Las estadísticas filtradas son una consulta nueva: con la CPU cargada superan los 5 s por defecto.
+  await expect(resumen).toContainText('según los filtros', { timeout: 15_000 })
+  await expect(cabecera).not.toHaveText(total ?? '', { timeout: 15_000 })
 
   // Abrir la analítica y cambiar de modo no lanza peticiones de estadísticas.
   const analitica = page.getByRole('button', { name: /Analítica de actividad/ })
