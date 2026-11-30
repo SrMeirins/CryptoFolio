@@ -39,7 +39,9 @@ export const mutedSchema = z.string().refine(raw => {
 }, `notifications_muted debe ser una lista JSON con categorías de: ${CATEGORY_KEYS.join(', ')}`);
 
 /** Huella del contenido de un aviso: si cambia, el descarte deja de aplicar. */
-export function fingerprint(n: Pick<SystemNotification, 'id' | 'message' | 'count'>): string {
+export function fingerprint(n: Pick<SystemNotification, 'id' | 'message' | 'count' | 'soloSube'>): string {
+  // Avisos «solo sube» (#659): se guarda el recuento del descarte, no el contenido.
+  if (n.soloSube) return `n:${n.count ?? 0}`;
   return createHash('sha256').update(`${n.id}|${n.message}|${n.count ?? ''}`).digest('hex').slice(0, 16);
 }
 
@@ -64,8 +66,33 @@ export function notificationState(n: SystemNotification, prefs: NotificationPref
   return {
     categoryKey: key,
     muted: key !== null && prefs.muted.has(key),
-    dismissed: prefs.dismissed[n.id] === fingerprint(n),
+    dismissed: estaDescartado(n, prefs.dismissed[n.id]),
   };
+}
+
+/** Descartado si la huella guardada coincide; en los avisos «solo sube», si el recuento no ha subido. */
+function estaDescartado(n: SystemNotification, guardada: string | undefined): boolean {
+  if (guardada === undefined) return false;
+  if (!n.soloSube) return guardada === fingerprint(n);
+  const previo = /^n:(\d+)$/.exec(guardada);
+  return previo !== null && (n.count ?? 0) <= Number(previo[1]);
+}
+
+/**
+ * Descartes vigentes: se olvidan los de avisos que ya no existen (p. ej. llegaron a 0) y, en los
+ * «solo sube», la referencia baja con el recuento (#659): si se cubren retiros, los siguientes
+ * sin cubrir se comparan con el recuento ya reducido.
+ */
+export function descartesVigentes(previous: Readonly<Record<string, string>>, current: readonly SystemNotification[]): Record<string, string> {
+  const porId = new Map(current.map(n => [n.id, n]));
+  const out: Record<string, string> = {};
+  for (const [id, guardada] of Object.entries(previous)) {
+    const n = porId.get(id);
+    if (!n) continue;
+    const previo = n.soloSube ? /^n:(\d+)$/.exec(guardada) : null;
+    out[id] = previo && (n.count ?? 0) < Number(previo[1]) ? fingerprint(n) : guardada;
+  }
+  return out;
 }
 
 /** Avisos que se muestran: ni de una categoría silenciada ni descartados con su contenido actual. */

@@ -1,6 +1,7 @@
 import multer from 'multer';
 import { z } from 'zod';
 import type { Request, Response, NextFunction } from 'express';
+import { normalizarNombreArchivo } from '../../modules/csv/nombreArchivo';
 import { CABECERAS_RETIRADAS, esHistorialRetiradas } from '../../modules/csv/retiradas/historialRetiradas';
 // Solo el tipo: el módulo de exchanges arrastra los parsers y, con ellos, el cliente de BD.
 import type { Exchange } from '../../modules/csv/exchanges';
@@ -85,6 +86,8 @@ export function uploadCsv(req: Request, res: Response, next: NextFunction): void
     }
     if (err) { next(err); return; }
     const campos = (req.files ?? {}) as CamposArchivos;
+    // Un solo punto de normalización (#659): todo lo que sigue (registro, mensajes, resumen) ve el nombre limpio.
+    for (const f of Object.values(campos).flat()) if (f) f.originalname = normalizarNombreArchivo(f.originalname);
     const transacciones = archivosDe(req);
     if (transacciones.length > MAX_ARCHIVOS_LOTE) {
       res.status(400).json({ error: `Como máximo ${MAX_ARCHIVOS_LOTE} historiales de transacciones por lote` });

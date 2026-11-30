@@ -161,4 +161,15 @@ describe('POST /api/imports/confirm', () => {
     expect(events[0].phase).toBe('error');
     expect(events[0].message).toMatch(/withdrawalDestinations inválido/);
   });
+  it('el nombre del archivo se guarda con la longitud acotada y el HTML como texto (#659)', async () => {
+    const buffer = Buffer.from(csv(['123,2024-09-01 10:00:00,Spot,Deposit,EUR,10,']), 'utf-8');
+    const res = await request(app).post('/api/imports/confirm').attach('file', buffer, { filename: `<img src=x>${'a'.repeat(300)}.csv`, contentType: 'text/csv' });
+    expect(parseSseEvents(res.text).at(-1)?.phase).toBe('done');
+    const r = await pool.query('SELECT filename FROM csv_imports WHERE filename LIKE $1', ['%img%']);
+    expect(r.rows).toHaveLength(1);
+    const nombre = r.rows[0].filename as string;
+    expect(nombre.length).toBeLessThanOrEqual(120);
+    expect(nombre.startsWith('<img src=x>')).toBe(true);
+    expect(nombre.endsWith('.csv')).toBe(true);
+  });
 });

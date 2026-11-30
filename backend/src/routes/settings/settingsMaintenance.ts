@@ -6,7 +6,7 @@ import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requireConfirm, sendZodError } from './settingsShared';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { collectNotifications } from '../../modules/notifications/collect';
-import { dismissWith, notificationState, readNotificationPrefs, saveDismissed, visibleNotifications } from '../../modules/notifications/preferences';
+import { descartesVigentes, dismissWith, notificationState, readNotificationPrefs, saveDismissed, visibleNotifications } from '../../modules/notifications/preferences';
 
 const router = Router();
 
@@ -80,7 +80,11 @@ router.delete('/price-cache/failed', async (req: Request, res: Response) => {
 router.get('/notifications', async (req: Request, res: Response) => {
   // Filtrados según las preferencias (#447); con ?incluir=todas, todos con sus marcas.
   const all = await collectNotifications();
-  const prefs = await readNotificationPrefs(db);
+  const leidas = await readNotificationPrefs(db);
+  // Un descarte cuyo aviso ya no existe se olvida (empieza de cero si vuelve) y el de «solo sube» baja con el recuento (#659).
+  const vigentes = descartesVigentes(leidas.dismissed, all);
+  const prefs = { ...leidas, dismissed: vigentes };
+  if (JSON.stringify(vigentes) !== JSON.stringify(leidas.dismissed)) await saveDismissed(db, vigentes);
   if (req.query.incluir === 'todas') {
     res.json(all.map(n => ({ ...n, ...notificationState(n, prefs) })));
     return;

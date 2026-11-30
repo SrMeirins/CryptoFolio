@@ -9,6 +9,7 @@ import { loteIlegible, nadaQueImportar, newTransactions, newWithdrawals, txKey }
 import { EXCHANGE_LABEL, textoPendiente } from './wizard'
 import { ExchangeBadge } from './ExchangeBadge'
 import { RetiradasCard } from './RetiradasCard'
+import { RecuentoRetiradas, retiradasQueCompleta } from './RecuentoRetiradas'
 import { LoteCard } from './LoteCard'
 import { ZonaHorariaCard, type ZonaArchivo } from './ZonaHorariaCard'
 import { EncajeCard } from './EncajeCard'
@@ -144,6 +145,8 @@ export function PreviewStage({
 
   const existentes = preview.existentes ?? []
   const existentesCard = existentes.length > 0 && <RetirosExistentes existentes={existentes} onGuardar={onGuardarExistentes} />
+  // Cuántas retiradas completa el lote, antes de confirmar (#659); solo con un historial de retiradas aportado.
+  const recuentoRetiradas = retiradasNombre !== null && retiradasQueCompleta(preview) > 0 && <RecuentoRetiradas preview={preview} />
 
   // Nada nuevo, pero hay retiros ya importados que completar (#330): esa es la revisión.
   if (nadaQueImportar(preview) && existentes.length > 0) {
@@ -152,6 +155,7 @@ export function PreviewStage({
         {archivos.length > 0 && (
           <p className="text-xs text-fg-muted" role="status">No hay transacciones nuevas que importar; sí puedes completar retiros que ya estaban importados.</p>
         )}
+        {recuentoRetiradas}
         {existentesCard}
         {loteCard}
       </div>
@@ -276,6 +280,8 @@ export function PreviewStage({
       {loteCard}
 
       {zonaCard}
+
+      {recuentoRetiradas}
 
       {existentesCard}
 

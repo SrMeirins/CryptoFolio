@@ -10,6 +10,7 @@ import { enrichIncomeTransactionsWithPrices } from './importerEnrichment';
 import { buildTransferDestinationMap, resolveWalletId, resolveDestinationWalletId } from './importerTransferDestinations';
 import { destinosDeRetiros } from './retiradas/destinosDb';
 import { aplicarComisionRetiro, conComision } from './retiradas/comision';
+import { normalizarNombreArchivo } from './nombreArchivo';
 import { completeOriginalRows, originalRowsByHash } from './originalRows';
 import { reclassifyOrphanBuy, reclassifyOrphanBuys } from './orphanBuys';
 
@@ -119,7 +120,7 @@ export async function importCsvFile(
       `INSERT INTO csv_imports (filename, file_hash, row_count, skipped_count, exchange, desfase_horas)
        VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
-      [filename, fileHash, parseResult.stats.totalRows, parseResult.stats.ignoredRows, exchange, lectura.desfaseHoras ?? 0]
+      [normalizarNombreArchivo(filename), fileHash, parseResult.stats.totalRows, parseResult.stats.ignoredRows, exchange, lectura.desfaseHoras ?? 0]
     );
     const importId: string = importRes.rows[0].id;
 
