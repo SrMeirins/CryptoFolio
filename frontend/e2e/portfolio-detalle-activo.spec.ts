@@ -147,6 +147,15 @@ test('zoom: rueda, arrastre, teclado y volver a la vista inicial', async ({ page
 test('marcas como banderas fuera de la línea, elegibles en el gráfico y guardadas', async ({ page }) => {
   const guardado = await conConfig(page, { grafico_marcas: 'puntos' })
   await interceptar(page)
+  // Cierres sintéticos: el trazado no depende del histórico de precios del backend.
+  await page.route('**/api/v1/prices/closes*', route => {
+    const assets = (new URL(route.request().url()).searchParams.get('assets') ?? '').split(',').filter(Boolean)
+    const closes = Object.fromEntries(assets.map(a => [a, Array.from({ length: 240 }, (_, i) => ({
+      date: new Date(Date.now() - (240 - i) * 86_400_000).toISOString().slice(0, 10),
+      price: 2 + Math.sin(i / 15),
+    }))]))
+    return route.fulfill({ json: { days: 240, closes } })
+  })
   await page.goto('/portfolio')
   await page.getByRole('radio', { name: 'Por activo' }).click()
   const button = page.locator('tbody tr[data-row-key]').getByRole('button', { name: /^Detalle de [A-Z0-9]+$/ }).first()
@@ -160,7 +169,16 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
   await expect(grafico.getByTestId('banderas-arriba')).toBeVisible()
   await expect(grafico.locator('[data-marker="venta"]')).toHaveCount(ventas.length)
   // Las banderas quedan por encima del área de la línea, sin taparla.
-  const linea = (await grafico.locator('.recharts-area-curve').boundingBox())!
+  // La curva se anima al entrar (300 ms): se mide cuando su caja deja de cambiar.
+  const curva = grafico.locator('.recharts-area-curve')
+  let previa = ''
+  await expect.poll(async () => {
+    const actual = JSON.stringify(await curva.boundingBox())
+    const estable = actual === previa
+    previa = actual
+    return estable
+  }).toBe(true)
+  const linea = (await curva.boundingBox())!
   for (const b of await grafico.locator('[data-marker]').all()) {
     const caja = (await b.boundingBox())!
     expect(caja.y + caja.height).toBeLessThanOrEqual(linea.y + 1)
