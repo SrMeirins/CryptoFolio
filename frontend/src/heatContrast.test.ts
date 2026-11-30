@@ -31,3 +31,21 @@ describe('contraste del mapa de calor', () => {
     }
   }
 })
+
+// Etiquetas «hoy» y «en curso» (#654): van en --cf-brand-ink sobre la tesela,
+// cuyo fondo es color-mix(--card heat*20 %, --cf-bg-card) (ver .tesela). El
+// peor caso es el calor máximo con el verde, que dependía de la fecha porque
+// el mes o día en curso puede ser el de mayor nivel.
+describe('contraste de la tinta de marca sobre la tesela', () => {
+  for (const theme of ['dark', 'light']) {
+    const v = themeVars(theme)
+    for (const card of ['positive', 'negative', 'fg-subtle']) {
+      it(`tema ${theme}: brand-ink sobre tesela ${card} ≥ 4,5:1 con cualquier calor`, () => {
+        for (let heat = 0; heat <= 1.0001; heat += 0.02) {
+          const bg = mix(v[card], v['bg-card'], Math.min(heat, 1) * 0.2)
+          expect(contrastRatio(v['brand-ink'], bg), `${theme} ${card} calor ${heat.toFixed(2)}`).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+    }
+  }
+})
