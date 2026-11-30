@@ -27,7 +27,7 @@ export type FieldName =
   | 'amount'
   | 'cost_asset'
   | 'cost_amount'
-  | 'price_eur'
+  | 'price_eur'   // Precio unitario EUR: se guarda en transactions.price_per_unit
   | 'fee_asset'
   | 'fee_amount'
   | 'from_wallet'
