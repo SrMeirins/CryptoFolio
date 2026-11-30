@@ -40,7 +40,7 @@ function LotButton({ id, name, many = false }: { id: string; name: string; many?
 export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail['fifo']; onOpen: (id: string) => void }) {
   const summary = flowSummary(fifo)
   if (fifo.consumed.length === 0 && fifo.opened.length === 0) return <p className="text-xs text-fg-subtle">{summary}</p>
-  const groups = sourceGroups(fifo)
+  const groups = sourceGroups(fifo, tx)
   const dests = flowDestinations(fifo)
   return (
     <figure className="space-y-2 text-xs">

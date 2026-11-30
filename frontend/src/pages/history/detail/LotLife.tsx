@@ -13,7 +13,7 @@ import { lotAnchor } from './fifoFlow'
 type Fifo = TransactionDetail['fifo']
 
 interface Use {
-  transaction_id: string; operation_type: string; timestamp: string; quantity: number | null
+  transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string; quantity: number | null
   fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
   gain_loss_eur?: number | null
 }
@@ -90,7 +90,7 @@ export function LotLife({ txId, fifo, onOpen }: { txId: string; fifo: Fifo; onOp
                   {u.transaction_id === txId
                     ? <span className="text-fg font-medium">Esta operación</span>
                     : <OpLink id={u.transaction_id} op={u.operation_type} at={u.timestamp} onOpen={onOpen} />}
-                  <span className="text-fg-subtle"> · {roleText(u.role, u.destination_name, true)}</span>
+                  <span className="text-fg-subtle"> · {roleText(u.role, u.destination_name, true, { operation_type: u.operation_type, asset: u.tx_asset })}</span>
                 </span>
                 <span className="mono text-fg-subtle">
                   {formatAmount(u.quantity ?? 0, 8)}

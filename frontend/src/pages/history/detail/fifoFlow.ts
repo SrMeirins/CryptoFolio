@@ -1,6 +1,7 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
+import { feePaymentNote } from './fifoText'
 
 // Modelo del diagrama de flujo FIFO del detalle (#556): de qué lotes salen las
 // unidades, agrupados por lo que se hace con ellos, y adónde van, agrupado por
@@ -36,7 +37,7 @@ const SOURCE_TEXT: Record<ConsumptionRole, (dest: string | null) => [string, str
   reubicacion: d => [d ? `Se reubican a ${d}` : 'Se reubican', 'El FIFO usó un lote más antiguo de otra wallet; esta misma cantidad lo repone allí, sin efecto fiscal.'],
   venta: () => ['Se venden', 'Transmisión: el resultado es lo obtenido menos lo que costaron.'],
   permuta: () => ['Se entregan en la permuta', 'Transmisión al valor de mercado: el resultado es ese valor menos lo que costaron.'],
-  comision: () => ['Pagan la comisión', 'Se entregan para pagar la comisión de la operación: es una transmisión con su ganancia o pérdida.'],
+  comision: () => ['Pago de comisión', 'Se entregan para pagar la comisión de la operación: es una transmisión con su ganancia o pérdida.'],
   perdida: () => ['Se dan por perdidos', 'Salen sin nada a cambio: su coste es una pérdida.'],
   donacion: () => ['Se donan', 'Transmisión al valor de mercado aunque no recibas nada.'],
   devolucion_margen: () => ['Devuelven el préstamo de margen', 'Devolver el principal no tiene efecto fiscal.'],
@@ -44,13 +45,16 @@ const SOURCE_TEXT: Record<ConsumptionRole, (dest: string | null) => [string, str
   otro: () => ['Salen', 'Consumo del FIFO.'],
 }
 
-export function sourceGroups(fifo: Fifo): SourceGroup[] {
+export function sourceGroups(fifo: Fifo, op?: { operation_type: string; asset?: string | null }): SourceGroup[] {
   const m = new Map<string, SourceGroup>()
   for (const c of fifo.consumed) {
     const key = `${c.role}-${c.destination_name ?? ''}-${c.asset}`
     const g = m.get(key)
     if (g) { g.lots.push(c); g.quantity += c.quantity ?? 0; continue }
-    const [title, explanation] = SOURCE_TEXT[c.role](c.destination_name)
+    const [title, base] = SOURCE_TEXT[c.role](c.destination_name)
+    // Pago de comisión en otro activo (#556): qué pasa con su valor en esta operación.
+    const note = c.role === 'comision' && op ? feePaymentNote(op.operation_type, op.asset) : null
+    const explanation = note ? `${base} Su valor ${note.replace(/^su valor /, '')}.` : base
     m.set(key, { key, role: c.role, title, explanation, asset: c.asset, quantity: c.quantity ?? 0, lots: [c] })
   }
   // Primero lo que tiene efecto fiscal, después lo que solo se mueve.
@@ -83,7 +87,7 @@ export interface FlowDestination {
 }
 
 const EXIT_LABEL: Partial<Record<ConsumptionRole, string>> = {
-  comision_red: 'Comisión de red', venta: 'Venta', permuta: 'Entregado en la permuta', comision: 'Pago de la comisión',
+  comision_red: 'Comisión de red', venta: 'Venta', permuta: 'Entregado en la permuta', comision: 'Pago de comisión',
   perdida: 'Pérdida', donacion: 'Donación', devolucion_margen: 'Devolución del préstamo', intereses_margen: 'Intereses de margen',
 }
 
@@ -138,7 +142,7 @@ function shortDest(d: FlowDestination): string {
   const amount = q(d.quantity, d.asset)
   if (d.kind === 'traslado') return `${amount} a ${d.label.replace(/^Traslado a /, '')}`
   if (d.role === 'comision_red') return `${amount} para la comisión de red`
-  if (d.role === 'comision') return `${amount} para pagar la comisión`
+  if (d.role === 'comision') return `${amount} para el pago de comisión`
   if (d.role === 'venta') return `${amount} vendidos`
   if (d.role === 'permuta') return `${amount} entregados en la permuta`
   return `${amount}: ${d.label.toLowerCase()}`

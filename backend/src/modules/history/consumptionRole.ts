@@ -21,11 +21,28 @@ const has = (list: readonly string[], v: string) => list.includes(v);
 /** Operaciones que transmiten y, por tanto, pueden reubicar lotes (#476). */
 const DISPOSALS = (v: string) => has(SELL_TYPES, v) || has(BUY_TYPES, v) || has(FEE_TYPES, v) || v === 'LOST' || v === 'GIFT_SENT';
 
-export function consumptionRole(operationType: string, asset: string | null, fiscalEvent: string): ConsumptionRole {
+/**
+ * Comisión de una compra o venta pagada en un tercer activo (BNB al vender XRP
+ * por EUR, #556): lo consumido es el activo de la comisión y no el que entrega
+ * el par (el de coste en una compra, el de la fila en una venta). Una comisión
+ * en el propio activo del par no se consume aparte.
+ */
+export interface FeeContext { consumedAsset: string; feeAsset: string | null; costAsset: string | null }
+
+function isThirdAssetFee(operationType: string, asset: string | null, fee: FeeContext): boolean {
+  if (!fee.feeAsset || fee.consumedAsset !== fee.feeAsset) return false;
+  if (has(BUY_TYPES, operationType)) return fee.consumedAsset !== fee.costAsset;
+  if (has(SELL_TYPES, operationType)) return fee.consumedAsset !== asset;
+  return false;
+}
+
+export function consumptionRole(operationType: string, asset: string | null, fiscalEvent: string, fee?: FeeContext): ConsumptionRole {
   const fiscal = fiscalEvent !== 'NONE';
   if (MOVES.has(operationType)) return fiscal ? 'comision_red' : 'traslado';
   if (operationType === 'MARGIN_REPAY') return fiscal ? 'intereses_margen' : 'devolucion_margen';
+  // Sin efecto fiscal sigue siendo una reubicación, también en el activo de la comisión.
   if (!fiscal && DISPOSALS(operationType)) return 'reubicacion';
+  if (fee && isThirdAssetFee(operationType, asset, fee)) return 'comision';
   if (has(SELL_TYPES, operationType)) return 'venta';
   // Comprar fiat entregando cripto es una venta; comprar cripto con cripto, una permuta.
   if (has(BUY_TYPES, operationType)) return asset && has(FIAT_ASSETS, asset) ? 'venta' : 'permuta';

@@ -99,3 +99,13 @@ describe('flowSummary (#556): resumen corto del diagrama', () => {
     expect(flowSummary(fifo([]))).toBe('No mueve lotes FIFO.')
   })
 })
+
+describe('pago de comisión en BNB dentro de una venta (#556)', () => {
+  it('su grupo se rotula «Pago de comisión» y explica qué pasa con su valor', () => {
+    const g = sourceGroups(fifo([consumo({}), consumo({ id: 'b', lot_id: 'bnb', asset: 'BNB', role: 'comision', quantity: 0.01 })]), { operation_type: 'SELL', asset: 'AAA' })
+    const fee = g.find(x => x.role === 'comision')!
+    expect(fee.title).toBe('Pago de comisión')
+    expect(fee.explanation).toContain('Su valor se resta de lo obtenido.')
+    expect(flowDestinations(fifo([consumo({ asset: 'BNB', role: 'comision' })])).map(d => d.label)).toEqual(['Pago de comisión'])
+  })
+})

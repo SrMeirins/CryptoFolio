@@ -493,7 +493,7 @@ export interface TransactionDetail {
       /** Lote de origen de un traslado (#405); null si el lote nace en esta operación. */
       source: { id: string; operation_type: string; timestamp: string } | null
       consumed_by: {
-        transaction_id: string; operation_type: string; timestamp: string
+        transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string
         quantity: number | null; proceeds_eur: number | null; gain_loss_eur: number | null; fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
         role: ConsumptionRole; destination_name: string | null
       }[]
@@ -516,7 +516,7 @@ export interface TransactionDetail {
 export interface LotLife {
   quantity_original: number | null; quantity_remaining: number | null
   consumed_by: {
-    transaction_id: string; operation_type: string; timestamp: string; quantity: number | null
+    transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string; quantity: number | null
     fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
   }[]
 }

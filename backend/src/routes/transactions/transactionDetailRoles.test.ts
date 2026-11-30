@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
@@ -65,6 +65,19 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await lotAt(ids.retiroGlobal, otra, 1, oldOpened);
     await lotAt(ids.retiroGlobal, cold, 2, oldOpened);
 
+    // Venta de SINT por EUR con la comisión en BNB (#556): el BNB se consume aparte.
+    await tx('buyBnb', { operation_type: 'BUY', timestamp: '2025-01-05T10:00:00Z', asset: 'BNB', amount: 1, amount_net: 1, cost_asset: 'EUR', cost_amount: 500, wallet_id: ex });
+    await tx('ventaBnb', { operation_type: 'SELL', timestamp: '2026-03-01T10:00:00Z', asset: 'SINT', amount: 1, amount_net: 1,
+      cost_asset: 'EUR', cost_amount: 2, fee_asset: 'BNB', fee_amount: 0.01, wallet_id: ex });
+    const bnbLot = (await pool.query(
+      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id)
+       VALUES ('BNB', 1, 0.99, 500, 500, 0, $1, '2025-01-05T10:00:00Z', $2) RETURNING id`, [ids.buyBnb, ex])).rows[0].id;
+    const sintLot = await lotAt(ids.buyC, ex, 1, '2025-06-01T10:00:00Z');
+    for (const [lotId, qty, cost, proceeds] of [[bnbLot, 0.01, 5, 6], [sintLot, 1, 1, 1.94]] as const) {
+      await pool.query(`INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
+        VALUES ($1, $2, $3::numeric, $4::numeric, $5::numeric, $5::numeric - $4::numeric, 'GAIN', '2026-03-01T10:00:00Z')`, [lotId, ids.ventaBnb, qty, cost, proceeds]);
+    }
+
     const { default: router } = await import('./transactionDetail');
     app = express();
     app.use('/api/v1/transactions', router);
@@ -96,5 +109,18 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const roles = d.fifo.consumed.map((c: { role: string; quantity: number; destination_name: string }) => [c.role, c.quantity, c.destination_name]);
     expect(roles).toEqual(expect.arrayContaining([['comision_red', 1, 'Fría'], ['reubicacion', 1, 'Otra'], ['traslado', 2, 'Fría']]));
     expect(roles.filter((r: unknown[]) => r[0] === 'traslado')).toHaveLength(1);
+  });
+
+  it('el BNB que paga la comisión de una venta es un pago de comisión; lo vendido sigue siendo venta (#556)', async () => {
+    // El desglose fiscal valora la comisión: sin salir a internet.
+    vi.stubEnv('PRICE_SOURCES_OFFLINE', 'true');
+    const d = await detalle('ventaBnb');
+    const roles = d.fifo.consumed.map((c: { asset: string; role: string }) => [c.asset, c.role]);
+    expect(roles).toEqual(expect.arrayContaining([['BNB', 'comision'], ['SINT', 'venta']]));
+    // Y en la vida del lote, desde la compra de BNB y desde la propia venta, el mismo papel.
+    const compra = await detalle('buyBnb');
+    expect(compra.fifo.opened[0].consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
+    const bnb = d.fifo.consumed.find((c: { asset: string }) => c.asset === 'BNB');
+    expect(bnb.lot.consumed_by.map((u: { role: string }) => u.role)).toEqual(['comision']);
   });
 });

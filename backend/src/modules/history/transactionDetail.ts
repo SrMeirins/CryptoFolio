@@ -102,15 +102,17 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   const [later, lifeRows] = await Promise.all([
     lotIds.length ? db.query(
       `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
-         c.quantity_consumed, c.proceeds_eur, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name
+         c.quantity_consumed, c.proceeds_eur, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name,
+         t.fee_asset, t.cost_asset, l.asset AS lot_asset
        FROM fifo_lot_consumptions c JOIN transactions t ON t.id = c.consuming_transaction_id
+       JOIN fifo_lots l ON l.id = c.lot_id
        LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
        WHERE c.lot_id = ANY($1::uuid[])
        ORDER BY c.consumed_at, c.id`, [lotIds]).then(r => r.rows) : Promise.resolve([]),
     consumedLotIds.length ? db.query(
       `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
          c.quantity_consumed, c.fiscal_event_type, dw.name AS destination_name,
-         l.quantity_original, l.quantity_remaining
+         l.quantity_original, l.quantity_remaining, t.fee_asset, t.cost_asset, l.asset AS lot_asset
        FROM fifo_lot_consumptions c
        JOIN transactions t ON t.id = c.consuming_transaction_id
        JOIN fifo_lots l ON l.id = c.lot_id
@@ -139,9 +141,10 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     return {
       quantity_original: num(rows[0]?.quantity_original), quantity_remaining: num(rows[0]?.quantity_remaining),
       consumed_by: rows.map(r => ({
-        transaction_id: r.tx_id, operation_type: r.operation_type, timestamp: r.timestamp,
+        transaction_id: r.tx_id, operation_type: r.operation_type, tx_asset: r.tx_asset, timestamp: r.timestamp,
         quantity: num(r.quantity_consumed), fiscal_event_type: r.fiscal_event_type,
-        role: consumptionRole(r.operation_type, r.tx_asset, r.fiscal_event_type),
+        role: consumptionRole(r.operation_type, r.tx_asset, r.fiscal_event_type,
+          { consumedAsset: r.lot_asset, feeAsset: r.fee_asset, costAsset: r.cost_asset }),
         destination_name: r.destination_name ?? null,
       })),
     };
@@ -159,7 +162,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
           ? opened.rows.find(l => l.asset === c.asset && sameInstant(l.opened_at, c.opened_at)
               && Math.abs(Number(l.quantity_original) - Number(c.quantity_consumed)) < 1e-12)
           : undefined;
-        let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type);
+        let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type,
+          { consumedAsset: c.asset, feeAsset: tx.fee_asset ?? null, costAsset: tx.cost_asset ?? null });
         // En un traspaso, la comisión de red pagada con un lote de otra wallet
         // (FIFO global) reubica la misma cantidad a esa wallet (#556): no es
         // parte de lo traspasado, aunque el tipo de la operación sea un traslado.
@@ -188,10 +192,11 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
         // Lote de origen de un traslado (#405); null si el lote nace aquí (compra, ingreso…).
         source: l.origin_id ? { id: l.origin_id, operation_type: l.origin_type, timestamp: l.origin_timestamp } : null,
         consumed_by: later.filter(c => c.lot_id === l.id).map(c => ({
-          transaction_id: c.tx_id, operation_type: c.operation_type, timestamp: c.timestamp,
+          transaction_id: c.tx_id, operation_type: c.operation_type, tx_asset: c.tx_asset, timestamp: c.timestamp,
           quantity: num(c.quantity_consumed), proceeds_eur: num(c.proceeds_eur), gain_loss_eur: num(c.gain_loss_eur),
           fiscal_event_type: c.fiscal_event_type,
-          role: consumptionRole(c.operation_type, c.tx_asset, c.fiscal_event_type),
+          role: consumptionRole(c.operation_type, c.tx_asset, c.fiscal_event_type,
+            { consumedAsset: c.lot_asset, feeAsset: c.fee_asset, costAsset: c.cost_asset }),
           destination_name: c.destination_name ?? null,
         })),
       })),

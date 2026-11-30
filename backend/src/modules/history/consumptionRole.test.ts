@@ -34,4 +34,19 @@ describe('consumptionRole (#405)', () => {
     // Un traslado sigue siendo traslado.
     expect(consumptionRole('WITHDRAW', 'BTC', 'NONE')).toBe('traslado');
   });
+
+  it('comisión en un tercer activo dentro de una compra o venta (#556): pago de comisión', () => {
+    // Venta de XRP por EUR con comisión en BNB: el consumo de BNB.
+    expect(consumptionRole('SELL', 'XRP', 'GAIN', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('comision');
+    // Compra de XRP con USDT y comisión en BNB.
+    expect(consumptionRole('BUY', 'XRP', 'LOSS', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'USDT' })).toBe('comision');
+    // Lo que entrega el par sigue con su papel.
+    expect(consumptionRole('SELL', 'XRP', 'GAIN', { consumedAsset: 'XRP', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('venta');
+    expect(consumptionRole('BUY', 'XRP', 'GAIN', { consumedAsset: 'USDT', feeAsset: 'BNB', costAsset: 'USDT' })).toBe('permuta');
+    // Comisión en el propio activo del par: no hay consumo aparte.
+    expect(consumptionRole('SELL', 'XRP', 'GAIN', { consumedAsset: 'XRP', feeAsset: 'XRP', costAsset: 'EUR' })).toBe('venta');
+    expect(consumptionRole('BUY', 'XRP', 'GAIN', { consumedAsset: 'USDT', feeAsset: 'USDT', costAsset: 'USDT' })).toBe('permuta');
+    // Sin efecto fiscal sigue siendo reubicación.
+    expect(consumptionRole('SELL', 'XRP', 'NONE', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('reubicacion');
+  });
 });
