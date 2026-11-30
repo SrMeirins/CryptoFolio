@@ -114,7 +114,7 @@ test('a 390 px el calendario cabe sin desplazamiento horizontal', async ({ page 
   expect(cortados).toBe(0)
 })
 
-// Fechas fijas (#654): la etiqueta del mes en curso depende del día en que corre el test.
+// Fechas fijas (#654): estabilizan el año y qué meses son futuros; el contraste de la etiqueta con el calor máximo lo garantiza heatContrast.test.ts.
 const FECHAS = ['2026-11-29T12:00:00Z', '2026-03-15T12:00:00Z']
 
 for (const theme of ['dark', 'light'] as const) for (const fecha of FECHAS) {
