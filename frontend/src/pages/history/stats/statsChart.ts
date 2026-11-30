@@ -46,6 +46,15 @@ export function periodLongLabel(periodo: string, granularity: 'day' | 'month' | 
   return periodLabel(periodo, granularity)
 }
 
+const FECHA = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const fechaLegible = (iso: string) => FECHA.format(new Date(`${iso}T00:00:00Z`)).replace(/\./g, '')
+
+/** Rango de fechas para la pastilla cuando no coincide con un periodo (#555): «Desde 1 ene 2026», «Hasta …» o «A a B». */
+export function rangeText(from: string, to: string): string {
+  if (from && to) return `${fechaLegible(from)} a ${fechaLegible(to)}`
+  return from ? `desde ${fechaLegible(from)}` : `hasta ${fechaLegible(to)}`
+}
+
 /** Texto del periodo del gráfico: «últimos 18 meses» o el rango filtrado. */
 export function chartPeriodText(chart: HistoryStats['chart'], datesFiltered: boolean): string {
   if (!datesFiltered) return 'últimos 18 meses'
@@ -88,17 +97,18 @@ export interface BreakdownItem { category: StatsCategory; ops: number; value: nu
  * valor por categoría y su peso en la medida activa, de mayor a menor, sin
  * las vacías. La primera es la dominante.
  */
-export function periodBreakdown(bucket: HistoryStats['chart']['buckets'][number], mode: ChartMode, currency: Currency) {
+export function periodBreakdown(bucket: HistoryStats['chart']['buckets'][number], mode: ChartMode, currency: Currency, hidden: ReadonlySet<StatsCategory> = new Set()) {
+  const shown = STATS_CATEGORIES.filter(c => !hidden.has(c))
   const value = bucket.valor[currency]
   const measure = (c: StatsCategory) => (mode === 'ops' ? bucket.ops[c] : value[c])
-  const total = STATS_CATEGORIES.reduce((s, c) => s + measure(c), 0)
-  const items: BreakdownItem[] = STATS_CATEGORIES
+  const total = shown.reduce((s, c) => s + measure(c), 0)
+  const items: BreakdownItem[] = shown
     .filter(c => bucket.ops[c] > 0 || value[c] > 0)
     .map(c => ({ category: c, ops: bucket.ops[c], value: value[c], share: total > 0 ? measure(c) / total : 0 }))
     .sort((a, b) => b.share - a.share || b.ops - a.ops)
   return {
     items,
-    ops: STATS_CATEGORIES.reduce((s, c) => s + bucket.ops[c], 0),
-    value: STATS_CATEGORIES.reduce((s, c) => s + value[c], 0),
+    ops: shown.reduce((s, c) => s + bucket.ops[c], 0),
+    value: shown.reduce((s, c) => s + value[c], 0),
   }
 }

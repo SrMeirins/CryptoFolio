@@ -17,7 +17,7 @@ export function ActivityLegend({ colors, hidden, onToggle }: {
       {STATS_CATEGORIES.map(cat => {
         const shown = !hidden.has(cat)
         return (
-          <button key={cat} type="button" aria-pressed={shown} disabled={shown && last} onClick={() => onToggle(cat)}
+          <button key={cat} type="button" aria-pressed={shown} disabled={shown && last} aria-label={shown && last ? `${CATEGORY_LABELS[cat]} (la última visible no se puede ocultar)` : undefined} onClick={() => onToggle(cat)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed ${
               shown ? 'border-border text-fg hover:bg-overlay/5' : 'border-border/60 text-fg-muted line-through hover:bg-overlay/5'}`}>
             <span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm border"

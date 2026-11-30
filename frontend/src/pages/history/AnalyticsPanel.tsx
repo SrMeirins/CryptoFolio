@@ -4,7 +4,7 @@ import type { HistoryStats, StatsCategory } from '../../api/portfolio'
 import type { Currency } from '../../utils/format'
 import { useChartColors } from '../../hooks/useChartColors'
 import { StatChip, panelSurface } from '../../components/ui'
-import { activePeriod, chartPeriodText, periodLongLabel, periodRange, type ChartMode } from './stats/statsChart'
+import { activePeriod, chartPeriodText, periodLongLabel, periodRange, rangeText, type ChartMode } from './stats/statsChart'
 import { categoryColors, toggleCategory } from './stats/categoryColors'
 import { ActivityLegend } from './stats/ActivityLegend'
 import { readAnalyticsOpen, readChartMode, saveAnalyticsOpen, saveChartMode } from './stats/analyticsPrefs'
@@ -65,7 +65,7 @@ export function AnalyticsPanel({ stats, currency, dateFrom, dateTo, onAssetClick
 
   // Pastilla del filtro (#555): el periodo elegido, o el rango de fechas si no coincide con uno del gráfico.
   const filtro = selected ? periodLongLabel(selected, stats.chart.granularity)
-    : datesFiltered ? [dateFrom, dateTo].filter(Boolean).join(' a ') : null
+    : datesFiltered ? rangeText(dateFrom, dateTo) : null
 
   function toggleOpen() {
     setOpen(o => { saveAnalyticsOpen(!o); return !o })

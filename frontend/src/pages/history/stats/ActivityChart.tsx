@@ -25,14 +25,15 @@ const DIM = 0.35
 /** Marca del eje: 1,2 mil / 3,4 M en importes; enteros en recuentos. */
 const compact = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 })
 
-function DetailTooltip({ active, payload, chart, mode, currency, colors, theme }: {
+function DetailTooltip({ active, payload, chart, mode, currency, colors, theme, hidden }: {
   active?: boolean; payload?: { payload: ChartRow }[]
   chart: HistoryStats['chart']; mode: ChartMode; currency: Currency; colors: CategoryColors; theme: ChartColors
+  hidden: ReadonlySet<StatsCategory>
 }) {
   const row = payload?.[0]?.payload
   const bucket = row && chart.buckets.find(b => b.periodo === row.periodo)
   if (!active || !row || !bucket) return null
-  const d = periodBreakdown(bucket, mode, currency)
+  const d = periodBreakdown(bucket, mode, currency, hidden)
   return (
     // Fondo sólido (#555): el de la ficha del tema, sin transparencia, para que se lea sobre las barras.
     <div className="rounded-xl border px-3.5 py-3 text-xs min-w-52 shadow-lg"
@@ -119,7 +120,7 @@ export function ActivityChart({ chart, mode, currency, colors, hidden, selected,
             <YAxis width={AXIS_WIDTH} domain={[0, maxTotal * 1.1]} tickLine={false} axisLine={false} tickCount={5} allowDecimals={false}
               tickFormatter={(v: number) => (mode === 'ops' ? formatNumber(v, 0) : compact.format(v))}
               tick={{ fill: 'var(--cf-fg-muted)', fontSize: 11 }} />
-            <Tooltip content={<DetailTooltip chart={chart} mode={mode} currency={currency} colors={colors} theme={theme} />}
+            <Tooltip content={<DetailTooltip chart={chart} mode={mode} currency={currency} colors={colors} theme={theme} hidden={hidden} />}
               cursor={{ fill: theme.cursor }} isAnimationActive={false} />
             {categories.map(cat => (
               <Bar key={cat} dataKey={cat} name={CATEGORY_LABELS[cat]} stackId="a" fill={colors[cat]} stroke={theme.tooltipBg} strokeWidth={0.5}

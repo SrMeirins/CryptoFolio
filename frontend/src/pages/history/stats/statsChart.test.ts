@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ByCategory, HistoryStats } from '../../../api/portfolio'
-import { activePeriod, chartPeriodText, chartRows, periodBreakdown, periodLabel, periodLongLabel, periodRange, statsParams } from './statsChart'
+import { activePeriod, chartPeriodText, chartRows, periodBreakdown, periodLabel, periodLongLabel, periodRange, rangeText, statsParams } from './statsChart'
 
 const cats = (over: Partial<ByCategory> = {}): ByCategory => ({
   compras: 0, ventas: 0, otras_salidas: 0, ingresos: 0, transferencias: 0, otros: 0, ...over,
@@ -106,5 +106,20 @@ describe('periodLongLabel y categorías ocultas (#555)', () => {
   it('una categoría oculta vale 0 y no suma al total', () => {
     const rows = chartRows(chart, 'ops', 'EUR', new Set(['ventas']))
     expect(rows[0]).toMatchObject({ compras: 2, ventas: 0, total: 2 })
+  })
+})
+
+describe('detalle con categorías ocultas y rango (#555)', () => {
+  it('el desglose ignora lo oculto y recalcula el peso', () => {
+    const d = periodBreakdown(chart.buckets[0], 'ops', 'EUR', new Set(['ventas']))
+    expect(d.items.map(i => i.category)).toEqual(['compras'])
+    expect(d.items[0].share).toBe(1)
+    expect(d.ops).toBe(2)
+  })
+
+  it('rangeText escribe fechas legibles y los rangos abiertos', () => {
+    expect(rangeText('2026-01-05', '2026-03-31')).toBe('5 ene 2026 a 31 mar 2026')
+    expect(rangeText('2026-01-05', '')).toBe('desde 5 ene 2026')
+    expect(rangeText('', '2026-03-31')).toBe('hasta 31 mar 2026')
   })
 })

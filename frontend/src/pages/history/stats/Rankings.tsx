@@ -77,10 +77,10 @@ export function Rankings({ stats, currency, period, onAssetClick }: {
               const value = row.value[currency]
               const figure = value > 0 ? formatMoney(value, currency) : formatAmount(row.amount, 4)
               // Sin valoración no hay porcentaje: la cifra es una cantidad del propio activo.
-              const pct = value > 0 ? pctText(value, totalFees) : ''
+              const pct = value > 0 ? pctText(value, totalFees) : 'n/d'
               return (
                 <RankRow key={row.asset} asset={row.asset} share={value / topFee} color={T.warning} figure={figure} pct={pct}
-                  label={`Filtrar ${row.asset}: ${row.ops} comisiones, ${figure}${pct ? `, ${pct} del total` : ''}`} onClick={() => onAssetClick(row.asset)} />
+                  label={`Filtrar ${row.asset}: ${row.ops} comisiones, ${figure}${value > 0 ? `, ${pct} del total` : ''}`} onClick={() => onAssetClick(row.asset)} />
               )
             })}
           </div>
