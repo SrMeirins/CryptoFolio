@@ -15,6 +15,7 @@ export const NOTIFICATION_ROUTES: Record<string, string> = {
   'import-stale-binance': '/import',
   'import-stale-bitvavo': '/import',
   'import-huecos':        '/import',
+  'import-retiradas-binance': '/import',
   // Verificación on-chain de direcciones (#336)
   'wallet-discrepancia':  '/settings?tab=wallets',
   'wallet-verificacion':  '/settings?tab=wallets',
@@ -43,6 +44,7 @@ export const NOTIFICATION_ACTIONS: Record<string, string> = {
   'import-stale-binance': 'Ir a Importar',
   'import-stale-bitvavo': 'Ir a Importar',
   'import-huecos': 'Ir a Importar',
+  'import-retiradas-binance': 'Ir a Importar',
   'wallet-discrepancia': 'Ir a Wallets',
   'wallet-verificacion': 'Ir a Wallets',
   'backup-failed': 'Ir a Datos',

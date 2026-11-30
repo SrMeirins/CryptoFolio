@@ -75,6 +75,33 @@ describe('avisosCobertura (#328)', () => {
   });
 });
 
+describe('aviso de retiradas de Binance en la campana (#659)', () => {
+  const imp = { importId: 'i', archivo: 'r.csv', desde: '2024-01-01', hasta: '2024-12-31' };
+  const conRetiradas = (dias: string[], importaciones: typeof imp[]) => ({
+    ...calcularCobertura('binance', [r('2024-01-01', '2024-06-30')], [], '2024-07-01')!,
+    retiradas: calcularRetiradas(dias, importaciones),
+  });
+
+  it('avisa si hay retiros sin historial de retiradas, sin recuento (el descarte persiste)', async () => {
+    const { avisosCobertura } = await import('./coberturaAvisos');
+    const a = avisosCobertura([conRetiradas(['2024-03-01'], [])]).find(x => x.id === 'import-retiradas-binance');
+    expect(a).toMatchObject({ category: 'Importar', type: 'info' });
+    expect(a?.count).toBeUndefined();
+    expect(a?.message).not.toMatch(/\d/);
+  });
+
+  it('desaparece al cubrir los retiros y no sale sin retiros', async () => {
+    const { avisosCobertura } = await import('./coberturaAvisos');
+    expect(avisosCobertura([conRetiradas(['2024-03-01'], [imp])]).map(x => x.id)).not.toContain('import-retiradas-binance');
+    expect(avisosCobertura([conRetiradas([], [])]).map(x => x.id)).not.toContain('import-retiradas-binance');
+  });
+
+  it('un retiro parcialmente cubierto también avisa', async () => {
+    const { avisosCobertura } = await import('./coberturaAvisos');
+    expect(avisosCobertura([conRetiradas(['2024-03-01', '2025-03-01'], [imp])]).map(x => x.id)).toContain('import-retiradas-binance');
+  });
+});
+
 describe('calcularRetiradas (#548)', () => {
   const imp = (desde: string, hasta: string) => ({ importId: desde, archivo: `${desde}.csv`, desde, hasta });
   it('sin retiros no hay nada que cubrir', () => {

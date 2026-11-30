@@ -112,8 +112,10 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       }
     }
 
-    // Los historiales de retiradas quedan registrados como importación complementaria (#548).
-    const registro = await registrarRetiradas(db, retiradasArchivosDe(req));
+    // Los historiales de retiradas quedan registrados como importación complementaria (#548),
+    // todos en una misma transacción: si uno falla, no queda ninguno (#659).
+    const archivosRetiradas = retiradasArchivosDe(req);
+    const registro = await db.transaction(client => registrarRetiradas(client, archivosRetiradas));
     if (registro.registradas > 0) send('importing', `${registro.registradas} historial(es) de retiradas registrado(s)`);
 
     // FASE 2: Precios históricos

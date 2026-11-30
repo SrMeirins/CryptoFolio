@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import type { Queryable } from '../../backup/backupTables';
 import { parseHistorialRetiradas } from './historialRetiradas';
+import { normalizarNombreArchivo } from '../nombreArchivo';
 
 // Registro de las importaciones de retiradas de Binance (#548): una fila de
 // csv_imports (tipo 'retiradas') por historial, para que el historial de
@@ -28,7 +29,7 @@ export async function registrarRetiradas(q: Queryable, archivos: readonly Archiv
       `INSERT INTO csv_imports (filename, file_hash, row_count, exchange, tipo, periodo_desde, periodo_hasta)
        VALUES ($1, $2, $3, 'binance', 'retiradas', $4, $5)
        ON CONFLICT (file_hash) DO NOTHING`,
-      [a.filename, hash, filas.length, desde, hasta],
+      [normalizarNombreArchivo(a.filename), hash, filas.length, desde, hasta],
     );
     registradas += r.rowCount ?? 0;
   }

@@ -25,5 +25,14 @@ export function avisosCobertura(coberturas: readonly CoberturaExchange[]): Aviso
       message: `${huecos.length} ${huecos.length === 1 ? 'periodo' : 'periodos'} sin transacciones importadas entre exportaciones (${[...new Set(huecos)].map(e => NOMBRE[e]).join(', ')}). Revísalos en Importar › Cobertura.`,
     });
   }
+  // Retiros de Binance importados sin historial de retiradas que los cubra (#659). Sin recuento
+  // en el texto ni en `count`: así un descarte sigue valiendo hasta que se suban las retiradas.
+  const retiradas = coberturas.find(c => c.exchange === 'binance')?.retiradas;
+  if (retiradas && retiradas.sinCubrir > 0) {
+    out.push({
+      id: 'import-retiradas-binance', type: 'info', category: 'Importar',
+      message: 'Hay retiros de Binance sin historial de retiradas: no tienen dirección, red ni hash. Súbelo en Importar para completarlos.',
+    });
+  }
   return out;
 }
