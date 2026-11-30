@@ -5,6 +5,7 @@ import { INCOME_TYPES } from './operationGroups';
 import { originalRowsTable } from '../csv/originalRows';
 import { consumptionRole } from './consumptionRole';
 import { getEventosAnio } from '../fiscal/eventosAnio';
+import { getLogicalLots } from './logicalLots';
 
 /** Saltos máximos al seguir la cadena de un lote (#556): un lote real rara vez pasa de unos pocos traslados. */
 const MAX_CHAIN_DEPTH = 50;
@@ -205,6 +206,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       consumed_by: rows.map(useOf),
     };
   };
+  // Lotes lógicos (#556): uno por compra original, con sus traspasos fundidos.
+  const logicalLots = await getLogicalLots(db, chainIds);
   const usedTwins = new Set<string>();
   const c0 = chain.rows[0] ?? {};
   return {
@@ -273,6 +276,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       address_url: explorerUrl(c0.explorer_url ?? null, '{address}', c0.counterparty_address ?? null),
     },
     fiscal_years: [...years].sort(),
+    lots: logicalLots,
     fiscal: events.map(e => ({
       consumption_id: e.eventId, asset: e.activoTransmitido, quantity: e.cantidadTransmitida,
       acquired_at: e.fechaAdquisicion,

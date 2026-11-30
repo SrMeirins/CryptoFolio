@@ -176,6 +176,11 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const chain = d.fifo.consumed[0].lot.chain.map((s: { transaction_id: string; wallet_name: string }) => [s.transaction_id, s.wallet_name]);
     expect(chain).toEqual([[ids.compraCadena, 'Exchange'], [ids.traspaso1, 'Otra'], [ids.traspaso2, 'Fría']]);
     expect(d.fifo.consumed[0].lot.chain.map((c: { kind: string }) => c.kind)).toEqual(['origen', 'traspaso', 'traspaso']);
+    // Lote lógico (#556): un solo lote con la compra como raíz, los traspasos en el recorrido y la venta como único uso.
+    expect(d.lots).toHaveLength(1);
+    expect(d.lots[0]).toMatchObject({ quantity: 4, used: 4, remaining: 0, consistent: true, origin: { transaction_id: ids.compraCadena } });
+    expect(d.lots[0].route.map((r: { kind: string; to_wallet: string }) => [r.kind, r.to_wallet])).toEqual([['origen', 'Exchange'], ['traspaso', 'Otra'], ['traspaso', 'Fría']]);
+    expect(d.lots[0].uses.map((u: { transaction_id: string; role: string }) => [u.transaction_id, u.role])).toEqual([[ids.ventaCadena, 'venta']]);
     // El lote que abre un traslado enlaza con quien abrió su lote de origen, no por cantidad y fecha.
     const t2 = await detalle('traspaso2');
     expect(t2.fifo.opened[0].source.id).toBe(ids.traspaso1);
