@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
+import { puertoE2E } from './puertoE2E'
 
 // Prueba de humo de consola (#201): abre cada vista contra un backend real con
 // datos sintéticos y falla ante cualquier error o aviso en la consola del
@@ -6,6 +7,8 @@ import { defineConfig, devices } from '@playwright/test'
 // producción React no emite sus avisos (p. ej. claves repetidas en listas). El backend lo arranca el workflow de CI
 // (o se apunta a uno con BACKEND_PROXY_HOST).
 const isCI = !!process.env.CI
+// Cada worktree usa su propio puerto (E2E_PORT, 4173 por defecto): ver puertoE2E.ts.
+const PORT = puertoE2E(process.env.E2E_PORT)
 
 export default defineConfig({
   testDir: './e2e',
@@ -19,15 +22,17 @@ export default defineConfig({
   fullyParallel: false,
   maxFailures: isCI ? undefined : 1,
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: `http://127.0.0.1:${PORT}`,
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npx vite --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
+    command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
+    url: `http://127.0.0.1:${PORT}`,
     timeout: 120_000,
     // Reutiliza el Vite si ya esta levantado; no arranca un segundo server en local.
-    reuseExistingServer: !isCI,
+    // Con E2E_PORT explicito no reutiliza: un puerto ocupado por otro Vite (de otro
+    // worktree, con otro backend) debe fallar, no servir en silencio.
+    reuseExistingServer: !isCI && !process.env.E2E_PORT,
   },
 })

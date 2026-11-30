@@ -31,13 +31,14 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
   ```
 
   `NO_OPEN=1` evita que se abra el navegador del sistema. `make env` toma un bloqueo y no repite los puertos de los `.env.dev` de otros worktrees. El `.env.dev` del worktree fija el proyecto para el resto de los `make`. Comprueba con `docker compose ls` que aparece `cf-wt-<N>` y que `cryptofolio` no se ha reiniciado; si algo falla, para y avisa.
-- Carga la cartera de demostración: `node scripts/demo/cargar.mjs http://127.0.0.1:<BACKEND_HOST_PORT del .env.dev>`. Nunca uses datos reales. Si falta `node_modules`, ejecuta `npm ci` en `frontend/`.
+- Carga la cartera de demostración: `node scripts/demo/cargar.mjs http://127.0.0.1:<BACKEND_HOST_PORT del .env.dev>`. Nunca uses datos reales. Si falta `node_modules`, ejecuta `npm ci` en `frontend/`, y también en la raíz del worktree, que la necesita para `make lint-md`.
 - Para ver la app, siempre después de cargar la cartera, usa el navegador de Orca (`orca tab create` con la URL del frontend de tu `.env.dev`, skill `orca-cli`), nunca el del sistema.
-- Trabaja hasta dejar la PR en borrador con los tests en verde. Las tres revisiones de la fase 3 y la e2e completa de la fase 3 (paso 5) son obligatorias también en modo worker: sin ellas no se abre la PR. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
+- Trabaja hasta dejar la PR en borrador con los tests en verde. Las tres revisiones de la fase 3 y la e2e completa de la fase 3 (paso 5) son obligatorias también en modo worker: sin ellas no se abre la PR. Las revisiones se hacen con subagentes (herramienta `Agent`), también en modo worker: no las sustituyas por una revisión propia. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
 - Al terminar, baja tu stack y borra sus datos e imágenes desde el worktree: `docker compose -f docker-compose.dev.yml --env-file .env.dev down -v --rmi local --remove-orphans`. Solo afecta a `cf-wt-<N>`.
-- Rama: `git fetch origin && git switch -c <rama> origin/main`, porque `main` está en uso en el checkout principal. Antes de terminar, deja el worktree con `git switch --detach` para que el coordinador pueda cambiar a tu rama.
+- Rama: `git fetch origin && git remote set-head origin -a && git switch -c <rama> origin/main` (`set-head` fija `origin/HEAD`, que `security-review` necesita), porque `main` está en uso en el checkout principal. Antes de terminar, deja el worktree con `git switch --detach` para que el coordinador pueda cambiar a tu rama.
 - Copias: `BACKUP_HOST_DIR_DEV="$D" make backup`, porque el `Makefile` no lee esa carpeta de `.env.dev`.
 - Prohibido en modo worker: `make dev-clean`, `make nuke`, `make demo` y cualquier regeneración de `.env.dev`. Regenerarlo sin `CRYPTOFOLIO_PROJECT` apuntaría a los datos reales del autor.
+- Prohibido en modo worker `pkill`, `killall` y matar cualquier proceso que no hayas lanzado tú: el Vite o el stack de otro worktree no es tuyo. Si el puerto de Playwright está ocupado, usa otro libre con `E2E_PORT`, no liberes el ocupado.
 - Devuelve solo el resumen final en `worker_done`.
 
 ## Fase 1. Preparación
@@ -68,7 +69,7 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 ## Fase 3. Verificación
 
 1. Desde la raíz: `make test-backend`, `make lint`, `make typecheck` y `make lint-md`. Desde `frontend/`: `vitest run`. Todo necesita el stack levantado salvo `lint-md` y `vitest run`.
-2. e2e solo de los specs afectados, desde `frontend/`: `BACKEND_PROXY_HOST=<host:puerto> npx playwright test e2e/<fichero>.spec.ts --workers=1`. Nunca la suite completa en bucle ni solapada con `build` o `npm run dev`.
+2. e2e solo de los specs afectados, desde `frontend/`: `BACKEND_PROXY_HOST=<host:puerto> E2E_PORT=<4200 + N de la issue> npx playwright test e2e/<fichero>.spec.ts --workers=1`. Nunca la suite completa en bucle ni solapada con `build` o `npm run dev`.
 3. **Tres revisiones obligatorias**, con subagentes en paralelo entre sí y con la e2e del paso 2. Modelo `sonnet`; `opus` si la issue tiene `area/fiscal` o `area/fifo`, o trae migración. Cada una recibe en su prompt el diff (`git diff origin/main...HEAD`) y los criterios de aceptación:
    - **Código y lógica:** skill `code-review-and-quality`.
    - **Seguridad:** skill `security-review`.
@@ -76,7 +77,7 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 
    Corrige lo que encuentren o justifícalo. El resultado de cada una va en la sección «Revisiones» de la PR.
 4. Busca secretos y datos personales en el diff: `git diff main...HEAD | grep -nE 'password=|api_key=|secret=|token=|BEGIN.*PRIVATE KEY|@gmail|/home/'`.
-5. **e2e completa**, una vez, por turnos y nunca contra el stack del autor: en modo worker contra tu stack; fuera de él, contra el de `make demo`. Desde `frontend/`: `flock "${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-e2e.lock" env BACKEND_PROXY_HOST=127.0.0.1:<BACKEND_HOST_PORT de ese stack> npm run test:e2e:local`. Si después cambia el código, se repite antes de pasar la PR a lista.
+5. **e2e completa**, una vez, por turnos y nunca contra el stack del autor: en modo worker contra tu stack; fuera de él, contra el de `make demo`. Desde `frontend/`: `flock "${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-e2e.lock" env BACKEND_PROXY_HOST=127.0.0.1:<BACKEND_HOST_PORT de ese stack> E2E_PORT=<4200 + N de la issue> npm run test:e2e:local`. `E2E_PORT` da a cada worktree su propio Vite: con el 4173 compartido, el primero en arrancar sirve a todos y las pruebas de otro worker golpean su backend. Si después cambia el código, se repite antes de pasar la PR a lista.
 
 ## Fase 4. PR y revisión in situ
 

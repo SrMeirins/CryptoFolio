@@ -5,7 +5,9 @@ import { axeEstable } from './axe'
 // métricas (P&L que filtra, recuperar el coste, mayor posición que abre su
 // detalle, custodia y bloqueado), subtítulo con recuentos y enlaces, la
 // wallet en la URL como único filtro y el umbral de concentración en Ajustes.
-// Precios simulados (todos a 10); las escrituras de la configuración se interceptan.
+// Precios simulados (todos a 10) y sin saldos en divisa: el EUR de la cartera de
+// demostración pesaría más que cualquier cripto y «Mayor posición» no abriría
+// detalle. Las escrituras de la configuración se interceptan.
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
@@ -15,6 +17,7 @@ async function preparar(page: Page) {
   const escrituras: { key: string; value: string }[] = []
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/api/prices/live', r => r.fulfill({ json: Object.fromEntries([...new Set(lotes.map(l => l.asset))].map(a => [a, 10])) }))
+  await page.route('**/api/fifo/fiat-balances', r => r.fulfill({ json: [] }))
   await page.route('**/api/settings/config', async r => {
     if (r.request().method() === 'PUT') {
       escrituras.push(r.request().postDataJSON() as { key: string; value: string })
