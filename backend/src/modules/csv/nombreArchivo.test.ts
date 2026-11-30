@@ -14,6 +14,7 @@ describe('normalizarNombreArchivo', () => {
 
   it('quita caracteres de control y de dirección de texto', () => {
     expect(normalizarNombreArchivo('a\u0000b\nc\u202ed.csv')).toBe('abcd.csv');
+    expect(normalizarNombreArchivo('a\u200eb\ufeff.csv')).toBe('ab.csv');
   });
 
   it('no deja nombres ocultos ni vacíos', () => {

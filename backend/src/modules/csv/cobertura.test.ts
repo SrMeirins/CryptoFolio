@@ -96,6 +96,15 @@ describe('aviso de retiradas de Binance en la campana (#659)', () => {
     expect(avisosCobertura([conRetiradas([], [])]).map(x => x.id)).not.toContain('import-retiradas-binance');
   });
 
+  it('un aviso descartado sigue oculto mientras falten retiradas, aunque cambie el número de retiros', async () => {
+    const { avisosCobertura } = await import('./coberturaAvisos');
+    const { dismissWith, visibleNotifications, parsePrefs } = await import('../notifications/preferences');
+    const antes = avisosCobertura([conRetiradas(['2024-03-01'], [])]);
+    const prefs = parsePrefs(undefined, JSON.stringify(dismissWith({}, antes)));
+    const despues = avisosCobertura([conRetiradas(['2024-03-01', '2024-04-01'], [])]);
+    expect(visibleNotifications(despues, prefs).map(x => x.id)).not.toContain('import-retiradas-binance');
+  });
+
   it('un retiro parcialmente cubierto también avisa', async () => {
     const { avisosCobertura } = await import('./coberturaAvisos');
     expect(avisosCobertura([conRetiradas(['2024-03-01', '2025-03-01'], [imp])]).map(x => x.id)).toContain('import-retiradas-binance');
