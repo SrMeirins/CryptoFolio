@@ -32,8 +32,9 @@ ENV_DEV="${CRYPTOFOLIO_ENV_FILE:-$ROOT/.env.dev}"
 PROJECT_NAME="${CRYPTOFOLIO_PROJECT:-cryptofolio}"
 BACKUP_DIR_OVERRIDE="${CRYPTOFOLIO_BACKUP_DIR:-}"
 ENV_USER="$ROOT/.env"
-# Bloqueo compartido por todos los worktrees de la máquina (fuera del repo).
-ENV_LOCK="${CRYPTOFOLIO_ENV_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-env.lock}"
+# Bloqueo compartido por todos los worktrees del usuario (fuera del repo). Sin
+# XDG_RUNTIME_DIR, el nombre lleva el UID para no compartirlo en /tmp con otros.
+ENV_LOCK="${CRYPTOFOLIO_ENV_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-env-$(id -u).lock}"
 
 FRESH=0
 [[ "${1:-}" == "--fresh" ]] && FRESH=1
@@ -108,7 +109,7 @@ reserve_worktree_ports() {
       [[ -f "$f" && "$f" -ef "$ENV_DEV" ]] && continue
       [[ -f "$f" ]] || continue
       while IFS= read -r p; do
-        [[ "$p" =~ ^[0-9]+$ ]] && ASSIGNED_PORTS+="$p "
+        [[ "$p" =~ ^[0-9]+$ ]] && ASSIGNED_PORTS+="$((10#$p)) "
       done < <(sed -n -E 's/^[[:space:]]*[A-Z_]+_HOST_PORT[[:space:]]*=[[:space:]]*([0-9]+).*$/\1/p' "$f")
     done
   done < <(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')

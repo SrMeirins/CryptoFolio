@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -73,6 +73,20 @@ test('con --fresh puede reutilizar sus propios puertos y respeta los del otro wo
     const ajenos = new Set(puertos(join(principal, '.env.dev')))
     assert.deepEqual(despues, antes)
     assert.ok(despues.every((p) => !ajenos.has(p)))
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
+test('respeta también los puertos del .env.demo de otro worktree', async () => {
+  const { base, principal, otro, lock } = repoConDosWorktrees()
+  try {
+    await ejecutar(principal, lock, 'cf-prueba-a')
+    const demo = puertos(join(principal, '.env.dev'))
+    renameSync(join(principal, '.env.dev'), join(principal, '.env.demo'))
+    await ejecutar(otro, lock, 'cf-prueba-b')
+    const nuevos = puertos(join(otro, '.env.dev'))
+    assert.ok(nuevos.every((p) => !demo.includes(p)), `puertos repetidos: ${demo} / ${nuevos}`)
   } finally {
     rmSync(base, { recursive: true, force: true })
   }

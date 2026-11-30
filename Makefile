@@ -42,7 +42,7 @@ help: ## Mostrar esta ayuda
 env: ## Generar .env.dev si no existe (secretos + puertos libres). Idempotente.
 	@$(ENV_SH)
 
-# NO_OPEN=1 se salta `make open` (lo usan los workers de /coordinar, que enseñan
+# NO_OPEN=1 (cualquier valor no vacío) se salta `make open` (lo usan los workers de /coordinar, que enseñan
 # la app con el navegador de Orca en lugar del navegador del sistema).
 dev: ## Levantar el stack dev (reutiliza BBDD si existe; NO_OPEN=1 no abre el navegador)
 	@$(ENV_SH)

@@ -80,7 +80,7 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 
 ## Fase 4. PR y revisión in situ
 
-1. `git push -u origin HEAD` y `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`. El cuerpo lleva resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, una sección «Revisiones» (resultado de las tres revisiones y de la e2e completa), `Closes #N` y `Parte de #<épica>`. Sin capturas.
+1. Antes de abrir la PR, comprueba que tienes el resultado de las tres revisiones y de la e2e completa de la fase 3; si falta alguno, vuelve a la fase 3. Después, `git push -u origin HEAD` y `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`. El cuerpo lleva resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, una sección «Revisiones» (resultado de las tres revisiones y de la e2e completa), `Closes #N` y `Parte de #<épica>`. Sin capturas.
 2. Prepara la revisión en el checkout principal: `make backup` si hay migración, `make rebuild` si cambiaron dependencias o configuración de build, y abre la app en el navegador de Orca (skill `orca-cli`) solo hasta la pantalla afectada.
 3. Entrega un resumen de 5 líneas como máximo: qué cambió, dónde mirarlo, decisiones tomadas, migración sí o no y URL de la PR. En modo worker termina aquí.
 4. Espera la revisión del autor. Cada comentario se aplica en commits nuevos de la misma rama y se vuelve a verificar.
