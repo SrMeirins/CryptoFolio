@@ -36,7 +36,7 @@ Escribe la especificación de cada worker en un fichero del scratchpad (`spec-<N
 
 ```text
 Ejecuta la skill /issue <N> en modo worker (repositorio CryptoFolio).
-Entregable: PR en borrador con los tests en verde y tu stack bajado.
+Entregable: PR en borrador con las tres revisiones, la e2e completa en tu stack demo y tu stack bajado.
 Devuelve en worker_done solo el resumen final de /issue.
 ```
 
@@ -51,7 +51,7 @@ Si `worker-start` falla, no lo repitas: sigue lo que imprime y `references/recov
 ## 4. Al despertar
 
 - **Pregunta del worker:** respóndela con `ORCA orchestration reply` solo si la respuesta sale de la issue o de la especificación. Si no, pregunta al autor.
-- **`worker_done`:** anota la PR y su resumen y libera el worker si sigue abierto. Si no hay ninguna revisión en curso, prepara esta.
+- **`worker_done`:** comprueba que el cuerpo de la PR tiene la sección «Revisiones» con las tres revisiones y la e2e completa (`gh pr view <N> --json body`); si falta, devuélvesela al worker con `send`. Después anota la PR y su resumen y libera el worker si sigue abierto. Si no hay ninguna revisión en curso, prepara esta.
 - **Escalado o fallo:** sigue la guía de Orca y avisa al autor con el motivo.
 
 ## 5. Preparar la revisión in situ (checkout principal)
@@ -63,12 +63,13 @@ Las revisiones van de una en una, en el checkout principal, contra el stack del 
 3. Abre la app en el navegador de Orca en la pantalla afectada (URL con `make urls`). **Mientras la app use los datos reales del autor, no leas el contenido de la página ni hagas capturas: solo navega hasta la pantalla.**
 4. Entrega al autor el resumen del worker y el enlace de la PR, y espera su revisión.
 5. Los cambios que pida se envían a ese worker con `ORCA orchestration send --to dispatch:<id>`. Si el worker ya cerró, se aplican en esta sesión con `/issue <N>`, que retoma la rama.
-6. El merge sigue la fase 5 de `/issue`: e2e completa por turnos, CI en verde y doble confirmación.
+6. El merge sigue la fase 5 de `/issue`: la e2e completa ya la pasó el worker en su stack demo, así que aquí solo se vigila el CI, salvo que la revisión o un rebase cambien código (entonces se repite en el stack de `make demo`, nunca en el del autor). Después, doble confirmación.
 7. Después del merge, vuelve a `main` y ejecuta `make rebuild`. Si queda hueco, vuelve al paso 1.
 
 ## Prohibido
 
 - Lanzar más de dos workers a la vez o arrancar un stack de worktree sin `CRYPTOFOLIO_PROJECT`.
-- Que un worker ejecute `make dev-clean`, `make nuke` o `make demo`, o regenere su `.env.dev`.
+- Que un worker ejecute `make dev-clean`, `make nuke` o `make demo`, regenere su `.env.dev` o abra el navegador del sistema (su receta usa `make dev NO_OPEN=1`).
+- Ejecutar la e2e contra el stack del autor.
 - Fusionar, subir etiquetas o borrar nada sin la doble confirmación del autor.
 - Llevar datos reales del autor a un worktree, una PR, una captura o un log.
