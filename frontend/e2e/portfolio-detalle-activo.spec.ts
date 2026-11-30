@@ -156,6 +156,8 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
     }))]))
     return route.fulfill({ json: { days: 240, closes } })
   })
+  // Sin precio en vivo: si llegara tarde, la escala vertical cambiaría con la curva ya medida.
+  await page.route('**/api/prices/live', route => route.fulfill({ json: {} }))
   await page.goto('/portfolio')
   await page.getByRole('radio', { name: 'Por activo' }).click()
   const button = page.locator('tbody tr[data-row-key]').getByRole('button', { name: /^Detalle de [A-Z0-9]+$/ }).first()
@@ -172,12 +174,13 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
   // La curva se anima al entrar (300 ms): se mide cuando su caja deja de cambiar.
   const curva = grafico.locator('.recharts-area-curve')
   let previa = ''
+  let iguales = 0
   await expect.poll(async () => {
     const actual = JSON.stringify(await curva.boundingBox())
-    const estable = actual === previa
+    iguales = actual === previa ? iguales + 1 : 0
     previa = actual
-    return estable
-  }).toBe(true)
+    return iguales >= 2
+  }, { intervals: [150] }).toBe(true)
   const linea = (await curva.boundingBox())!
   for (const b of await grafico.locator('[data-marker]').all()) {
     const caja = (await b.boundingBox())!
