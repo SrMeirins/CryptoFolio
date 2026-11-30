@@ -508,6 +508,40 @@ export interface TransactionDetail {
   fiscal_years: number[]
   /** Desglose fiscal de cada consumo con efecto fiscal (#556), con la misma lógica que Fiscal. */
   fiscal: FiscalBreakdownRow[]
+  /** Lotes lógicos que toca la operación (#556): uno por compra original, con sus traspasos fundidos. */
+  lots: LogicalLot[]
+}
+
+/** Paso del recorrido de un lote lógico (#556): lo abre, lo traspasa o lo reubica el FIFO global. */
+export interface LogicalRouteStep {
+  transaction_id: string; operation_type: string; timestamp: string
+  kind: 'origen' | 'traspaso' | 'reubicacion'
+  from_wallet: string | null; to_wallet: string; quantity: number
+}
+
+/** Uso de verdad de un lote lógico (#556): con efecto fiscal o una salida sin efecto; nunca un traspaso. */
+export interface LogicalLotUse {
+  transaction_id: string; operation_type: string; tx_asset: string | null; timestamp: string
+  tx_wallet_name: string | null; quantity: number; gain_loss_eur: number | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+}
+
+/** Lote lógico (#556): lo que adquirió una operación, esté donde esté. */
+export interface LogicalLot {
+  root_lot_id: string
+  /** Lotes físicos del árbol: los enlaces del diagrama llevan a su lote lógico. */
+  lot_ids: string[]
+  asset: string
+  acquired_at: string
+  origin: { transaction_id: string; operation_type: string; timestamp: string; wallet_name: string }
+  quantity: number
+  remaining_by_wallet: { wallet_name: string; quantity: number }[]
+  remaining: number
+  used: number
+  route: LogicalRouteStep[]
+  uses: LogicalLotUse[]
+  /** Adquirido = sin usar + usado, salvo redondeo. */
+  consistent: boolean
 }
 
 /** Paso de la cadena de un lote (#556): el lote, su wallet y la operación que lo abrió. */

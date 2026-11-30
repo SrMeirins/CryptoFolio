@@ -19,9 +19,12 @@ function Connector() {
   return <div className="flex justify-center text-fg-subtle" aria-hidden="true"><ArrowDown size={14} /></div>
 }
 
-/** Lleva el foco a la vida de un lote, más abajo en el mismo panel. */
+/**
+ * Lleva el foco a la vida de un lote, más abajo en el mismo panel: a su lote
+ * lógico, que reúne los lotes que el motor abre al traspasar (#556).
+ */
 function goToLot(id: string) {
-  const el = document.getElementById(lotAnchor(id))
+  const el = document.querySelector<HTMLElement>(`[data-lot-ids~="${CSS.escape(id)}"]`) ?? document.getElementById(lotAnchor(id))
   el?.scrollIntoView({ block: 'nearest' })
   el?.focus()
 }

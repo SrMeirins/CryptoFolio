@@ -42,7 +42,6 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
   const tx = data.transaction
   const priceLine = formatPriceLine(tx)
   const hasExtra = !!(priceLine || tx.linked_tx_id || tx.notes || tx.grouped_fees.length > 0 || tx.fee_parent_id)
-  const hasLots = data.fifo.consumed.length > 0 || data.fifo.opened.length > 0
   const fiscal = data.fiscal
   return (
     <>
@@ -75,7 +74,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
         </div>
       </Section>
       {fiscal.length > 0 && <Section title="Cálculo fiscal"><FiscalBreakdown rows={fiscal} fifoResult={data.fifo.totals.gain_loss_eur} /></Section>}
-      {hasLots && <Section title="Vida del lote"><LotLife txId={tx.id} fifo={data.fifo} onOpen={onOpen} /></Section>}
+      {data.lots.length > 0 && <Section title={data.lots.length === 1 ? 'Vida del lote' : 'Vida de los lotes'}><LotLife txId={tx.id} lots={data.lots} onOpen={onOpen} /></Section>}
       <Section title="Ver también">
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
           {data.fiscal_years.map(y => (

@@ -14,7 +14,7 @@ const detail = (o: Partial<TransactionDetail>): TransactionDetail => ({
   fifo: { consumed: [], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [] },
   origin: { import: null, source_rows: 0, original_rows: null },
   onchain: { tx_hash: null, address: null, network: null, tx_url: null, address_url: null },
-  fiscal_years: [], fiscal: [], ...o,
+  fiscal_years: [], fiscal: [], lots: [], ...o,
 })
 const fig = (d: TransactionDetail, key: string) => operationFigures(d).figures.find(f => f.key === key)!
 
