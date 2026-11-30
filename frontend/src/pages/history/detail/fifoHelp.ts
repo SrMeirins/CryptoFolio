@@ -4,7 +4,7 @@ import { opMetaOf, type OpLike } from '../../../constants/operations'
 // Describe lo que hace el motor (backend/src/modules/fifo/engine.ts); lo
 // fiscal es orientativo, como el resto de la app.
 
-const GLOBAL = 'El FIFO es global por activo (#476): sale primero lo más antiguo, esté en la wallet que esté. Si ese lote está en otra wallet, la misma cantidad se reubica desde la wallet de la operación, sin efecto fiscal.'
+const GLOBAL = 'El FIFO es global por activo: sale primero lo más antiguo, esté en la wallet que esté. Si ese lote está en otra wallet, la misma cantidad se reubica desde la wallet de la operación, sin efecto fiscal.'
 
 export function fifoHelp(tx: OpLike): string[] {
   const op = tx.operation_type

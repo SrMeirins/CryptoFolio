@@ -96,7 +96,17 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     lotIds.length ? db.query(
       `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
          c.quantity_consumed, c.proceeds_eur, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name,
-         t.fee_asset, t.cost_asset, l.asset AS lot_asset, tw.name AS tx_wallet_name
+         t.fee_asset, t.cost_asset, l.asset AS lot_asset, tw.name AS tx_wallet_name,
+         c.id AS consumption_id, t.fee_amount, t.destination_wallet_id,
+         (SELECT cw.name FROM fifo_lots ch JOIN wallets cw ON cw.id = ch.wallet_id
+          WHERE ch.origin_lot_id = c.lot_id AND ch.open_transaction_id = c.consuming_transaction_id
+            AND ch.quantity_original = c.quantity_consumed AND ch.wallet_id IS DISTINCT FROM t.destination_wallet_id
+          LIMIT 1) AS relocated_to,
+         EXISTS (SELECT 1 FROM fifo_lots ch WHERE ch.origin_lot_id = c.lot_id
+           AND ch.open_transaction_id = c.consuming_transaction_id AND ch.quantity_original = c.quantity_consumed) AS has_child,
+         EXISTS (SELECT 1 FROM fifo_lots ch WHERE ch.origin_lot_id = c.lot_id
+           AND ch.open_transaction_id = c.consuming_transaction_id AND ch.quantity_original = c.quantity_consumed
+           AND ch.wallet_id = t.destination_wallet_id) AS has_dest_child
        FROM fifo_lot_consumptions c JOIN transactions t ON t.id = c.consuming_transaction_id
        JOIN fifo_lots l ON l.id = c.lot_id
        JOIN wallets tw ON tw.id = t.wallet_id
@@ -106,7 +116,17 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     consumedLotIds.length ? db.query(
       `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
          c.quantity_consumed, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name,
-         l.quantity_original, l.quantity_remaining, t.fee_asset, t.cost_asset, l.asset AS lot_asset, tw.name AS tx_wallet_name
+         l.quantity_original, l.quantity_remaining, t.fee_asset, t.cost_asset, l.asset AS lot_asset, tw.name AS tx_wallet_name,
+         c.id AS consumption_id, t.fee_amount, t.destination_wallet_id,
+         (SELECT cw.name FROM fifo_lots ch JOIN wallets cw ON cw.id = ch.wallet_id
+          WHERE ch.origin_lot_id = c.lot_id AND ch.open_transaction_id = c.consuming_transaction_id
+            AND ch.quantity_original = c.quantity_consumed AND ch.wallet_id IS DISTINCT FROM t.destination_wallet_id
+          LIMIT 1) AS relocated_to,
+         EXISTS (SELECT 1 FROM fifo_lots ch WHERE ch.origin_lot_id = c.lot_id
+           AND ch.open_transaction_id = c.consuming_transaction_id AND ch.quantity_original = c.quantity_consumed) AS has_child,
+         EXISTS (SELECT 1 FROM fifo_lots ch WHERE ch.origin_lot_id = c.lot_id
+           AND ch.open_transaction_id = c.consuming_transaction_id AND ch.quantity_original = c.quantity_consumed
+           AND ch.wallet_id = t.destination_wallet_id) AS has_dest_child
        FROM fifo_lot_consumptions c
        JOIN transactions t ON t.id = c.consuming_transaction_id
        JOIN fifo_lots l ON l.id = c.lot_id
@@ -128,24 +148,39 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
        WHERE c.depth < $2
      )
      SELECT c.start_id, c.depth, l.id AS lot_id, l.quantity_original, w.name AS wallet_name,
-       t.id AS tx_id, t.operation_type, t.timestamp
+       t.id AS tx_id, t.operation_type, t.timestamp, l.origin_lot_id, l.wallet_id, t.destination_wallet_id
      FROM cadena c JOIN fifo_lots l ON l.id = c.id
      JOIN wallets w ON w.id = l.wallet_id
      JOIN transactions t ON t.id = l.open_transaction_id
      ORDER BY c.start_id, c.depth DESC`, [chainIds, MAX_CHAIN_DEPTH])).rows : [];
   /** De la operación que abrió el primer lote al propio lote, en orden. */
-  const chainOf = (lotId: string) => chainRows.filter(r => r.start_id === lotId).map(r => ({
+  const chains = new Map<string, QueryResultRow[]>();
+  for (const r of chainRows) chains.set(r.start_id, [...(chains.get(r.start_id) ?? []), r]);
+  const chainOf = (lotId: string) => (chains.get(lotId) ?? []).map(r => ({
     lot_id: r.lot_id, wallet_name: r.wallet_name, quantity: num(r.quantity_original),
     transaction_id: r.tx_id, operation_type: r.operation_type, timestamp: r.timestamp,
+    // Cómo llegó el lote a su wallet: abierto ahí (compra, rendimiento…), por un
+    // traspaso a esa wallet o reubicado por el FIFO global (#476) desde otra.
+    kind: !r.origin_lot_id ? 'origen' : r.wallet_id === r.destination_wallet_id ? 'traspaso' : 'reubicacion',
   }));
-  const useOf = (r: QueryResultRow) => ({
-    transaction_id: r.tx_id, operation_type: r.operation_type, tx_asset: r.tx_asset, timestamp: r.timestamp,
-    tx_wallet_name: r.tx_wallet_name,
-    quantity: num(r.quantity_consumed), gain_loss_eur: num(r.gain_loss_eur), fiscal_event_type: r.fiscal_event_type,
-    role: consumptionRole(r.operation_type, r.tx_asset, r.fiscal_event_type,
-      { consumedAsset: r.lot_asset, feeAsset: r.fee_asset, costAsset: r.cost_asset }),
-    destination_name: r.destination_name ?? null,
-  });
+  const useOf = (r: QueryResultRow) => {
+    let role = consumptionRole(r.operation_type, r.tx_asset, r.fiscal_event_type,
+      { consumedAsset: r.lot_asset, feeAsset: r.fee_asset, costAsset: r.cost_asset });
+    // Comisión de red sumada al coste (#532): sale de un traspaso sin abrir lote.
+    if (role === 'traslado' && !r.has_child && r.fee_asset === r.lot_asset && Number(r.fee_amount) > 0) role = 'comision_red';
+    // Reubicación del FIFO global dentro de un traspaso (#556): el lote hijo no
+    // está en la wallet de destino.
+    const relocated = role === 'traslado' && r.relocated_to && !r.has_dest_child;
+    if (relocated) role = 'reubicacion';
+    return {
+      consumption_id: r.consumption_id,
+      transaction_id: r.tx_id, operation_type: r.operation_type, tx_asset: r.tx_asset, timestamp: r.timestamp,
+      tx_wallet_name: r.tx_wallet_name,
+      quantity: num(r.quantity_consumed), gain_loss_eur: num(r.gain_loss_eur), fiscal_event_type: r.fiscal_event_type,
+      role,
+      destination_name: relocated ? r.relocated_to : r.destination_name ?? null,
+    };
+  };
 
   // Años fiscales: los de sus eventos con ganancia o pérdida, y el de la propia
   // operación si es un rendimiento (staking, intereses…).
@@ -170,6 +205,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       consumed_by: rows.map(useOf),
     };
   };
+  const usedTwins = new Set<string>();
   const c0 = chain.rows[0] ?? {};
   return {
     transaction: tx,
@@ -178,17 +214,22 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
         // Papel en esta operación y adónde van las unidades si se trasladan (#405)
         // o se reubican por el FIFO global (#476).
         // Lote que abre esta misma operación a partir del consumido (origin_lot_id)
-        // con su misma cantidad: adónde va lo trasladado o reubicado.
+        // con su misma cantidad: adónde va lo trasladado o reubicado. Uno a uno:
+        // dos consumos iguales del mismo lote no pueden ir al mismo lote abierto.
         const twin = c.fiscal_event_type === 'NONE'
-          ? opened.rows.find(l => l.origin_lot_id === c.lot_id
+          ? opened.rows.find(l => !usedTwins.has(l.id) && l.origin_lot_id === c.lot_id
               && Math.abs(Number(l.quantity_original) - Number(c.quantity_consumed)) < 1e-12)
           : undefined;
+        if (twin) usedTwins.add(twin.id);
         let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type,
           { consumedAsset: c.asset, feeAsset: tx.fee_asset ?? null, costAsset: tx.cost_asset ?? null });
         // En un traspaso, la comisión de red pagada con un lote de otra wallet
         // (FIFO global) reubica la misma cantidad a esa wallet (#556): no es
         // parte de lo traspasado, aunque el tipo de la operación sea un traslado.
         if (role === 'traslado' && twin && tx.destination_wallet_name && twin.wallet_name !== tx.destination_wallet_name) role = 'reubicacion';
+        // Con «Sumar al coste» (#532) la comisión de red sale sin efecto fiscal y
+        // sin lote propio: un consumo sin lote abierto en un traspaso con comisión.
+        if (role === 'traslado' && !twin && opened.rows.length > 0 && tx.fee_asset === c.asset && Number(tx.fee_amount) > 0) role = 'comision_red';
         const relocatedTo = role === 'reubicacion' ? twin?.wallet_name ?? null : null;
         return {
           id: c.id, lot_id: c.lot_id, asset: c.asset, wallet_name: c.wallet_name,

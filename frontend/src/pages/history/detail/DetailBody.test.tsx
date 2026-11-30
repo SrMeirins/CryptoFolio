@@ -103,7 +103,7 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
   it('con varios lotes trasladados explica por qué y enlaza cada uno a su compra', () => {
     const h = html()
     expect(h).toContain('2 lotes, cada uno con la fecha y el coste de su compra')
-    expect(h).toContain('Ver la vida de estos lotes')
+    expect(h).toContain('Ver estos lotes en Vida del lote')
     // Vida del lote (#556): la cadena real, de la compra a este traspaso.
     expect(h.match(/lo traspasa a Fría/g)).toHaveLength(2)
     expect(h).toContain('Sin usar 9 de 9')

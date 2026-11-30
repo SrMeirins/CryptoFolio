@@ -48,10 +48,14 @@ const SOURCE_TEXT: Record<ConsumptionRole, (dest: string | null) => [string, str
 export function sourceGroups(fifo: Fifo, op?: { operation_type: string; asset?: string | null }): SourceGroup[] {
   const m = new Map<string, SourceGroup>()
   for (const c of fifo.consumed) {
-    const key = `${c.role}-${c.destination_name ?? ''}-${c.asset}`
+    const key = `${c.role}-${c.destination_name ?? ''}-${c.asset}-${c.fiscal_event_type === 'NONE'}`
     const g = m.get(key)
     if (g) { g.lots.push(c); g.quantity += c.quantity ?? 0; continue }
-    const [title, base] = SOURCE_TEXT[c.role](c.destination_name)
+    const [title, fiscalText] = SOURCE_TEXT[c.role](c.destination_name)
+    // Comisión de red con «Sumar al coste» (#532): sin efecto fiscal.
+    const base = c.role === 'comision_red' && c.fiscal_event_type === 'NONE'
+      ? 'Se entregan para pagar el envío. Con «Sumar al coste» no es una transmisión: su coste pasa a lo que llega.'
+      : fiscalText
     // Pago de comisión en otro activo (#556): qué pasa con su valor en esta operación.
     const note = c.role === 'comision' && op ? feePaymentNote(op.operation_type, op.asset) : null
     const explanation = note ? `${base} Su valor ${note.replace(/^su valor /, '')}.` : base
@@ -62,10 +66,13 @@ export function sourceGroups(fifo: Fifo, op?: { operation_type: string; asset?: 
 }
 
 /** De dónde viene un lote: su operación de origen y, si no es una compra, por qué está ahí. */
-export function lotOrigin(c: Pick<Consumed, 'origin'>): { label: string; note: string | null } {
+export function lotOrigin(c: Pick<Consumed, 'origin'> & { lot?: Pick<Consumed['lot'], 'chain'> }): { label: string; note: string | null } {
   const op = c.origin.operation_type
   const label = opMetaOf({ operation_type: op }).label
-  if (MOVE_OPS.has(op)) return { label, note: 'Llegó por un traspaso: conserva la fecha y el coste de su compra.' }
+  // El último paso de la cadena dice cómo llegó el lote a su wallet (#556).
+  const kind = c.lot?.chain?.[c.lot.chain.length - 1]?.kind
+  if (kind === 'reubicacion') return { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.' }
+  if (kind === 'traspaso' || (!kind && MOVE_OPS.has(op))) return { label, note: 'Llegó por un traspaso: conserva la fecha y el coste de su compra.' }
   if (DISPOSAL_OPS.has(op)) return { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.' }
   return { label, note: null }
 }
@@ -137,16 +144,17 @@ function byAsset(items: { quantity: number | null; asset: string }[]): string {
   return joinList([...m].map(([a, n]) => q(n, a)))
 }
 
-/** Destino en pocas palabras para el resumen: «150 XRP a Fría», «0,4 XRP para la comisión de red». */
-function shortDest(d: FlowDestination): string {
-  const amount = q(d.quantity, d.asset)
-  if (d.kind === 'traslado') return `${amount} a ${d.label.replace(/^Traslado a /, '')}`
-  if (d.role === 'comision_red') return `${amount} para la comisión de red`
-  if (d.role === 'comision') return `${amount} para el pago de comisión`
-  if (d.role === 'venta') return `${amount} vendidos`
-  if (d.role === 'permuta') return `${amount} entregados en la permuta`
-  return `${amount}: ${d.label.toLowerCase()}`
+/** Destino en pocas palabras para el resumen, sin la cantidad: «a Fría», «para la comisión de red». */
+function destText(d: FlowDestination): string {
+  if (d.kind === 'traslado') return `a ${d.label.replace(/^Traslado a /, '')}`
+  if (d.role === 'comision_red') return 'para la comisión de red'
+  if (d.role === 'comision') return 'para el pago de comisión'
+  if (d.role === 'venta') return 'vendidos'
+  if (d.role === 'permuta') return 'entregados en la permuta'
+  return d.label.toLowerCase()
 }
+
+const shortDest = (d: FlowDestination) => `${q(d.quantity, d.asset)} ${destText(d)}`
 
 /**
  * Alternativa en texto del diagrama, corta: cuánto sale, de cuántos lotes y
@@ -163,7 +171,7 @@ export function flowSummary(fifo: Fifo): string {
     const n = new Set(own.map(c => c.lot_id)).size
     const lots = `${n} ${n === 1 ? 'lote' : 'lotes'}`
     parts.push(outs.length === 1 && outs[0].kind === 'salida'
-      ? `Salen ${byAsset(own)} de ${lots}, ${shortDest(outs[0]).replace(/^[^ ]+ [^ ]+ /, '')}.`
+      ? `Salen ${byAsset(own)} de ${lots}, ${destText(outs[0])}.`
       : `Salen ${byAsset(own)} de ${lots}: ${joinList(outs.map(shortDest))}.`)
   }
   if (news.length > 0) parts.push(`${own.length ? 'Entran' : 'Entran en tu cartera'} ${joinList(news.map(d => `${q(d.quantity, d.asset)} en un lote nuevo en ${d.label.replace(/^Lote nuevo en /, '')}`))}.`)

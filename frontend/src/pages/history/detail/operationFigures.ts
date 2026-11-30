@@ -3,7 +3,7 @@ import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
 import { quantity } from './explainOperation'
 import { preciseEur, signedEur } from './fifoText'
-import { fiscalTotals } from './fiscalBreakdown'
+import { fiscalTotals, transmittedAsset } from './fiscalBreakdown'
 
 // Cifras de la cabecera del detalle (#556): qué representa cada una en ese
 // tipo de operación, con su ayuda, y la línea que las relaciona. Donde un
@@ -27,7 +27,8 @@ export interface OperationFigures {
   relation: string | null
 }
 
-const MOVES = new Set(['WITHDRAW', 'TRANSFER_INTERNAL', 'STAKING_LOCK', 'STAKING_UNLOCK', 'LAUNCHPOOL_LOCK', 'LAUNCHPOOL_UNLOCK'])
+// Solo los traspasos mueven lotes: un bloqueo de staking o launchpool no (engine.ts).
+const MOVES = new Set(['WITHDRAW', 'TRANSFER_INTERNAL'])
 const BUYS = new Set(['BUY', 'BUY_FIAT', 'BUY_CRYPTO'])
 const toneOf = (v: number) => (v >= 0.005 ? 'positive' as const : v <= -0.005 ? 'negative' as const : undefined)
 
@@ -41,7 +42,9 @@ function feeText(tx: Tx): string | null {
   const parts = own ? [quantity(tx.fee_amount, tx.fee_asset)] : []
   for (const g of tx.grouped_fees) parts.push(quantity(g.amount, g.asset))
   const eur = (tx.fee_value_eur ?? 0) + tx.grouped_fees.reduce((s, g) => s + (g.value_eur ?? 0), 0)
-  return `${parts.join(' + ')}${eur > 0 ? ` (${preciseEur(eur)})` : ''}`
+  // Una comisión ya en euros no repite la cifra entre paréntesis.
+  const allEur = (!own || tx.fee_asset === 'EUR') && tx.grouped_fees.every(g => g.asset === 'EUR')
+  return `${parts.join(' + ')}${eur > 0 && !allEur ? ` (${preciseEur(eur)})` : ''}`
 }
 
 export function operationFigures(data: TransactionDetail): OperationFigures {
@@ -95,22 +98,29 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     tip: 'Gastos de la operación. En una venta restan del valor transmitido; en una compra se suman al coste del lote.',
   }
 
+  // Lo que entrega la operación y, aparte, el pago de una comisión en otro
+  // activo (BNB): su resultado no es el de la operación (#556).
+  const given = transmittedAsset(tx)
+  const own = fiscalTotals(data.fiscal.filter(r => r.asset === given))
+  const feeRows = data.fiscal.filter(r => r.asset !== given)
+  const feeTotals = fiscalTotals(feeRows)
+  const feeAssets = [...new Set(feeRows.map(r => r.asset))].join(', ')
+  const feeNote = feeTotals ? `Aparte, el pago de comisión en ${feeAssets}: ${signedEur(feeTotals.result)}` : undefined
+
   // Venta, permuta, pérdida, donación o comisión suelta: hay transmisión.
-  if (totals) {
-    const value = totals.transmission - totals.transmissionFees
-    const cost = totals.acquisition + totals.acquisitionFees
-    const assets = new Set(data.fiscal.map(r => r.asset))
+  if (own) {
+    const value = own.transmission - own.transmissionFees
+    const cost = own.acquisition + own.acquisitionFees
     return {
       figures: [
         amount,
         { key: 'coste', label: 'Coste de adquisición', value: preciseEur(cost),
-          note: assets.size > 1 ? `Incluye ${[...assets].filter(a => a !== tx.asset).join(', ')} de la comisión` : undefined,
           tip: 'Lo que costaron en su día, con sus gastos de compra, las unidades que entrega esta operación (FIFO: primero las más antiguas).' },
-        { key: 'resultado', label: 'Resultado', value: signedEur(totals.result), tone: toneOf(totals.result),
+        { key: 'resultado', label: 'Resultado', value: signedEur(own.result), tone: toneOf(own.result), note: feeNote,
           tip: 'Ganancia o pérdida patrimonial: el valor transmitido menos el coste de adquisición. Es la cifra de Fiscal.' },
         feeFig,
       ],
-      relation: `Resultado = valor transmitido (${preciseEur(value)}, ya descontados los gastos) - coste de adquisición (${preciseEur(cost)}) = ${signedEur(totals.result)}.`,
+      relation: `Resultado = valor transmitido (${preciseEur(value)}, ya descontados los gastos) - coste de adquisición (${preciseEur(cost)}) = ${signedEur(own.result)}.${feeTotals ? ` El pago de comisión en ${feeAssets} tiene su propio resultado (${signedEur(feeTotals.result)}): lo ves en el cálculo fiscal.` : ''}`,
     }
   }
 
@@ -128,15 +138,29 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     }
   }
   if (data.fifo.opened.length > 0) {
+    const lotCost: Figure = { key: 'coste', label: 'Coste del lote', value: preciseEur(openedCost),
+      tip: BUYS.has(op) ? 'Lo que pagaste más la comisión. Será el coste de adquisición cuando vendas.' : 'Coste con el que entra el lote en el FIFO.' }
+    // Compra con la comisión en BNB: lo único con resultado es ese pago.
+    if (feeTotals) {
+      const value = feeTotals.transmission - feeTotals.transmissionFees
+      const cost = feeTotals.acquisition + feeTotals.acquisitionFees
+      return {
+        figures: [
+          amount, lotCost,
+          { key: 'resultado', label: 'Resultado del pago de comisión', value: signedEur(feeTotals.result), tone: toneOf(feeTotals.result),
+            tip: `Entregar ${feeAssets} para pagar la comisión es una transmisión con su ganancia o pérdida. La compra en sí no tiene resultado hasta que vendas.` },
+          feeFig,
+        ],
+        relation: `Resultado del pago de comisión = valor del ${feeAssets} entregado (${preciseEur(value)}) - su coste de adquisición (${preciseEur(cost)}) = ${signedEur(feeTotals.result)}. La compra no tiene resultado hasta que vendas; el valor de la comisión ya se suma al coste del lote.`,
+      }
+    }
     return {
       figures: [
-        amount,
-        { key: 'coste', label: 'Coste del lote', value: preciseEur(openedCost),
-          tip: BUYS.has(op) ? 'Lo que pagaste más la comisión. Será el coste de adquisición cuando vendas.' : 'Coste con el que entra el lote en el FIFO.' },
+        amount, lotCost,
         { key: 'resultado', label: 'Resultado', value: null, note: 'No aplica', tip: 'Comprar no tiene ganancia ni pérdida: se calcula cuando vendas esas unidades.' },
         feeFig,
       ],
-      relation: BUYS.has(op) ? 'Sin resultado hasta que vendas: el coste del lote incluye la comisión.' : null,
+      relation: BUYS.has(op) ? `Sin resultado hasta que vendas${fee ? ': el coste del lote incluye la comisión' : ''}.` : null,
     }
   }
   return {

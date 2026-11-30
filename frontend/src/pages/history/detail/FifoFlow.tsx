@@ -28,12 +28,39 @@ function goToLot(id: string) {
 
 /** Botón a la vida de uno o varios lotes, con nombre accesible propio (hay varios en el diagrama). */
 function LotButton({ id, name, many = false }: { id: string; name: string; many?: boolean }) {
-  const text = many ? 'Ver la vida de estos lotes' : 'Ver la vida de este lote'
+  const text = many ? 'Ver estos lotes en Vida del lote' : 'Ver la vida de este lote'
   return (
     <button type="button" onClick={() => goToLot(id)} aria-label={`${text}: ${name}`}
-      className="text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+      className="inline-flex items-center min-h-6 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
       {text}
     </button>
+  )
+}
+
+/** Lotes de un grupo de «Salen de» a la vista; el resto, plegados (#556). */
+const VISIBLE_LOTS = 3
+
+/** Un lote de «Salen de»: cuándo se adquirió, dónde está, de dónde viene y su coste. */
+function SourceLot({ c, onOpen }: { c: TransactionDetail['fifo']['consumed'][number]; onOpen: (id: string) => void }) {
+  const origin = lotOrigin(c)
+  return (
+    <li className="px-3 py-1.5">
+      <div className="flex justify-between gap-2">
+        <span className="text-fg">Lote adquirido el {fmtDate(c.opened_at).date} · {c.wallet_name}</span>
+        <span className="mono text-fg-muted shrink-0">{formatAmount(c.quantity ?? 0, 8)} {c.asset}</span>
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-2 mt-0.5 text-fg-subtle">
+        <span>Viene de <OpLink id={c.origin.id} op={c.origin.operation_type} at={c.origin.timestamp} onOpen={onOpen} /></span>
+        <span className="mono">
+          coste {preciseEur(c.cost_eur ?? 0)}
+          {c.fiscal_event_type !== 'NONE' && <> · <span className={tone(c.gain_loss_eur)}>{signedEur(c.gain_loss_eur)}</span></>}
+        </span>
+      </div>
+      {origin.note && <p className="mt-0.5 text-fg-subtle">{origin.note}</p>}
+      <div className="mt-0.5">
+        <LotButton id={c.lot_id} name={`${formatAmount(c.quantity ?? 0, 8)} ${c.asset} adquiridos el ${fmtDate(c.opened_at).date} en ${c.wallet_name}`} />
+      </div>
+    </li>
   )
 }
 
@@ -57,29 +84,18 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                 </div>
                 <p className="px-3 text-fg-subtle">{g.explanation}{g.lots.length > 1 ? ` De ${g.lots.length} lotes, los más antiguos primero.` : ''}</p>
                 <ol className="mt-1.5 divide-y divide-border border-t border-border">
-                  {g.lots.map(c => {
-                    const origin = lotOrigin(c)
-                    return (
-                      <li key={c.id} className="px-3 py-1.5">
-                        <div className="flex justify-between gap-2">
-                          <span className="text-fg">Lote adquirido el {fmtDate(c.opened_at).date} · {c.wallet_name}</span>
-                          <span className="mono text-fg-muted shrink-0">{formatAmount(c.quantity ?? 0, 8)} {c.asset}</span>
-                        </div>
-                        <div className="flex flex-wrap justify-between gap-x-2 mt-0.5 text-fg-subtle">
-                          <span>Viene de <OpLink id={c.origin.id} op={c.origin.operation_type} at={c.origin.timestamp} onOpen={onOpen} /></span>
-                          <span className="mono">
-                            coste {preciseEur(c.cost_eur ?? 0)}
-                            {c.fiscal_event_type !== 'NONE' && <> · <span className={tone(c.gain_loss_eur)}>{signedEur(c.gain_loss_eur)}</span></>}
-                          </span>
-                        </div>
-                        {origin.note && <p className="mt-0.5 text-fg-subtle">{origin.note}</p>}
-                        <div className="mt-0.5">
-                          <LotButton id={c.lot_id} name={`${formatAmount(c.quantity ?? 0, 8)} ${c.asset} adquiridos el ${fmtDate(c.opened_at).date} en ${c.wallet_name}`} />
-                        </div>
-                      </li>
-                    )
-                  })}
+                  {g.lots.slice(0, VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} />)}
                 </ol>
+                {g.lots.length > VISIBLE_LOTS && (
+                  <details className="border-t border-border">
+                    <summary className="cursor-pointer px-3 py-1.5 text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+                      Ver los otros {g.lots.length - VISIBLE_LOTS} lotes
+                    </summary>
+                    <ol className="divide-y divide-border border-t border-border">
+                      {g.lots.slice(VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} />)}
+                    </ol>
+                  </details>
+                )}
               </section>
             ))}
           </div>

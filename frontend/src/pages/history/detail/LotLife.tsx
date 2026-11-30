@@ -14,6 +14,12 @@ import { OpLink } from './OpLink'
 type Fifo = TransactionDetail['fifo']
 /** Un paso de la cadena abierto por otra operación es una reubicación del FIFO global (#476). */
 const MOVE_OPS = new Set(['WITHDRAW', 'TRANSFER_INTERNAL'])
+/** Verbo de un paso de la cadena: el backend dice si fue traspaso o reubicación; si no, por el tipo. */
+function stepVerb(s: LotChainStep): string {
+  const moved = s.kind ? s.kind === 'traspaso' : MOVE_OPS.has(s.operation_type)
+  return moved ? 'lo traspasa' : 'lo reubica (FIFO global)'
+}
+
 const tone = (v: number) => (Math.abs(v) < 0.005 ? 'text-fg-muted' : v > 0 ? 'text-positive' : 'text-negative')
 
 interface LotView {
@@ -33,13 +39,22 @@ function LotUsage({ original, remaining }: { original: number | null; remaining:
     <div className="mt-1.5">
       <div className="flex justify-between gap-2 text-fg-subtle">
         <span>{text}</span>
-        {!closed && used > 0 && <span className="mono">{Math.round(used * 100)} % usado</span>}
+        {!closed && used > 0 && <span className="mono">{used < 0.01 ? '< 1' : Math.round(used * 100)} % usado</span>}
       </div>
       <div className="mt-1 h-1 rounded-full bg-overlay/10 overflow-hidden" aria-hidden="true">
         <div className="h-full rounded-full bg-brand-solid" style={{ width: `${used * 100}%` }} />
       </div>
     </div>
   )
+}
+
+/**
+ * Operación que abrió el lote original. Si la cadena empieza en un traspaso
+ * (origen borrado o fuera del límite), no se conoce: el título solo da la fecha.
+ */
+function chainOrigin(v: LotView): string | null {
+  const first = v.chain[0]?.operation_type ?? v.fallbackOrigin?.operation_type ?? null
+  return first && MOVE_OPS.has(first) ? null : first
 }
 
 function lots(fifo: Fifo): LotView[] {
@@ -69,7 +84,7 @@ function Step({ s, first, txId, onOpen }: { s: LotChainStep; first: boolean; txI
       {s.transaction_id === txId
         ? <span className="text-fg font-medium">Esta operación</span>
         : <OpLink id={s.transaction_id} op={s.operation_type} at={s.timestamp} onOpen={onOpen} />}
-      <span className="text-fg-subtle"> · {first ? 'abre el lote' : MOVE_OPS.has(s.operation_type) ? 'lo traspasa' : 'lo reubica (FIFO global)'} {what}</span>
+      <span className="text-fg-subtle"> · {first ? 'abre el lote' : stepVerb(s)} {what}</span>
     </li>
   )
 }
@@ -104,10 +119,10 @@ export function LotLife({ txId, fifo, onOpen }: { txId: string; fifo: Fifo; onOp
           <li key={v.id} id={lotAnchor(v.id)} tabIndex={-1}
             className="rounded-lg border border-border px-3 py-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
             <div className="flex justify-between gap-2">
-              <span className="text-fg font-medium">{lotLifeTitle(v.acquiredAt, v.chain[0]?.operation_type ?? v.fallbackOrigin?.operation_type ?? null)}</span>
+              <span className="text-fg font-medium">{lotLifeTitle(v.acquiredAt, chainOrigin(v))}</span>
               <span className="mono text-fg-muted shrink-0">{formatAmount(v.original ?? 0, 8)} {v.asset}</span>
             </div>
-            <p className="text-fg-subtle">Ahora en {v.wallet}</p>
+            <p className="text-fg-subtle">{(v.remaining ?? 0) > 0 ? `Ahora en ${v.wallet}` : `Estaba en ${v.wallet}`}</p>
 
             <h5 className="mt-1.5 text-fg-muted font-medium">Recorrido</h5>
             <ol className="mt-0.5 space-y-0.5 border-l border-border pl-2" aria-label="Recorrido del lote">
@@ -121,7 +136,7 @@ export function LotLife({ txId, fifo, onOpen }: { txId: string; fifo: Fifo; onOp
             {(others.length > 0 || feeText) && <h5 className="mt-1.5 text-fg-muted font-medium">Operaciones que lo usaron</h5>}
             {others.length > 0 && (
               <ol className="mt-0.5 space-y-0.5 border-l border-border pl-2" aria-label="Operaciones que han usado este lote">
-                {others.map(u => <UseLine key={`${u.transaction_id}-${u.role}-${u.quantity}`} u={u} txId={txId} onOpen={onOpen} />)}
+                {others.map((u, i) => <UseLine key={u.consumption_id ?? `${u.transaction_id}-${i}`} u={u} txId={txId} onOpen={onOpen} />)}
               </ol>
             )}
             {feeText && (
@@ -132,7 +147,7 @@ export function LotLife({ txId, fifo, onOpen }: { txId: string; fifo: Fifo; onOp
                 </summary>
                 <p className="mt-1 text-fg-subtle">{feeText.help}</p>
                 <ol className="mt-1 space-y-0.5" aria-label="Comisiones de red pagadas con este lote">
-                  {fees.map(u => <UseLine key={`${u.transaction_id}-${u.quantity}`} u={u} txId={txId} onOpen={onOpen} />)}
+                  {fees.map((u, i) => <UseLine key={u.consumption_id ?? `${u.transaction_id}-${i}`} u={u} txId={txId} onOpen={onOpen} />)}
                 </ol>
               </details>
             )}

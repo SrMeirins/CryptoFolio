@@ -94,6 +94,30 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
         VALUES ($1, $2, 4, 4, 4 + $3::numeric, $3::numeric, $4, NOW())`, [lotId, ids[txKey], gain, event]);
     }
 
+    // Dos consumos iguales del mismo lote (#556): 1 se reubica a «Otra» (paga la
+    // comisión allí por el FIFO global) y 1 se traslada a «Fría». Uno a uno.
+    await tx('retiroIgual', { operation_type: 'WITHDRAW', timestamp: '2026-04-01T10:00:00Z', asset: 'SINT', amount: 1, amount_net: 1,
+      fee_asset: 'SINT', fee_amount: 1, wallet_id: ex, destination_wallet_id: cold });
+    const igualAt = '2025-02-01T10:00:00Z';
+    const enOtraIgual = await lotAt(ids.buyC, otra, 1, '2025-01-15T10:00:00Z');
+    const loteA = await lotAt(ids.buyC, ex, 2, igualAt);
+    const consumeOn = (txKey: string, lotId: string, qty: number, event: string) => pool.query(
+      `INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
+       VALUES ($1, $2, $3::numeric, $3::numeric, $3::numeric, 0, $4, NOW())`, [lotId, ids[txKey], qty, event]);
+    await consumeOn('retiroIgual', enOtraIgual, 1, 'GAIN');
+    await consumeOn('retiroIgual', loteA, 1, 'NONE');
+    await consumeOn('retiroIgual', loteA, 1, 'NONE');
+    await lotAt(ids.retiroIgual, otra, 1, igualAt, loteA);
+    await lotAt(ids.retiroIgual, cold, 1, igualAt, loteA);
+
+    // Comisión de red con «Sumar al coste» (#532): sale sin efecto fiscal y sin lote propio.
+    await tx('retiroCoste', { operation_type: 'WITHDRAW', timestamp: '2026-05-01T10:00:00Z', asset: 'SINT', amount: 2, amount_net: 2,
+      fee_asset: 'SINT', fee_amount: 1, wallet_id: ex, destination_wallet_id: cold });
+    const loteB = await lotAt(ids.buyC, ex, 3, '2025-03-01T10:00:00Z');
+    await consumeOn('retiroCoste', loteB, 1, 'NONE');
+    await consumeOn('retiroCoste', loteB, 2, 'NONE');
+    await lotAt(ids.retiroCoste, cold, 2, '2025-03-01T10:00:00Z', loteB);
+
     const { default: router } = await import('./transactionDetail');
     app = express();
     app.use('/api/v1/transactions', router);
@@ -125,6 +149,13 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const roles = d.fifo.consumed.map((c: { role: string; quantity: number; destination_name: string }) => [c.role, c.quantity, c.destination_name]);
     expect(roles).toEqual(expect.arrayContaining([['comision_red', 1, 'Fría'], ['reubicacion', 1, 'Otra'], ['traslado', 2, 'Fría']]));
     expect(roles.filter((r: unknown[]) => r[0] === 'traslado')).toHaveLength(1);
+    // En la vida del lote del exchange, la misma reubicación con su destino.
+    const ex = d.fifo.consumed.find((c: { role: string }) => c.role === 'reubicacion');
+    const usos = ex.lot.consumed_by.map((u: { role: string; destination_name: string }) => [u.role, u.destination_name]).sort();
+    expect(usos).toEqual([['reubicacion', 'Otra'], ['traslado', 'Fría']]);
+    // Y en la cadena del lote reubicado, el paso es una reubicación, no un traspaso.
+    const reubicado = d.fifo.opened.find((l: { wallet_name: string }) => l.wallet_name === 'Otra');
+    expect(reubicado.chain.map((c: { kind: string }) => c.kind)).toEqual(['origen', 'reubicacion']);
   });
 
   it('el BNB que paga la comisión de una venta es un pago de comisión; lo vendido sigue siendo venta (#556)', async () => {
@@ -144,10 +175,25 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const d = await detalle('ventaCadena');
     const chain = d.fifo.consumed[0].lot.chain.map((s: { transaction_id: string; wallet_name: string }) => [s.transaction_id, s.wallet_name]);
     expect(chain).toEqual([[ids.compraCadena, 'Exchange'], [ids.traspaso1, 'Otra'], [ids.traspaso2, 'Fría']]);
+    expect(d.fifo.consumed[0].lot.chain.map((c: { kind: string }) => c.kind)).toEqual(['origen', 'traspaso', 'traspaso']);
     // El lote que abre un traslado enlaza con quien abrió su lote de origen, no por cantidad y fecha.
     const t2 = await detalle('traspaso2');
     expect(t2.fifo.opened[0].source.id).toBe(ids.traspaso1);
     expect(t2.fifo.opened[0].chain.map((s: { transaction_id: string }) => s.transaction_id)).toEqual([ids.compraCadena, ids.traspaso1, ids.traspaso2]);
     expect(t2.fifo.opened[0].consumed_by[0]).toMatchObject({ transaction_id: ids.ventaCadena, role: 'venta', tx_wallet_name: 'Fría', gain_loss_eur: 4 });
+  });
+
+  it('dos consumos iguales del mismo lote: una reubicación y un traslado, uno a uno (#556)', async () => {
+    const d = await detalle('retiroIgual');
+    const roles = d.fifo.consumed.map((c: { role: string; destination_name: string }) => [c.role, c.destination_name]).sort();
+    expect(roles).toEqual([['comision_red', 'Fría'], ['reubicacion', 'Otra'], ['traslado', 'Fría']]);
+  });
+
+  it('con «Sumar al coste», la comisión de red sin lote propio no es un traslado (#532, #556)', async () => {
+    const d = await detalle('retiroCoste');
+    const roles = d.fifo.consumed.map((c: { role: string; quantity: number; fiscal_event_type: string }) => [c.role, c.quantity, c.fiscal_event_type]);
+    expect(roles).toEqual(expect.arrayContaining([['comision_red', 1, 'NONE'], ['traslado', 2, 'NONE']]));
+    // También en la vida del lote.
+    expect(d.fifo.consumed[0].lot.consumed_by.map((u: { role: string }) => u.role).sort()).toEqual(['comision_red', 'traslado']);
   });
 });

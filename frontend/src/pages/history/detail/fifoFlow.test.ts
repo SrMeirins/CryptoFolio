@@ -65,6 +65,12 @@ describe('sourceGroups (#556)', () => {
     expect(lotOrigin({ origin: BUY }).note).toBeNull()
     expect(lotOrigin({ origin: { id: 'w', operation_type: 'WITHDRAW', timestamp: '' } }).note).toContain('Llegó por un traspaso')
     expect(lotOrigin({ origin: { id: 's', operation_type: 'SELL', timestamp: '' } }).note).toContain('FIFO global')
+    // Un lote abierto por una retirada pero reubicado (no en su destino) lo dice la cadena (#556).
+    const reubicado = { origin: { id: 'w', operation_type: 'WITHDRAW', timestamp: '' }, lot: { chain: [
+      { lot_id: 'a', wallet_name: 'X', quantity: 1, transaction_id: 'b', operation_type: 'BUY', timestamp: '', kind: 'origen' as const },
+      { lot_id: 'c', wallet_name: 'Y', quantity: 1, transaction_id: 'w', operation_type: 'WITHDRAW', timestamp: '', kind: 'reubicacion' as const },
+    ] } }
+    expect(lotOrigin(reubicado).note).toContain('FIFO global')
   })
 })
 

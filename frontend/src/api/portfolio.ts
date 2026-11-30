@@ -514,10 +514,14 @@ export interface TransactionDetail {
 export interface LotChainStep {
   lot_id: string; wallet_name: string; quantity: number | null
   transaction_id: string; operation_type: string; timestamp: string
+  /** Cómo llegó a su wallet: abierto ahí, por un traspaso o reubicado por el FIFO global. */
+  kind?: 'origen' | 'traspaso' | 'reubicacion'
 }
 
 /** Una operación que usó unidades de un lote (#556). */
 export interface LotUse {
+  /** Id del consumo FIFO; clave estable aunque dos usos sean iguales. */
+  consumption_id?: string
   transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string
   /** Wallet de la operación que consume: con el FIFO global puede no ser la del lote. */
   tx_wallet_name?: string | null
