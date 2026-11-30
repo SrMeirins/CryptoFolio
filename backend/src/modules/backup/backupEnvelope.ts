@@ -8,13 +8,14 @@ import {
 // Formato del fichero de copia (#453). Una cabecera en claro (formato,
 // versión de datos, fecha) y los datos, en claro o cifrados. La versión de
 // datos es el número de la última migración: se aceptan copias de esa
-// versión o anteriores (sus columnas son un subconjunto de las actuales).
+// versión o anteriores (sus columnas son un subconjunto de las actuales, salvo
+// las retiradas, que la restauración descarta).
 // Las cifradas lo están con una contraseña (Argon2id) o, las automáticas
 // (#454), con la clave del equipo.
 
 export const BACKUP_FORMAT = 'cryptofolio-backup';
 // Debe coincidir con la última migración de db/migrations (lo comprueba un test).
-export const BACKUP_SCHEMA = 31;
+export const BACKUP_SCHEMA = 32;
 const MAX_ROWS = 1_000_000;
 
 export class BackupFormatError extends Error {
