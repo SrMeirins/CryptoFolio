@@ -21,6 +21,8 @@ export interface SystemNotification {
   category: string;
   message: string;
   count?: number;
+  /** Un descarte solo se pierde si `count` sube respecto al del descarte (#659); sin esto, si cambia el contenido. */
+  soloSube?: boolean;
 }
 
 export async function collectNotifications(): Promise<SystemNotification[]> {

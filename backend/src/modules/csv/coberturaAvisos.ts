@@ -4,7 +4,7 @@ import type { CoberturaExchange } from './cobertura';
 export const DIAS_AVISO_PENDIENTE = 60;
 const NOMBRE = { binance: 'Binance', bitvavo: 'Bitvavo' } as const;
 
-export interface AvisoCobertura { id: string; type: 'warning' | 'info'; category: string; message: string; count?: number }
+export interface AvisoCobertura { id: string; type: 'warning' | 'info'; category: string; message: string; count?: number; soloSube?: boolean }
 
 export function avisosCobertura(coberturas: readonly CoberturaExchange[]): AvisoCobertura[] {
   const out: AvisoCobertura[] = [];
@@ -26,13 +26,13 @@ export function avisosCobertura(coberturas: readonly CoberturaExchange[]): Aviso
     });
   }
   // Retiros de Binance importados sin historial de retiradas que los cubra (#659). El recuento
-  // va en `count` y entra en la huella del descarte: descartarlo vale para los retiros sin cubrir
-  // de ese momento y, si aparecen más sin cobertura, el aviso vuelve a mostrarse.
+  // va en `count`; con `soloSube` el descarte vale para los retiros sin cubrir de ese momento y el
+  // aviso solo vuelve si ese número sube (cubrir retiros no lo reactiva; a 0 desaparece).
   const retiradas = coberturas.find(c => c.exchange === 'binance')?.retiradas;
   if (retiradas && retiradas.sinCubrir > 0) {
     const n = retiradas.sinCubrir;
     out.push({
-      id: 'import-retiradas-binance', type: 'info', category: 'Importar', count: n,
+      id: 'import-retiradas-binance', type: 'info', category: 'Importar', count: n, soloSube: true,
       message: `${n} ${n === 1 ? 'retiro' : 'retiros'} de Binance sin historial de retiradas: sin dirección, red ni hash. Súbelo en Importar para completarlos.`,
     });
   }

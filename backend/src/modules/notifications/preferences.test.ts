@@ -22,6 +22,15 @@ describe('preferencias de avisos', () => {
     expect(visibleNotifications([empeora, fiscal], prefs)).toEqual([empeora, fiscal]);
   });
 
+  it('un aviso «solo sube» se huella con el recuento y se descarta si no sube', () => {
+    const a = (count: number): SystemNotification => ({ ...n('import-retiradas-binance', 'Importar', `${count} retiros`, count), soloSube: true });
+    expect(fingerprint(a(10))).toBe('n:10');
+    const prefs = parsePrefs(undefined, JSON.stringify(dismissWith({}, [a(10)])));
+    expect(visibleNotifications([a(10)], prefs)).toEqual([]);
+    expect(visibleNotifications([a(6)], prefs)).toEqual([]);
+    expect(visibleNotifications([a(11)], prefs)).toEqual([a(11)]);
+  });
+
   it('una categoría silenciada oculta todos sus avisos', () => {
     const prefs = parsePrefs('["fiscal"]', undefined);
     expect(visibleNotifications([precios, fiscal], prefs)).toEqual([precios]);
