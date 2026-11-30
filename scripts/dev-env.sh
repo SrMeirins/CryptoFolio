@@ -15,6 +15,10 @@
 #     (p. ej. COINGECKO_API_KEY, las API keys on-chain, POSTGRES_PASSWORD y,
 #     si ya la tiene, WALLET_SYNC_ENCRYPTION_KEY — así no se cifra con una
 #     clave distinta en cada stack).
+#   • Varios worktrees a la vez: toma un bloqueo con flock mientras elige los
+#     puertos y escribe el fichero, y no repite los puertos ya reservados en
+#     los .env.dev y .env.demo de los demás worktrees del repositorio, aunque
+#     su stack esté parado.
 #
 # Uso: scripts/dev-env.sh [--fresh]
 # ─────────────────────────────────────────────────────────────────────────────
@@ -28,6 +32,8 @@ ENV_DEV="${CRYPTOFOLIO_ENV_FILE:-$ROOT/.env.dev}"
 PROJECT_NAME="${CRYPTOFOLIO_PROJECT:-cryptofolio}"
 BACKUP_DIR_OVERRIDE="${CRYPTOFOLIO_BACKUP_DIR:-}"
 ENV_USER="$ROOT/.env"
+# Bloqueo compartido por todos los worktrees de la máquina (fuera del repo).
+ENV_LOCK="${CRYPTOFOLIO_ENV_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-env.lock}"
 
 FRESH=0
 [[ "${1:-}" == "--fresh" ]] && FRESH=1
@@ -90,8 +96,38 @@ pick_free_port() { # pick_free_port <base> <nombre_variable_destino>
   printf -v "$2" '%s' "$p"
 }
 
+# Puertos reservados en los ficheros de entorno de los demás worktrees del
+# repositorio (incluido el checkout principal). port_busy no los ve si ese
+# stack está parado o aún no ha arrancado, y dos `make env` seguidos o a la
+# vez elegían los mismos puertos. Se excluye el propio fichero: con --fresh
+# sus puertos se pueden reutilizar.
+reserve_worktree_ports() {
+  local wt f
+  while IFS= read -r wt; do
+    for f in "$wt/.env.dev" "$wt/.env.demo"; do
+      [[ -f "$f" && "$f" -ef "$ENV_DEV" ]] && continue
+      [[ -f "$f" ]] || continue
+      while IFS= read -r p; do
+        [[ "$p" =~ ^[0-9]+$ ]] && ASSIGNED_PORTS+="$p "
+      done < <(sed -n -E 's/^[[:space:]]*[A-Z_]+_HOST_PORT[[:space:]]*=[[:space:]]*([0-9]+).*$/\1/p' "$f")
+    done
+  done < <(git -C "$ROOT" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+}
+
 # Secreto hex aleatorio (openssl)
 rand_hex() { openssl rand -hex "${1:-32}"; }
+
+# ── Bloqueo entre ejecuciones simultáneas ─────────────────────────────────────
+# Se mantiene hasta que el script termina (descriptor 9), así que cubre la
+# elección de puertos y la escritura del fichero. Sin flock (macOS) se sigue
+# sin bloqueo, como antes. Se abre en modo añadir para no truncar nada si la
+# ruta resultara ser un enlace a otro fichero.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>>"$ENV_LOCK"
+  if ! flock -w 60 9; then
+    echo "No se pudo tomar el bloqueo $ENV_LOCK en 60 s." >&2; exit 1
+  fi
+fi
 
 # ── Reuso si ya existe y no es --fresh ────────────────────────────────────────
 if [[ -f "$ENV_DEV" && $FRESH -eq 0 ]]; then
@@ -142,6 +178,7 @@ SUBSCAN_API_KEY="$(read_key "$ENV_USER" SUBSCAN_API_KEY || true)"
 
 # ── Puertos host libres ───────────────────────────────────────────────────────
 log "Asignando puertos host libres..."
+reserve_worktree_ports
 pick_free_port "$BASE_FRONTEND" FRONTEND_HOST_PORT
 pick_free_port "$BASE_FRONTEND_PROD" FRONTEND_PROD_HOST_PORT
 pick_free_port "$BASE_BACKEND" BACKEND_HOST_PORT
