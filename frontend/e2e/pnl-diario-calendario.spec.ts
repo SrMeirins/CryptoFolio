@@ -114,8 +114,12 @@ test('a 390 px el calendario cabe sin desplazamiento horizontal', async ({ page 
   expect(cortados).toBe(0)
 })
 
-for (const theme of ['dark', 'light'] as const) {
-  test(`calendario con detalle y vista Año sin violaciones de axe (tema ${theme})`, async ({ page }) => {
+// Fechas fijas (#654): estabilizan el año y qué meses son futuros; el contraste de la etiqueta con el calor máximo lo garantiza heatContrast.test.ts.
+const FECHAS = ['2026-11-29T12:00:00Z', '2026-03-15T12:00:00Z']
+
+for (const theme of ['dark', 'light'] as const) for (const fecha of FECHAS) {
+  test(`calendario con detalle y vista Año sin violaciones de axe (tema ${theme}, ${fecha.slice(0, 10)})`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(fecha))
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     const grid = await calendario(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
