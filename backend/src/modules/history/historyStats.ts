@@ -56,6 +56,8 @@ export interface HistoryStats {
   rankings_periodo: 'filtrado' | 'ultimo_anio'
   top_assets: { asset: string; ops: number; volume: Money }[]
   fees_by_asset: { asset: string; ops: number; amount: number; value: Money }[]
+  /** Total de los rankings (#555): compras y ventas, y comisiones valoradas, de todo su periodo. */
+  rankings_total: { ops: number; fees: Money }
   /** Operativa de margen (#403): si se incluye y cuántas operaciones (y ventas) son de margen. */
   margin: { included: boolean; ops: number; sells: number }
 }
@@ -219,14 +221,18 @@ export async function getHistoryStats(
        (SELECT COALESCE(json_agg(a ORDER BY a.ops DESC, a.asset), '[]') FROM (
           SELECT asset, COUNT(*) AS ops, COALESCE(SUM(value_eur), 0) AS eur, COALESCE(SUM(value_eur * usd), 0) AS usd
           FROM shown WHERE cat IN ('compras', 'ventas') AND ${recent}
-          GROUP BY asset ORDER BY ops DESC, asset LIMIT 10
+          GROUP BY asset ORDER BY ops DESC, asset LIMIT 20
         ) a) AS top_assets,
        (SELECT COALESCE(json_agg(x ORDER BY x.eur DESC, x.asset), '[]') FROM (
           SELECT asset, COUNT(*) AS ops, COALESCE(SUM(amount), 0) AS amount,
             COALESCE(SUM(eur), 0) AS eur, COALESCE(SUM(usd), 0) AS usd
           FROM fee_items WHERE ${recent}
-          GROUP BY asset ORDER BY eur DESC, asset LIMIT 6
-        ) x) AS fees_by_asset`,
+          GROUP BY asset ORDER BY eur DESC, asset LIMIT 20
+        ) x) AS fees_by_asset,
+       -- Totales de los mismos rankings (#555): el porcentaje de cada fila es sobre todo el periodo, no sobre las filas devueltas.
+       (SELECT COUNT(*) FROM shown WHERE cat IN ('compras', 'ventas') AND ${recent}) AS rank_ops,
+       (SELECT COALESCE(SUM(eur), 0) FROM fee_items WHERE ${recent}) AS rank_fee_eur,
+       (SELECT COALESCE(SUM(usd), 0) FROM fee_items WHERE ${recent}) AS rank_fee_usd`,
     all,
   );
   const r = rows[0] as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -279,6 +285,7 @@ export async function getHistoryStats(
     fees_by_asset: (r.fees_by_asset as Record<string, unknown>[]).map(x => ({
       asset: String(x.asset), ops: num(x.ops), amount: num(x.amount), value: money(x.eur, x.usd),
     })),
+    rankings_total: { ops: num(r.rank_ops), fees: money(r.rank_fee_eur, r.rank_fee_usd) },
     margin: { included: includeMargin, ops: num(r.margin.ops), sells: num(r.margin.sells) },
   };
 }

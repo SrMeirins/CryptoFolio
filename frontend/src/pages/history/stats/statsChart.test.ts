@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ByCategory, HistoryStats } from '../../../api/portfolio'
-import { activePeriod, chartPeriodText, chartRows, periodBreakdown, periodLabel, periodRange, statsParams } from './statsChart'
+import { activePeriod, chartPeriodText, chartRows, periodBreakdown, periodLabel, periodLongLabel, periodRange, statsParams } from './statsChart'
 
 const cats = (over: Partial<ByCategory> = {}): ByCategory => ({
   compras: 0, ventas: 0, otras_salidas: 0, ingresos: 0, transferencias: 0, otros: 0, ...over,
@@ -94,5 +94,17 @@ describe('granularidad diaria (#516)', () => {
   it('etiqueta y rango de un día', () => {
     expect(periodLabel('2026-11-03', 'day')).toBe('3 nov')
     expect(periodRange('2026-11-03', 'day')).toEqual({ from: '2026-11-03', to: '2026-11-03' })
+  })
+})
+
+describe('periodLongLabel y categorías ocultas (#555)', () => {
+  it('el mes se escribe completo y el año tal cual', () => {
+    expect(periodLongLabel('2026-03', 'month')).toBe('marzo 2026')
+    expect(periodLongLabel('2026', 'year')).toBe('2026')
+  })
+
+  it('una categoría oculta vale 0 y no suma al total', () => {
+    const rows = chartRows(chart, 'ops', 'EUR', new Set(['ventas']))
+    expect(rows[0]).toMatchObject({ compras: 2, ventas: 0, total: 2 })
   })
 })

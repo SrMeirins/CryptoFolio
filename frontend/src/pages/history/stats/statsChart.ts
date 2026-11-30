@@ -22,17 +22,28 @@ export function periodLabel(periodo: string, granularity: 'day' | 'month' | 'yea
   return granularity === 'year' ? periodo : fmtMonthLabel(periodo)
 }
 
-/** Filas del gráfico (y de su tabla accesible) en el modo y la moneda pedidos. */
-export function chartRows(chart: HistoryStats['chart'], mode: ChartMode, currency: Currency): ChartRow[] {
+/**
+ * Filas del gráfico (y de su tabla accesible) en el modo y la moneda pedidos.
+ * Las categorías ocultas con la leyenda (#555) valen 0 y no suman al total.
+ */
+export function chartRows(chart: HistoryStats['chart'], mode: ChartMode, currency: Currency, hidden: ReadonlySet<StatsCategory> = new Set()): ChartRow[] {
   return chart.buckets.map(b => {
     const source = mode === 'ops' ? b.ops : b.valor[currency]
     const row = { periodo: b.periodo, label: periodLabel(b.periodo, chart.granularity), total: 0 } as ChartRow
     for (const c of STATS_CATEGORIES) {
-      row[c] = source[c]
-      row.total += source[c]
+      row[c] = hidden.has(c) ? 0 : source[c]
+      row.total += row[c]
     }
     return row
   })
+}
+
+const MES_LARGO = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+/** Nombre completo de un periodo para la pastilla del filtro (#555): «marzo 2026», «2026» o «5 mar». */
+export function periodLongLabel(periodo: string, granularity: 'day' | 'month' | 'year'): string {
+  if (granularity === 'month') return MES_LARGO.format(new Date(`${periodo}-01T00:00:00Z`)).replace(' de ', ' ')
+  return periodLabel(periodo, granularity)
 }
 
 /** Texto del periodo del gráfico: «últimos 18 meses» o el rango filtrado. */
