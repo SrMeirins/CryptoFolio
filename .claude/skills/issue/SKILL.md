@@ -27,12 +27,13 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
   N=<N>; A=$((30 + 2 * (N % 100))); D="${XDG_STATE_HOME:-$HOME/.local/state}/cryptofolio-worktrees/$N"
   mkdir -p "$D" && CRYPTOFOLIO_PROJECT=cf-wt-$N CRYPTOFOLIO_BACKUP_DIR="$D" make env \
     && printf 'BACKEND_NET_SUBNET=10.250.%s.0/24\nFRONTEND_NET_SUBNET=10.250.%s.0/24\n' $A $((A+1)) >> .env.dev \
-    && make dev
+    && make dev NO_OPEN=1
   ```
 
-  El `.env.dev` del worktree fija el proyecto para el resto de los `make`. Comprueba con `docker compose ls` que aparece `cf-wt-<N>` y que `cryptofolio` no se ha reiniciado; si algo falla, para y avisa.
+  `NO_OPEN=1` evita que se abra el navegador del sistema. `make env` toma un bloqueo y no repite los puertos de los `.env.dev` de otros worktrees. El `.env.dev` del worktree fija el proyecto para el resto de los `make`. Comprueba con `docker compose ls` que aparece `cf-wt-<N>` y que `cryptofolio` no se ha reiniciado; si algo falla, para y avisa.
 - Carga la cartera de demostración: `node scripts/demo/cargar.mjs http://127.0.0.1:<BACKEND_HOST_PORT del .env.dev>`. Nunca uses datos reales. Si falta `node_modules`, ejecuta `npm ci` en `frontend/`.
-- Trabaja hasta dejar la PR en borrador con los tests en verde. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
+- Para ver la app, siempre después de cargar la cartera, usa el navegador de Orca (`orca tab create` con la URL del frontend de tu `.env.dev`, skill `orca-cli`), nunca el del sistema.
+- Trabaja hasta dejar la PR en borrador con los tests en verde. Las tres revisiones de la fase 3 y la e2e completa de la fase 3 (paso 5) son obligatorias también en modo worker: sin ellas no se abre la PR. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
 - Al terminar, baja tu stack y borra sus datos e imágenes desde el worktree: `docker compose -f docker-compose.dev.yml --env-file .env.dev down -v --rmi local --remove-orphans`. Solo afecta a `cf-wt-<N>`.
 - Rama: `git fetch origin && git switch -c <rama> origin/main`, porque `main` está en uso en el checkout principal. Antes de terminar, deja el worktree con `git switch --detach` para que el coordinador pueda cambiar a tu rama.
 - Copias: `BACKUP_HOST_DIR_DEV="$D" make backup`, porque el `Makefile` no lee esa carpeta de `.env.dev`.
@@ -56,6 +57,7 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 ## Fase 2. Implementación
 
 1. Desarrollo guiado por tests: uno por criterio de aceptación, más uno de seguridad o privacidad si aplica. Datos de prueba solo sintéticos.
+   - Los e2e nuevos o tocados no dependen del volumen de datos del backend (en el CI está casi vacío): crean sus datos por API o los sirven con `page.route`.
 2. Con migración: `make backup` antes de crear el fichero (se aplica al instante a la BD de desarrollo), migración reversible y test de la migración.
 3. Commits atómicos y push a la rama sin preguntar.
 4. Documentación del cambio:
@@ -67,19 +69,25 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 
 1. Desde la raíz: `make test-backend`, `make lint`, `make typecheck` y `make lint-md`. Desde `frontend/`: `vitest run`. Todo necesita el stack levantado salvo `lint-md` y `vitest run`.
 2. e2e solo de los specs afectados, desde `frontend/`: `BACKEND_PROXY_HOST=<host:puerto> npx playwright test e2e/<fichero>.spec.ts --workers=1`. Nunca la suite completa en bucle ni solapada con `build` o `npm run dev`.
-3. Revisión con un subagente `model: sonnet` y la skill `code-review-and-quality`, contra el diff y los criterios de aceptación, en paralelo con la e2e. Corrige lo que encuentre o justifícalo en la PR.
+3. **Tres revisiones obligatorias**, con subagentes en paralelo entre sí y con la e2e del paso 2. Modelo `sonnet`; `opus` si la issue tiene `area/fiscal` o `area/fifo`, o trae migración. Cada una recibe en su prompt el diff (`git diff origin/main...HEAD`) y los criterios de aceptación:
+   - **Código y lógica:** skill `code-review-and-quality`.
+   - **Seguridad:** skill `security-review`.
+   - **QA funcional:** recorre cada criterio de aceptación con Playwright contra el stack con la cartera de demostración (en modo worker, el tuyo; fuera de él, `make demo` y `make demo-datos`), nunca contra los datos reales. Si la issue no tiene interfaz, el QA es la prueba de sus criterios con los comandos o scripts que cambian.
+
+   Corrige lo que encuentren o justifícalo. El resultado de cada una va en la sección «Revisiones» de la PR.
 4. Busca secretos y datos personales en el diff: `git diff main...HEAD | grep -nE 'password=|api_key=|secret=|token=|BEGIN.*PRIVATE KEY|@gmail|/home/'`.
+5. **e2e completa**, una vez, por turnos y nunca contra el stack del autor: en modo worker contra tu stack; fuera de él, contra el de `make demo`. Desde `frontend/`: `flock "${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-e2e.lock" env BACKEND_PROXY_HOST=127.0.0.1:<BACKEND_HOST_PORT de ese stack> npm run test:e2e:local`. Si después cambia el código, se repite antes de pasar la PR a lista.
 
 ## Fase 4. PR y revisión in situ
 
-1. `git push -u origin HEAD` y `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`. El cuerpo lleva resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, `Closes #N` y `Parte de #<épica>`. Sin capturas.
+1. `git push -u origin HEAD` y `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`. El cuerpo lleva resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, una sección «Revisiones» (resultado de las tres revisiones y de la e2e completa), `Closes #N` y `Parte de #<épica>`. Sin capturas.
 2. Prepara la revisión en el checkout principal: `make backup` si hay migración, `make rebuild` si cambiaron dependencias o configuración de build, y abre la app en el navegador de Orca (skill `orca-cli`) solo hasta la pantalla afectada.
 3. Entrega un resumen de 5 líneas como máximo: qué cambió, dónde mirarlo, decisiones tomadas, migración sí o no y URL de la PR. En modo worker termina aquí.
 4. Espera la revisión del autor. Cada comentario se aplica en commits nuevos de la misma rama y se vuelve a verificar.
 
 ## Fase 5. Integración (doble confirmación)
 
-1. Con el visto bueno: rebasa sobre `main` si se fusionó otra PR, y ejecuta la e2e completa una vez, por turnos, desde `frontend/`: `flock "${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-e2e.lock" env BACKEND_PROXY_HOST=127.0.0.1:<BACKEND_HOST_PORT del .env.dev> npm run test:e2e:local`.
+1. Con el visto bueno: rebasa sobre `main` si se fusionó otra PR. Si el rebase o la revisión cambiaron código después de la e2e completa de la fase 3, repítela como allí (stack de demostración, nunca el del autor).
 2. `gh pr ready` y espera el CI: `gh pr checks --watch`. Un fallo de red (503 o 403) se relanza con `gh run rerun --failed`, avisando al autor.
 3. Presenta el resumen del merge (squash en `main`, borrado de la rama, efecto en el tablero) y pide doble confirmación.
 4. Con ella: `gh pr merge --squash --delete-branch`. Comprueba que la issue se cerró y pasó a Done (repite el `item-edit` con la opción Done si no).

@@ -100,7 +100,7 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
 
 #### Fase 2. Implementación (automática)
 
-1. Desarrollo guiado por tests: un test unitario o de integración por criterio de aceptación, más uno de seguridad o privacidad cuando aplique.
+1. Desarrollo guiado por tests: un test unitario o de integración por criterio de aceptación, más uno de seguridad o privacidad cuando aplique. Los e2e nuevos o tocados no dependen del volumen de datos del backend, que en el CI está casi vacío: crean sus datos por API o los sirven con `page.route`.
 2. Si la issue requiere una migración: `make backup` antes de crear el fichero, migración reversible y test de la migración.
 3. Commits atómicos en la rama con Conventional Commits en castellano.
 4. **Documentación del cambio:**
@@ -113,8 +113,14 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
 
 1. `vitest run`, tests de backend, lint, typecheck y `make lint-md`.
 2. e2e solo de los specs afectados, con `--workers=1`, en cada ronda de cambios.
-3. Revisión de código por un subagente con la skill `code-review-and-quality`, contra el diff y los criterios de aceptación. Lo que encuentre se corrige o se justifica en la PR.
+3. **Tres revisiones obligatorias**, también en modo worker, con subagentes en paralelo con la e2e de los specs afectados, contra el diff y los criterios de aceptación:
+   - código y lógica, con la skill `code-review-and-quality`;
+   - seguridad, con la skill `security-review`;
+   - QA funcional con Playwright contra el stack con la cartera de demostración, nunca contra los datos reales.
+
+   Modelo Sonnet; Opus si la issue tiene `area/fiscal` o `area/fifo`, o trae migración. Lo que encuentren se corrige o se justifica, y el resultado va en la sección «Revisiones» de la PR.
 4. Comprobación de secretos y datos personales en el diff.
+5. **e2e completa**, una vez, por turnos (`flock`) y en un stack de demostración: el del worker o, fuera de él, el de `make demo`. Nunca contra el stack del autor. Sin las tres revisiones y esta e2e no se abre la PR.
 
 #### Fase 4. PR y revisión in situ (parada para el autor)
 
@@ -122,6 +128,7 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
    - un título en Conventional Commits;
    - un resumen;
    - los criterios de aceptación marcados;
+   - la sección «Revisiones», con el resultado de las tres revisiones y de la e2e completa;
    - los tests añadidos;
    - la documentación tocada;
    - `Closes #N` y `Parte de #<épica>`;
@@ -133,7 +140,7 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
 
 #### Fase 5. Integración (doble confirmación)
 
-1. Con el visto bueno del autor, ejecuta la suite e2e completa una vez (`npm run test:e2e:local`). Después pasa la PR a lista y espera a que el CI esté en verde. Un fallo puntual de red (503 o 403) se relanza con `gh run rerun --failed`, avisando.
+1. Con el visto bueno del autor, pasa la PR a lista y espera a que el CI esté en verde. La e2e completa ya se ejecutó en la fase 3; solo se repite, en un stack de demostración, si la revisión o un rebase cambiaron código. Un fallo puntual de red (503 o 403) se relanza con `gh run rerun --failed`, avisando.
 2. Presenta el resumen del merge (squash en `main`, borrado de la rama, efecto en el tablero) y pide **doble confirmación**.
 3. Fusiona, comprueba que la issue se cerró y que pasó a Done, añade un comentario de cierre si aporta algo que no esté en la PR, vuelve a `main` y ejecuta `make rebuild`.
 4. Si era la última issue de la épica, propone `/cerrar-epica`.
@@ -176,12 +183,13 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
 - **Workers:** como máximo dos a la vez.
   - Cada uno trabaja en su worktree con su propio stack Docker, con la cartera de demostración y nunca con los datos reales. El stack se aísla en cuatro puntos:
     - un `COMPOSE_PROJECT_NAME` propio (`cf-wt-<N>`);
-    - puertos libres, que asigna `make env`;
+    - puertos libres, que asigna `make env` con un bloqueo (`flock`) y sin repetir los ya reservados en los `.env.dev` de otros worktrees;
     - subredes propias (`BACKEND_NET_SUBNET` y `FRONTEND_NET_SUBNET`), porque las del stack principal son fijas;
     - una carpeta de copias propia, creada antes de arrancar el stack. Si no se fija, el sidecar de backup escribiría en las copias reales del autor.
 
     La receta exacta está en la skill `/issue`, en su modo worker.
-  - Ejecuta `/issue <N>` hasta dejar la PR en borrador, con los tests en verde.
+  - Arranca con `make dev NO_OPEN=1` (no abre el navegador del sistema) y enseña la app con el navegador de Orca, siempre después de cargar la cartera de demostración.
+  - Ejecuta `/issue <N>` hasta dejar la PR en borrador, con los tests en verde, las tres revisiones y la e2e completa en su stack.
   - Al terminar baja su stack y borra sus volúmenes.
 - **Modelo del worker:** Sonnet por defecto. Opus cuando la issue toca fiscalidad, FIFO o migraciones (etiquetas `area/fiscal` o `area/fifo`, o una migración prevista).
 - **Qué issues pueden ir a la vez:**
@@ -189,7 +197,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
   - nunca dos con migración a la vez;
   - nunca una que dependa de otra que no está fusionada (el orden de la hoja de ruta manda).
 - **Revisión:** siempre de una en una. Se hace en el checkout principal, contra tu stack con tus datos reales, cambiando a la rama de la PR. Como tu ritmo de revisión marca el ritmo de todo el flujo, no hay más de dos PR por delante de la que estás revisando.
-- **e2e completa por turnos:** un fichero de bloqueo fuera del repositorio impide que dos se ejecuten a la vez.
+- **e2e completa por turnos:** la ejecuta cada worker en su stack de demostración; un fichero de bloqueo fuera del repositorio impide que dos se ejecuten a la vez. El coordinador no la repite: solo vigila el CI.
 - **Rebase:** cuando se fusiona una PR, el worker o la sesión que tenga la siguiente rebasa su rama sobre `main` antes de pasar la PR a lista.
 
 ### Autorización
