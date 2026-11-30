@@ -64,7 +64,12 @@ test('cabecera: cifra, ruta sin cuenta repetida, frase y tira (#556)', async ({ 
   await expect(resumen).toContainText('Valor de la operación')
   await expect(resumen).not.toContainText('Exchange X · Exchange X')
   await expect(resumen).toContainText('Cambiaste 0,5 AAA por 20 BBB en Exchange X.')
-  await expect(resumen.getByRole('list', { name: 'Cifras de la operación' })).toContainText('+398,00')
+  const cifras = resumen.getByRole('group', { name: 'Cifras de la operación' })
+  await expect(cifras).toContainText('+398,00')
+  await expect(cifras).toContainText('Resultado = valor transmitido')
+  // Cada concepto lleva su ayuda.
+  await cifras.getByRole('button', { name: 'Coste de adquisición' }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('Lo que costaron en su día')
 })
 
 test('cálculo fiscal: la suma del desglose coincide con el resultado (#556)', async ({ page }) => {
@@ -84,11 +89,11 @@ test('cálculo fiscal: la suma del desglose coincide con el resultado (#556)', a
 test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async ({ page }) => {
   const dialog = await abrir(page, 'dark')
   const figura = dialog.getByRole('figure')
-  await expect(figura).toHaveAccessibleName('Salen 0,5 AAA de 1 lote y van a: lote nuevo en Exchange X (19,98 BBB) y permuta (0,5 AAA).')
+  await expect(figura).toHaveAccessibleName('Salen 0,5 AAA de 1 lote, entregados en la permuta. Entran 19,98 BBB en un lote nuevo en Exchange X.')
 
   // Con el tabulador se recorre en orden de lectura: lote de origen, su vida y el lote de destino.
   const origen = figura.getByRole('button', { name: /^Compra · / })
-  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: del que salen 0,5 AAA/ })
+  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: 0,5 AAA adquiridos/ })
   const vidaDestino = figura.getByRole('button', { name: /^Ver la vida de este lote: lote nuevo en Exchange X/ })
   await origen.focus()
   await page.keyboard.press('Tab')

@@ -43,6 +43,28 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await lot(ids.retiro, cold, 9, 9);
     await lot(ids.retiro, cold, 5, 5);
 
+    // Retiro cuya comisión de red sale, por el FIFO global, de un lote más
+    // antiguo en otra wallet (#556): esa misma cantidad se reubica desde el
+    // exchange a la otra wallet y no forma parte de lo traspasado.
+    const otra = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Otra', 'exchange') RETURNING id`)).rows[0].id;
+    await tx('buyC', { operation_type: 'BUY', timestamp: '2025-06-01T10:00:00Z', asset: 'SINT', amount: 3, amount_net: 3, cost_asset: 'EUR', cost_amount: 3, wallet_id: ex });
+    await tx('retiroGlobal', { operation_type: 'WITHDRAW', timestamp: '2026-02-01T10:00:00Z', asset: 'SINT', amount: 2, amount_net: 2,
+      fee_asset: 'SINT', fee_amount: 1, wallet_id: ex, destination_wallet_id: cold });
+    const oldOpened = '2025-01-01T10:00:00Z';
+    const lotAt = async (open: string, wallet: string, qty: number, at: string) => (await pool.query(
+      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, fee_eur, open_transaction_id, opened_at, wallet_id)
+       VALUES ('SINT', $1, 0, $1, 1, 0, $2, $3, $4) RETURNING id`, [qty, open, at, wallet])).rows[0].id;
+    const enOtra = await lotAt(ids.buyC, otra, 1, oldOpened);
+    const enEx = await lotAt(ids.buyC, ex, 3, oldOpened);
+    const consumeG = (lotId: string, qty: number, gain: number, event: string) => pool.query(
+      `INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
+       VALUES ($1, $2, $3::numeric, $3::numeric, $3::numeric + $4::numeric, $4::numeric, $5, NOW())`, [lotId, ids.retiroGlobal, qty, gain, event]);
+    await consumeG(enOtra, 1, 0.5, 'GAIN');   // comisión de red, del lote de «Otra»
+    await consumeG(enEx, 1, 0, 'NONE');       // reubicación a «Otra»
+    await consumeG(enEx, 2, 0, 'NONE');       // traslado a «Fría»
+    await lotAt(ids.retiroGlobal, otra, 1, oldOpened);
+    await lotAt(ids.retiroGlobal, cold, 2, oldOpened);
+
     const { default: router } = await import('./transactionDetail');
     app = express();
     app.use('/api/v1/transactions', router);
@@ -67,5 +89,12 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     expect(d.fifo.opened[0].source).toBeNull();
     const by = d.fifo.opened[0].consumed_by.map((c: { role: string; destination_name: string; quantity: number }) => [c.role, c.destination_name, c.quantity]);
     expect(by).toEqual(expect.arrayContaining([['comision_red', 'Fría', 1], ['traslado', 'Fría', 9]]));
+  });
+
+  it('la comisión de red pagada con un lote de otra wallet reubica esa cantidad: no es un segundo traslado (#556)', async () => {
+    const d = await detalle('retiroGlobal');
+    const roles = d.fifo.consumed.map((c: { role: string; quantity: number; destination_name: string }) => [c.role, c.quantity, c.destination_name]);
+    expect(roles).toEqual(expect.arrayContaining([['comision_red', 1, 'Fría'], ['reubicacion', 1, 'Otra'], ['traslado', 2, 'Fría']]));
+    expect(roles.filter((r: unknown[]) => r[0] === 'traslado')).toHaveLength(1);
   });
 });

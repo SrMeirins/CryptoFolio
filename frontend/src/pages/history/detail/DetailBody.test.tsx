@@ -39,13 +39,14 @@ describe('DetailBody — trazabilidad FIFO (#373)', () => {
   it('una venta muestra los lotes que consume y los totales con su G/P', () => {
     const html = render(detail({ fifo: { consumed: [consumo], totals: { cost_eur: 200, proceeds_eur: 300, gain_loss_eur: 100 }, opened: [] } }))
     expect(html).toContain('Salen de')
-    expect(html).toContain('Salen 0,01 BTC de 1 lote y van a: venta (0,01 BTC).')
+    expect(html).toContain('Salen 0,01 BTC de 1 lote, vendidos.')
+    expect(html).toContain('Se venden')
     expect(html).toContain('+100,00')
   })
 
   it('una transferencia sin efecto fiscal no muestra G/P ni totales', () => {
     const html = render(detail({ fifo: { consumed: [{ ...consumo, fiscal_event_type: 'NONE', gain_loss_eur: null, role: 'traslado', destination_name: 'Fría' }], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [] } }))
-    expect(html).toContain('traslado a Fría')
+    expect(html).toContain('Se traspasan a Fría')
     expect(html).toContain('sin efecto fiscal')
     expect(html).not.toContain('Cálculo fiscal')
   })
@@ -94,7 +95,8 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
 
   it('con varios lotes trasladados explica por qué y enlaza cada uno a su compra', () => {
     const h = html()
-    expect(h).toContain('Un lote por cada compra de origen')
+    expect(h).toContain('2 lotes, cada uno con la fecha y el coste de su compra')
+    expect(h).toContain('Ver la vida de estos lotes')
     expect(h.match(/origen de las unidades/g)).toHaveLength(2)
     expect(h).toContain('Sin usar 9 de 9')
   })
@@ -226,10 +228,11 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
     expect(h).toContain('<span class="sr-only">a</span>')
   })
 
-  it('tira con importe, coste, resultado y comisión', () => {
+  it('cifras con su ayuda y la relación entre ellas', () => {
     const h = html()
     expect(h).toContain('aria-label="Cifras de la operación"')
-    for (const t of ['Importe', 'Coste', 'Resultado', 'Comisión']) expect(h).toContain(t)
+    for (const t of ['Cantidad', 'Coste de adquisición', 'Resultado', 'Comisión']) expect(h).toContain(t)
+    expect(h).toContain('Resultado = valor transmitido')
     expect(h).toContain('+397,00')
   })
 
@@ -244,7 +247,7 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
 
   it('el diagrama es una figura con su alternativa en texto y botones en orden de lectura', () => {
     const h = html()
-    expect(h).toMatch(/<figure[^>]*><figcaption[^>]*>Salen 0,5 AAA de 1 lote y van a: venta \(0,5 AAA\)\.<\/figcaption>/)
+    expect(h).toMatch(/<figure[^>]*><figcaption[^>]*>Salen 0,5 AAA de 1 lote, vendidos\.<\/figcaption>/)
     expect(h.indexOf('Salen de')).toBeLessThan(h.indexOf('Van a'))
   })
 

@@ -1,79 +1,171 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
+import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
-import { roleText } from './fifoText'
 
 // Modelo del diagrama de flujo FIFO del detalle (#556): de qué lotes salen las
-// unidades y adónde van (lotes que abre, ventas y demás salidas, y la parte
-// que se reubica por el FIFO global, #476). Funciones puras: el componente
-// solo pinta y la frase resumen es la alternativa en texto del diagrama.
+// unidades, agrupados por lo que se hace con ellos, y adónde van, agrupado por
+// destino. La frase resumen es corta (cantidad, lotes y destinos agrupados);
+// el desglose está en la estructura visual. Funciones puras.
 
 type Fifo = TransactionDetail['fifo']
+type Consumed = Fifo['consumed'][number]
 
 /** Ancla de la vida de un lote en el panel, destino de «Ver la vida de este lote». */
 export const lotAnchor = (id: string) => `vida-lote-${id}`
 
+const MOVE_OPS = new Set(['WITHDRAW', 'TRANSFER_INTERNAL'])
+const DISPOSAL_OPS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'FEE', 'FEE_NETWORK', 'FEE_EXCHANGE', 'LOST', 'GIFT_SENT', 'MARGIN_REPAY'])
+
+// ── Salen de ────────────────────────────────────────────────────────────────
+
+export interface SourceGroup {
+  key: string
+  role: ConsumptionRole
+  /** «Pagan la comisión de red», «Se traspasan a Fría»… */
+  title: string
+  /** Qué significa para el FIFO y para Fiscal. */
+  explanation: string
+  asset: string
+  quantity: number
+  lots: Consumed[]
+}
+
+const SOURCE_TEXT: Record<ConsumptionRole, (dest: string | null) => [string, string]> = {
+  comision_red: () => ['Pagan la comisión de red', 'Se entregan para pagar el envío: es una transmisión con su ganancia o pérdida.'],
+  traslado: d => [d ? `Se traspasan a ${d}` : 'Se traspasan', 'Conservan su fecha y su coste: sin efecto fiscal.'],
+  reubicacion: d => [d ? `Se reubican a ${d}` : 'Se reubican', 'El FIFO usó un lote más antiguo de otra wallet; esta misma cantidad lo repone allí, sin efecto fiscal.'],
+  venta: () => ['Se venden', 'Transmisión: el resultado es lo obtenido menos lo que costaron.'],
+  permuta: () => ['Se entregan en la permuta', 'Transmisión al valor de mercado: el resultado es ese valor menos lo que costaron.'],
+  comision: () => ['Pagan la comisión', 'Se entregan para pagar la comisión de la operación: es una transmisión con su ganancia o pérdida.'],
+  perdida: () => ['Se dan por perdidos', 'Salen sin nada a cambio: su coste es una pérdida.'],
+  donacion: () => ['Se donan', 'Transmisión al valor de mercado aunque no recibas nada.'],
+  devolucion_margen: () => ['Devuelven el préstamo de margen', 'Devolver el principal no tiene efecto fiscal.'],
+  intereses_margen: () => ['Pagan intereses de margen', 'El exceso sobre lo prestado son intereses: una transmisión con pérdida.'],
+  otro: () => ['Salen', 'Consumo del FIFO.'],
+}
+
+export function sourceGroups(fifo: Fifo): SourceGroup[] {
+  const m = new Map<string, SourceGroup>()
+  for (const c of fifo.consumed) {
+    const key = `${c.role}-${c.destination_name ?? ''}-${c.asset}`
+    const g = m.get(key)
+    if (g) { g.lots.push(c); g.quantity += c.quantity ?? 0; continue }
+    const [title, explanation] = SOURCE_TEXT[c.role](c.destination_name)
+    m.set(key, { key, role: c.role, title, explanation, asset: c.asset, quantity: c.quantity ?? 0, lots: [c] })
+  }
+  // Primero lo que tiene efecto fiscal, después lo que solo se mueve.
+  return [...m.values()].sort((a, b) => Number(a.lots[0].fiscal_event_type === 'NONE') - Number(b.lots[0].fiscal_event_type === 'NONE'))
+}
+
+/** De dónde viene un lote: su operación de origen y, si no es una compra, por qué está ahí. */
+export function lotOrigin(c: Pick<Consumed, 'origin'>): { label: string; note: string | null } {
+  const op = c.origin.operation_type
+  const label = opMetaOf({ operation_type: op }).label
+  if (MOVE_OPS.has(op)) return { label, note: 'Llegó por un traspaso: conserva la fecha y el coste de su compra.' }
+  if (DISPOSAL_OPS.has(op)) return { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.' }
+  return { label, note: null }
+}
+
+// ── Van a ───────────────────────────────────────────────────────────────────
+
 export interface FlowDestination {
   key: string
-  /** «Lote nuevo en Exchange», «Traslado a Fría», «Venta»… */
+  /** «Lote nuevo en Exchange», «Traslado a Fría», «Comisión de red»… */
   label: string
   quantity: number
   asset: string
-  /** Lote que abre la operación (enlazable a su vida); null en una salida. */
-  lotId: string | null
+  /** Lotes que abre la operación en este destino (enlazables a su vida); vacío en una salida. */
+  lotIds: string[]
   /** Sin efecto fiscal (traslado, reubicación, devolución de margen). */
   neutral: boolean
+  kind: 'nuevo' | 'traslado' | 'reubicacion' | 'salida'
+  role: ConsumptionRole | null
+}
+
+const EXIT_LABEL: Partial<Record<ConsumptionRole, string>> = {
+  comision_red: 'Comisión de red', venta: 'Venta', permuta: 'Entregado en la permuta', comision: 'Pago de la comisión',
+  perdida: 'Pérdida', donacion: 'Donación', devolucion_margen: 'Devolución del préstamo', intereses_margen: 'Intereses de margen',
 }
 
 /** Papeles que no sacan las unidades de tu cartera: van a un lote que abre la misma operación. */
 const MOVES: ReadonlySet<ConsumptionRole> = new Set(['traslado', 'reubicacion'])
 
 export function flowDestinations(fifo: Fifo): FlowDestination[] {
-  // Lote reubicado (#476): el consumo «reubicacion» dice a qué wallet va.
   const relocatedTo = new Set(fifo.consumed.filter(c => c.role === 'reubicacion' && c.destination_name).map(c => c.destination_name))
-  const lots: FlowDestination[] = fifo.opened.map(l => ({
-    key: `lote-${l.id}`,
-    label: !l.source ? `Lote nuevo en ${l.wallet_name}` : relocatedTo.has(l.wallet_name) ? `Reubicado a ${l.wallet_name}` : `Traslado a ${l.wallet_name}`,
-    quantity: l.quantity_original ?? 0, asset: l.asset, lotId: l.id, neutral: !!l.source,
-  }))
-  // Salidas agrupadas por papel y activo; los traslados solo si no abren lote (destino sin lote).
-  const exits = new Map<string, FlowDestination>()
+  const m = new Map<string, FlowDestination>()
+  const add = (d: Omit<FlowDestination, 'lotIds'> & { lotId?: string }) => {
+    const prev = m.get(d.key)
+    if (prev) {
+      prev.quantity += d.quantity
+      if (d.lotId) prev.lotIds.push(d.lotId)
+      return
+    }
+    const { lotId, ...rest } = d
+    m.set(d.key, { ...rest, lotIds: lotId ? [lotId] : [] })
+  }
+  // Lotes que abre la operación, agrupados por destino: un traspaso de varios
+  // lotes de origen abre uno por lote, pero van todos al mismo sitio.
+  for (const l of fifo.opened) {
+    const kind = !l.source ? 'nuevo' : relocatedTo.has(l.wallet_name) ? 'reubicacion' : 'traslado'
+    const label = kind === 'nuevo' ? `Lote nuevo en ${l.wallet_name}` : kind === 'reubicacion' ? `Reubicado a ${l.wallet_name}` : `Traslado a ${l.wallet_name}`
+    add({ key: `${kind}-${l.wallet_name}-${l.asset}`, label, kind, quantity: l.quantity_original ?? 0, asset: l.asset, lotId: l.id, neutral: kind !== 'nuevo', role: null })
+  }
+  // Salidas por papel y activo; un traslado sin lote abierto (destino externo) también.
   for (const c of fifo.consumed) {
     if (MOVES.has(c.role) && fifo.opened.length > 0) continue
-    const key = `salida-${c.role}-${c.asset}`
-    const prev = exits.get(key)
-    const label = roleText(c.role, c.destination_name)
-    exits.set(key, { key, label, quantity: (prev?.quantity ?? 0) + (c.quantity ?? 0), asset: c.asset, lotId: null, neutral: c.fiscal_event_type === 'NONE' })
+    const label = MOVES.has(c.role) ? `${c.role === 'traslado' ? 'Traslado' : 'Reubicado'} a ${c.destination_name ?? 'otra wallet'}` : EXIT_LABEL[c.role] ?? 'Salida'
+    add({ key: `salida-${c.role}-${c.asset}`, label, kind: 'salida', quantity: c.quantity ?? 0, asset: c.asset, neutral: c.fiscal_event_type === 'NONE', role: c.role })
   }
-  return [...lots, ...exits.values()]
+  return [...m.values()]
 }
 
-/** «0,5 AAA» o «0,5 AAA y 0,01 BBB»: cantidades sumadas por activo. */
-function byAsset(items: { quantity: number | null; asset: string }[]): string {
-  const m = new Map<string, number>()
-  for (const i of items) m.set(i.asset, (m.get(i.asset) ?? 0) + (i.quantity ?? 0))
-  return joinList([...m].map(([a, q]) => `${formatAmount(q, 8)} ${a}`))
-}
+// ── Resumen ─────────────────────────────────────────────────────────────────
+
+const q = (n: number, asset: string) => `${formatAmount(n, 8)} ${asset}`
 
 function joinList(parts: string[]): string {
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`
 }
 
-/** Alternativa en texto del diagrama: qué sale, de cuántos lotes y adónde va. */
+function byAsset(items: { quantity: number | null; asset: string }[]): string {
+  const m = new Map<string, number>()
+  for (const i of items) m.set(i.asset, (m.get(i.asset) ?? 0) + (i.quantity ?? 0))
+  return joinList([...m].map(([a, n]) => q(n, a)))
+}
+
+/** Destino en pocas palabras para el resumen: «150 XRP a Fría», «0,4 XRP para la comisión de red». */
+function shortDest(d: FlowDestination): string {
+  const amount = q(d.quantity, d.asset)
+  if (d.kind === 'traslado') return `${amount} a ${d.label.replace(/^Traslado a /, '')}`
+  if (d.role === 'comision_red') return `${amount} para la comisión de red`
+  if (d.role === 'comision') return `${amount} para pagar la comisión`
+  if (d.role === 'venta') return `${amount} vendidos`
+  if (d.role === 'permuta') return `${amount} entregados en la permuta`
+  return `${amount}: ${d.label.toLowerCase()}`
+}
+
+/**
+ * Alternativa en texto del diagrama, corta: cuánto sale, de cuántos lotes y
+ * adónde va agrupado; lo que entra en lotes nuevos; y la reubicación aparte.
+ */
 export function flowSummary(fifo: Fifo): string {
-  // La reubicación (#476) mueve la misma cantidad que se vende desde otra
-  // wallet: se cuenta aparte para no sumar dos veces las unidades.
-  const relocated = fifo.consumed.filter(c => c.role === 'reubicacion')
   const own = fifo.consumed.filter(c => c.role !== 'reubicacion')
-  const relocatedWallets = new Set(relocated.map(c => c.destination_name))
-  const dests = flowDestinations(fifo).filter(d => !(relocated.length && d.lotId && d.label.startsWith('Reubicado a ')))
-  const to = joinList(dests.map(d => `${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`))
-  if (own.length === 0 && relocated.length === 0) {
-    return dests.length ? `No sale de ningún lote: entra en tu cartera como ${to}.` : 'No mueve lotes FIFO.'
+  const relocated = fifo.consumed.filter(c => c.role === 'reubicacion')
+  const dests = flowDestinations(fifo)
+  const outs = dests.filter(d => d.kind === 'traslado' || d.kind === 'salida')
+  const news = dests.filter(d => d.kind === 'nuevo')
+  const parts: string[] = []
+  if (own.length > 0) {
+    const n = new Set(own.map(c => c.lot_id)).size
+    const lots = `${n} ${n === 1 ? 'lote' : 'lotes'}`
+    parts.push(outs.length === 1 && outs[0].kind === 'salida'
+      ? `Salen ${byAsset(own)} de ${lots}, ${shortDest(outs[0]).replace(/^[^ ]+ [^ ]+ /, '')}.`
+      : `Salen ${byAsset(own)} de ${lots}: ${joinList(outs.map(shortDest))}.`)
   }
-  const n = new Set(own.map(c => c.lot_id)).size
-  const main = own.length ? `Salen ${byAsset(own)} de ${n} ${n === 1 ? 'lote' : 'lotes'} y van a: ${to}.` : ''
-  const moved = relocated.length
-    ? `${main ? ' ' : ''}Además, ${byAsset(relocated)} se ${relocated.length === 1 ? 'reubica' : 'reubican'} a ${joinList([...relocatedWallets].filter(Boolean) as string[])} sin efecto fiscal.`
-    : ''
-  return `${main}${moved}`
+  if (news.length > 0) parts.push(`${own.length ? 'Entran' : 'Entran en tu cartera'} ${joinList(news.map(d => `${q(d.quantity, d.asset)} en un lote nuevo en ${d.label.replace(/^Lote nuevo en /, '')}`))}.`)
+  if (relocated.length > 0) {
+    const to = [...new Set(relocated.map(c => c.destination_name).filter(Boolean))] as string[]
+    parts.push(`Además, ${byAsset(relocated)} se ${relocated.length === 1 ? 'reubica' : 'reubican'}${to.length ? ` a ${joinList(to)}` : ''}, sin efecto fiscal.`)
+  }
+  return parts.length ? parts.join(' ') : 'No mueve lotes FIFO.'
 }

@@ -154,11 +154,17 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
         // Papel en esta operación y adónde van las unidades si se trasladan (#405)
         // o se reubican por el FIFO global (#476): el lote que abre esta misma
         // operación con la cantidad y la fecha de adquisición del consumido.
-        const role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type);
-        const relocatedTo = role === 'reubicacion'
+        // Lote que abre esta misma operación con la cantidad y la fecha del consumido.
+        const twin = c.fiscal_event_type === 'NONE'
           ? opened.rows.find(l => l.asset === c.asset && sameInstant(l.opened_at, c.opened_at)
-              && Math.abs(Number(l.quantity_original) - Number(c.quantity_consumed)) < 1e-12)?.wallet_name ?? null
-          : null;
+              && Math.abs(Number(l.quantity_original) - Number(c.quantity_consumed)) < 1e-12)
+          : undefined;
+        let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type);
+        // En un traspaso, la comisión de red pagada con un lote de otra wallet
+        // (FIFO global) reubica la misma cantidad a esa wallet (#556): no es
+        // parte de lo traspasado, aunque el tipo de la operación sea un traslado.
+        if (role === 'traslado' && twin && tx.destination_wallet_name && twin.wallet_name !== tx.destination_wallet_name) role = 'reubicacion';
+        const relocatedTo = role === 'reubicacion' ? twin?.wallet_name ?? null : null;
         return {
           id: c.id, lot_id: c.lot_id, asset: c.asset, wallet_name: c.wallet_name,
           origin: { id: c.origin_id, operation_type: c.origin_type, timestamp: c.origin_timestamp },
