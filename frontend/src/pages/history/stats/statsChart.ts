@@ -22,17 +22,37 @@ export function periodLabel(periodo: string, granularity: 'day' | 'month' | 'yea
   return granularity === 'year' ? periodo : fmtMonthLabel(periodo)
 }
 
-/** Filas del gráfico (y de su tabla accesible) en el modo y la moneda pedidos. */
-export function chartRows(chart: HistoryStats['chart'], mode: ChartMode, currency: Currency): ChartRow[] {
+/**
+ * Filas del gráfico (y de su tabla accesible) en el modo y la moneda pedidos.
+ * Las categorías ocultas con la leyenda (#555) valen 0 y no suman al total.
+ */
+export function chartRows(chart: HistoryStats['chart'], mode: ChartMode, currency: Currency, hidden: ReadonlySet<StatsCategory> = new Set()): ChartRow[] {
   return chart.buckets.map(b => {
     const source = mode === 'ops' ? b.ops : b.valor[currency]
     const row = { periodo: b.periodo, label: periodLabel(b.periodo, chart.granularity), total: 0 } as ChartRow
     for (const c of STATS_CATEGORIES) {
-      row[c] = source[c]
-      row.total += source[c]
+      row[c] = hidden.has(c) ? 0 : source[c]
+      row.total += row[c]
     }
     return row
   })
+}
+
+const MES_LARGO = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+/** Nombre completo de un periodo para la pastilla del filtro (#555): «marzo 2026», «2026» o «5 mar». */
+export function periodLongLabel(periodo: string, granularity: 'day' | 'month' | 'year'): string {
+  if (granularity === 'month') return MES_LARGO.format(new Date(`${periodo}-01T00:00:00Z`)).replace(' de ', ' ')
+  return periodLabel(periodo, granularity)
+}
+
+const FECHA = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const fechaLegible = (iso: string) => FECHA.format(new Date(`${iso}T00:00:00Z`)).replace(/\./g, '')
+
+/** Rango de fechas para la pastilla cuando no coincide con un periodo (#555): «Desde 1 ene 2026», «Hasta …» o «A a B». */
+export function rangeText(from: string, to: string): string {
+  if (from && to) return `${fechaLegible(from)} a ${fechaLegible(to)}`
+  return from ? `desde ${fechaLegible(from)}` : `hasta ${fechaLegible(to)}`
 }
 
 /** Texto del periodo del gráfico: «últimos 18 meses» o el rango filtrado. */
@@ -77,17 +97,18 @@ export interface BreakdownItem { category: StatsCategory; ops: number; value: nu
  * valor por categoría y su peso en la medida activa, de mayor a menor, sin
  * las vacías. La primera es la dominante.
  */
-export function periodBreakdown(bucket: HistoryStats['chart']['buckets'][number], mode: ChartMode, currency: Currency) {
+export function periodBreakdown(bucket: HistoryStats['chart']['buckets'][number], mode: ChartMode, currency: Currency, hidden: ReadonlySet<StatsCategory> = new Set()) {
+  const shown = STATS_CATEGORIES.filter(c => !hidden.has(c))
   const value = bucket.valor[currency]
   const measure = (c: StatsCategory) => (mode === 'ops' ? bucket.ops[c] : value[c])
-  const total = STATS_CATEGORIES.reduce((s, c) => s + measure(c), 0)
-  const items: BreakdownItem[] = STATS_CATEGORIES
+  const total = shown.reduce((s, c) => s + measure(c), 0)
+  const items: BreakdownItem[] = shown
     .filter(c => bucket.ops[c] > 0 || value[c] > 0)
     .map(c => ({ category: c, ops: bucket.ops[c], value: value[c], share: total > 0 ? measure(c) / total : 0 }))
     .sort((a, b) => b.share - a.share || b.ops - a.ops)
   return {
     items,
-    ops: STATS_CATEGORIES.reduce((s, c) => s + bucket.ops[c], 0),
-    value: STATS_CATEGORIES.reduce((s, c) => s + value[c], 0),
+    ops: shown.reduce((s, c) => s + bucket.ops[c], 0),
+    value: shown.reduce((s, c) => s + value[c], 0),
   }
 }

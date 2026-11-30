@@ -411,9 +411,13 @@ describe('routes/transactions — listado, estadísticas y facetas', () => {
       expect(sin.rankings_periodo).toBe('ultimo_anio');
       expect(sin.top_assets[0]).toMatchObject({ asset: 'BTC', ops: 2 });
       expect(sin.fees_by_asset.find((f: { asset: string }) => f.asset === 'BNB')).toMatchObject({ ops: 2, value: { EUR: 9 } });
+      // Totales del periodo (#555): base del porcentaje de cada fila.
+      expect(sin.rankings_total.ops).toBeGreaterThanOrEqual(sin.top_assets.reduce((s: number, a: { ops: number }) => s + a.ops, 0));
+      expect(sin.rankings_total.fees.EUR).toBeGreaterThanOrEqual(9);
       const con = await get('date_from=2024-01-01&date_to=2024-12-31');
       expect(con.rankings_periodo).toBe('filtrado');
       expect(con.top_assets).toEqual([]);
+      expect(con.rankings_total.ops).toBe(0);
     });
 
     it('ingresos: valor y número con la misma valoración que la lista', async () => {

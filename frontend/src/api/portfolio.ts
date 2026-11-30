@@ -545,6 +545,8 @@ export interface HistoryStats {
   rankings_periodo: 'filtrado' | 'ultimo_anio'
   top_assets: { asset: string; ops: number; volume: Money }[]
   fees_by_asset: { asset: string; ops: number; amount: number; value: Money }[]
+  /** Total de los rankings (#555): base del porcentaje de cada fila. */
+  rankings_total: { ops: number; fees: Money }
   /** Operativa de margen (#403): si el resumen la incluye y cuántas operaciones (y ventas) son de margen. */
   margin: { included: boolean; ops: number; sells: number }
   /** Importe de cada tarjeta por periodo del gráfico (#407). */
