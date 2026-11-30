@@ -4,6 +4,7 @@ import { historyRowsSql } from './historyQuery';
 import { INCOME_TYPES } from './operationGroups';
 import { originalRowsTable } from '../csv/originalRows';
 import { consumptionRole } from './consumptionRole';
+import { getEventosAnio } from '../fiscal/eventosAnio';
 
 /** Máximo de filas originales en el detalle (una orden real llega a decenas). */
 const MAX_ORIGINAL_ROWS = 1000;
@@ -104,16 +105,47 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
      WHERE c.lot_id = ANY($1::uuid[])
      ORDER BY c.consumed_at, c.id`, [lotIds])).rows : [];
 
+  // Vida de cada lote consumido (#556): todas las operaciones que lo tocaron,
+  // incluida esta, en orden; la compra o el traslado que lo abre es su origen.
+  const consumedLotIds = [...new Set(consumed.rows.map(c => c.lot_id as string))];
+  const lifeRows = consumedLotIds.length ? (await db.query(
+    `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
+       c.quantity_consumed, c.fiscal_event_type, dw.name AS destination_name,
+       l.quantity_original, l.quantity_remaining
+     FROM fifo_lot_consumptions c
+     JOIN transactions t ON t.id = c.consuming_transaction_id
+     JOIN fifo_lots l ON l.id = c.lot_id
+     LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
+     WHERE c.lot_id = ANY($1::uuid[])
+     ORDER BY c.consumed_at, c.id`, [consumedLotIds])).rows : [];
+
   // Años fiscales: los de sus eventos con ganancia o pérdida, y el de la propia
   // operación si es un rendimiento (staking, intereses…).
-  const years = new Set<number>((await db.query(
+  const fiscalYears = (await db.query(
     `SELECT DISTINCT EXTRACT(YEAR FROM c.consumed_at AT TIME ZONE $2)::int AS y
-     FROM fifo_lot_consumptions c WHERE c.consuming_transaction_id = $1 AND c.fiscal_event_type <> 'NONE'`, [id, tz])).rows.map(r => r.y));
+     FROM fifo_lot_consumptions c WHERE c.consuming_transaction_id = $1 AND c.fiscal_event_type <> 'NONE'`, [id, tz])).rows.map(r => Number(r.y));
+  const years = new Set<number>(fiscalYears);
+
+  // Desglose fiscal (#556) con la misma lógica que Fiscal: valor y gastos de
+  // transmisión y de adquisición de cada consumo con efecto fiscal.
+  const events = (await Promise.all(fiscalYears.map(y => getEventosAnio(y, id)))).flatMap(r => r.fiscalEvents);
   if ((INCOME_TYPES as readonly string[]).includes(tx.operation_type)) {
     years.add(Number((await db.query(`SELECT EXTRACT(YEAR FROM $1::timestamptz AT TIME ZONE $2)::int AS y`, [tx.timestamp, tz])).rows[0].y));
   }
 
   const fiscal = consumed.rows.filter(c => c.fiscal_event_type !== 'NONE');
+  const lotLife = (lotId: string) => {
+    const rows = lifeRows.filter(r => r.lot_id === lotId);
+    return {
+      quantity_original: num(rows[0]?.quantity_original), quantity_remaining: num(rows[0]?.quantity_remaining),
+      consumed_by: rows.map(r => ({
+        transaction_id: r.tx_id, operation_type: r.operation_type, timestamp: r.timestamp,
+        quantity: num(r.quantity_consumed), fiscal_event_type: r.fiscal_event_type,
+        role: consumptionRole(r.operation_type, r.tx_asset, r.fiscal_event_type),
+        destination_name: r.destination_name ?? null,
+      })),
+    };
+  };
   const c0 = chain.rows[0] ?? {};
   return {
     transaction: tx,
@@ -134,6 +166,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
           proceeds_eur: num(c.proceeds_eur), gain_loss_eur: num(c.gain_loss_eur), fiscal_event_type: c.fiscal_event_type,
           role,
           destination_name: role === 'reubicacion' ? relocatedTo : tx.destination_wallet_name ?? null,
+          // Vida del lote (#556): cuánto tenía, cuánto queda y quién lo usó.
+          lot: lotLife(c.lot_id),
         };
       }),
       totals: {
@@ -172,5 +206,12 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       address_url: explorerUrl(c0.explorer_url ?? null, '{address}', c0.counterparty_address ?? null),
     },
     fiscal_years: [...years].sort(),
+    fiscal: events.map(e => ({
+      consumption_id: e.eventId, asset: e.activoTransmitido, quantity: e.cantidadTransmitida,
+      acquired_at: e.fechaAdquisicion,
+      transmission_eur: e.valorTransmisionEur, transmission_fees_eur: e.gastosTransmisionEur,
+      acquisition_eur: e.valorAdquisicionEur, acquisition_fees_eur: e.gastosAdquisicionEur,
+      gain_loss_eur: e.gananciaPerdidaEur,
+    })),
   };
 }

@@ -106,8 +106,10 @@ export interface Rendimiento {
 }
 
 // Carga y formatea los eventos fiscales y rendimientos de un año dado.
-// Función compartida entre /events y /export para no duplicar lógica.
-export async function getEventosAnio(year: number): Promise<{ fiscalEvents: EventoFiscal[]; rendimientos: Rendimiento[] }> {
+// Función compartida entre /events y /export para no duplicar lógica. Con
+// `txId`, solo los eventos de esa operación y sin rendimientos: el desglose
+// fiscal del detalle del Historial (#556) sale de aquí, igual que en Fiscal.
+export async function getEventosAnio(year: number, txId?: string): Promise<{ fiscalEvents: EventoFiscal[]; rendimientos: Rendimiento[] }> {
   const tz = await getAppTimezone(db);
   const gpRows = await db.query(`
     SELECT
@@ -165,8 +167,9 @@ export async function getEventosAnio(year: number): Promise<{ fiscalEvents: Even
     JOIN wallets      w  ON w.id  = t.wallet_id
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
       AND flc.fiscal_event_type != 'NONE'
+      AND ($3::uuid IS NULL OR flc.consuming_transaction_id = $3::uuid)
     ORDER BY flc.consumed_at ASC
-  `, [year, tz]);
+  `, [year, tz, txId ?? null]);
 
   // Adquisiciones reales de la ventana (año ± 2 meses) para el aviso anti-recompra.
   // Se excluyen lotes abiertos por movimientos propios (no son compras).
@@ -287,6 +290,8 @@ export async function getEventosAnio(year: number): Promise<{ fiscalEvents: Even
       };
     })
   );
+
+  if (txId) return { fiscalEvents, rendimientos: [] };
 
   const rendRows = await db.query(`
     SELECT

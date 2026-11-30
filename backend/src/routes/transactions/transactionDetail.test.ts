@@ -66,6 +66,26 @@ describe('detalle de una transacción (#373)', () => {
     expect(d.fiscal_years).toEqual([2025]);
   });
 
+  it('venta: desglose fiscal como Fiscal (#556); transmisión menos gastos menos adquisición da el resultado', async () => {
+    const d = await detalle('sell');
+    expect(d.fiscal).toHaveLength(1);
+    const e = d.fiscal[0];
+    expect(e).toMatchObject({ asset: 'XRP', quantity: 40, transmission_eur: 30, transmission_fees_eur: 0, acquisition_eur: 20, acquisition_fees_eur: 0, gain_loss_eur: 10 });
+    expect(e.transmission_eur - e.transmission_fees_eur - e.acquisition_eur - e.acquisition_fees_eur).toBeCloseTo(e.gain_loss_eur, 8);
+  });
+
+  it('venta: vida del lote consumido (#556), con la compra de origen y todas las operaciones que lo usaron', async () => {
+    const d = await detalle('sell');
+    const lot = d.fifo.consumed[0].lot;
+    expect(lot).toMatchObject({ quantity_original: 100, quantity_remaining: 50 });
+    expect(lot.consumed_by.map((c: { transaction_id: string; role: string }) => [c.transaction_id, c.role]))
+      .toEqual([[ids.sell, 'venta'], [ids.transfer, 'traslado']]);
+  });
+
+  it('traslado sin efecto fiscal: sin desglose (#556)', async () => {
+    expect((await detalle('transfer')).fiscal).toEqual([]);
+  });
+
   it('compra: el lote que abre, lo que queda y quién lo consumió', async () => {
     const d = await detalle('buy');
     expect(d.fifo.opened).toHaveLength(1);
