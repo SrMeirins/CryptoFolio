@@ -26,6 +26,16 @@ function goToLot(id: string) {
   el?.focus()
 }
 
+/** Botón a la vida de un lote, con nombre accesible propio (hay varios en el diagrama). */
+function LotButton({ id, name }: { id: string; name: string }) {
+  return (
+    <button type="button" onClick={() => goToLot(id)} aria-label={name}
+      className="mt-1 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+      Ver la vida de este lote
+    </button>
+  )
+}
+
 export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail['fifo']; onOpen: (id: string) => void }) {
   const summary = flowSummary(fifo)
   if (fifo.consumed.length === 0 && fifo.opened.length === 0) return <p className="text-xs text-fg-subtle">{summary}</p>
@@ -52,6 +62,7 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                       : <> · <span className={tone(c.gain_loss_eur)}>{signedEur(c.gain_loss_eur)}</span></>}
                   </span>
                 </div>
+                <LotButton id={c.lot_id} name={`Ver la vida de este lote: del que salen ${formatAmount(c.quantity ?? 0, 8)} ${c.asset} en ${c.wallet_name}`} />
               </li>
             ))}
           </ol>
@@ -77,12 +88,7 @@ export function FifoFlow({ tx, fifo, onOpen }: { tx: Tx; fifo: TransactionDetail
                   <span className="text-fg">{d.label}{d.neutral && <span className="text-fg-subtle"> · sin efecto fiscal</span>}</span>
                   <span className="mono text-fg-muted shrink-0">{formatAmount(d.quantity, 8)} {d.asset}</span>
                 </div>
-                {d.lotId && (
-                  <button type="button" onClick={() => goToLot(d.lotId!)}
-                    className="mt-1 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-                    Ver la vida de este lote
-                  </button>
-                )}
+                {d.lotId && <LotButton id={d.lotId} name={`Ver la vida de este lote: ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`} />}
               </li>
             ))}
           </ol>

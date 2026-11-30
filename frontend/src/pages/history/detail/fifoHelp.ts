@@ -10,7 +10,7 @@ export function fifoHelp(tx: OpLike): string[] {
   const op = tx.operation_type
   const label = opMetaOf(tx).label
   if (op === 'MARGIN_BORROW') return [
-    'El préstamo de margen abre un lote al precio de mercado del momento, para que el FIFO pueda usar esas unidades.',
+    'El préstamo de margen abre un lote al precio del día, para que el FIFO pueda usar esas unidades.',
     'Al devolverlo, el principal se consume sin efecto fiscal. Si devuelves más de lo que te prestaron, el exceso son intereses pagados en cripto: una transmisión con su pérdida.',
   ]
   if (op === 'MARGIN_REPAY') return [
@@ -21,7 +21,11 @@ export function fifoHelp(tx: OpLike): string[] {
     'Una permuta es a la vez la transmisión de lo que entregas y la adquisición de lo que recibes, al valor de mercado del momento.',
     `Lo que entregas consume tus lotes más antiguos y tiene su ganancia o pérdida; lo que recibes abre un lote nuevo con ese valor como coste. ${GLOBAL}`,
   ]
-  if (label === 'Venta' || op === 'GIFT_SENT') return [
+  if (op === 'GIFT_SENT') return [
+    'Una donación es una transmisión al valor de mercado del momento, aunque no recibas nada: consume tus lotes más antiguos y su resultado es ese valor menos lo que costaron.',
+    GLOBAL,
+  ]
+  if (label === 'Venta') return [
     'Una venta consume tus lotes más antiguos del activo. El resultado es lo obtenido, menos los gastos de la venta, menos lo que costaron esos lotes con sus gastos de compra.',
     GLOBAL,
   ]
@@ -34,9 +38,11 @@ export function fifoHelp(tx: OpLike): string[] {
     'Pagar una comisión con cripto es una transmisión: consume tus lotes más antiguos y tiene su ganancia o pérdida.',
     'Si la comisión pertenece a una compra o una venta, además cuenta como gasto de esa operación.',
   ]
-  if (op === 'WITHDRAW' || op === 'TRANSFER_INTERNAL') return [
-    'Un traslado entre wallets tuyas mueve los lotes con su fecha y su coste originales: no tiene efecto fiscal.',
-    'Si la red se paga con el mismo activo, esa parte es una transmisión con su ganancia o pérdida.',
+  const moves = 'Un traslado entre wallets tuyas mueve los lotes con su fecha y su coste originales: no tiene efecto fiscal.'
+  if (op === 'TRANSFER_INTERNAL') return [moves]
+  if (op === 'WITHDRAW') return [
+    moves,
+    'Si la red se paga con el mismo activo, esa parte es una transmisión con su ganancia o pérdida, salvo que en Ajustes hayas elegido «Sumar al coste»: entonces pasa al coste de lo que llega.',
   ]
   if (op === 'DEPOSIT_CRYPTO') return ['Un depósito desde fuera de tus wallets abre un lote al precio de mercado de ese día. Si viene de otra wallet tuya, regístralo como traslado para conservar la fecha y el coste de la compra.']
   if (['STAKING_LOCK', 'STAKING_UNLOCK', 'LAUNCHPOOL_LOCK', 'LAUNCHPOOL_UNLOCK'].includes(op)) return ['Bloquear o desbloquear no mueve lotes: siguen en su wallet con su fecha y su coste.']

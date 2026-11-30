@@ -180,7 +180,11 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
     WHERE t.operation_type NOT IN ('TRANSFER_INTERNAL', 'WITHDRAW', 'DEPOSIT_CRYPTO', 'MARGIN_BORROW')
       AND fl.opened_at >= (make_date($1, 1, 1) - INTERVAL '2 months')::timestamp AT TIME ZONE $2
       AND fl.opened_at <  (make_date($1 + 1, 1, 1) + INTERVAL '2 months')::timestamp AT TIME ZONE $2
-  `, [year, tz]);
+      -- Con txId (#556), solo los activos que consume esa operación.
+      AND ($3::uuid IS NULL OR fl.asset IN (
+        SELECT cl.asset FROM fifo_lot_consumptions cc JOIN fifo_lots cl ON cl.id = cc.lot_id
+        WHERE cc.consuming_transaction_id = $3::uuid))
+  `, [year, tz, txId ?? null]);
   const adquisiciones: Adquisicion[] = adqRes.rows.map((r: Record<string, unknown>) => ({
     asset: r.asset as string, fecha: new Date(r.fecha as string), lotId: r.lot_id as string,
   }));

@@ -63,3 +63,14 @@ describe('flowSummary (#556): alternativa en texto del diagrama', () => {
     expect(flowSummary(fifo([]))).toBe('No mueve lotes FIFO.')
   })
 })
+
+describe('flowSummary con reubicación (#476, #556)', () => {
+  it('no cuenta dos veces las unidades reubicadas', () => {
+    const src = { id: 'buy', operation_type: 'BUY', timestamp: '2025-01-01T00:00:00Z' }
+    const s = flowSummary(fifo(
+      [consumo({ lot_id: 'a', quantity: 1 }), consumo({ id: 'c2', lot_id: 'b', role: 'reubicacion', fiscal_event_type: 'NONE', destination_name: 'Fría', quantity: 1 })],
+      [lote({ source: src, quantity_original: 1 })],
+    ))
+    expect(s).toBe('Salen 1 AAA de 1 lote y van a: venta (1 AAA). Además, 1 AAA se reubica a Fría sin efecto fiscal.')
+  })
+})

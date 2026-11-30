@@ -28,7 +28,32 @@ export function fiscalTotals(rows: readonly FiscalBreakdownRow[]): FiscalTotals 
   return { ...t, computed: t.transmission - t.transmissionFees - t.acquisition - t.acquisitionFees }
 }
 
-/** El desglose cuadra con el resultado al céntimo (tolerancia de redondeo de coma flotante). */
-export function breakdownMatches(t: FiscalTotals): boolean {
-  return Math.abs(t.computed - t.result) < 0.005
+/**
+ * El desglose cuadra al céntimo con el resultado de la operación según el FIFO
+ * (`fifo.totals.gain_loss_eur`), que es una fuente distinta de las filas.
+ */
+export function breakdownMatches(t: FiscalTotals, fifoResult: number): boolean {
+  return Math.abs(t.computed - fifoResult) < 0.005
+}
+
+/** Filas agrupadas por activo transmitido: una comisión en BNB es su propia transmisión. */
+export function byAssetGroups(rows: readonly FiscalBreakdownRow[]): { asset: string; rows: FiscalBreakdownRow[] }[] {
+  const m = new Map<string, FiscalBreakdownRow[]>()
+  for (const r of rows) m.set(r.asset, [...(m.get(r.asset) ?? []), r])
+  return [...m].map(([asset, rs]) => ({ asset, rows: rs }))
+}
+
+/** Activo que entrega la operación: el de la fila en una venta, el de coste en una compra. */
+export function transmittedAsset(tx: { operation_type: string; asset: string; cost_asset: string | null }): string {
+  return ['BUY', 'BUY_FIAT', 'BUY_CRYPTO'].includes(tx.operation_type) && tx.cost_asset ? tx.cost_asset : tx.asset
+}
+
+const cents = (v: number) => Math.round(v * 100)
+
+/**
+ * Cada línea se muestra redondeada al céntimo: su suma puede diferir en un
+ * céntimo del resultado, que se calcula sin redondear. true si pasa.
+ */
+export function roundingDiffers(t: FiscalTotals): boolean {
+  return cents(t.transmission) - cents(t.transmissionFees) - cents(t.acquisition) - cents(t.acquisitionFees) !== cents(t.result)
 }

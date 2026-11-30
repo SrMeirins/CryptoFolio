@@ -60,11 +60,20 @@ function joinList(parts: string[]): string {
 
 /** Alternativa en texto del diagrama: qué sale, de cuántos lotes y adónde va. */
 export function flowSummary(fifo: Fifo): string {
-  const dests = flowDestinations(fifo)
+  // La reubicación (#476) mueve la misma cantidad que se vende desde otra
+  // wallet: se cuenta aparte para no sumar dos veces las unidades.
+  const relocated = fifo.consumed.filter(c => c.role === 'reubicacion')
+  const own = fifo.consumed.filter(c => c.role !== 'reubicacion')
+  const relocatedWallets = new Set(relocated.map(c => c.destination_name))
+  const dests = flowDestinations(fifo).filter(d => !(relocated.length && d.lotId && d.label.startsWith('Reubicado a ')))
   const to = joinList(dests.map(d => `${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`))
-  if (fifo.consumed.length === 0) {
+  if (own.length === 0 && relocated.length === 0) {
     return dests.length ? `No sale de ningún lote: entra en tu cartera como ${to}.` : 'No mueve lotes FIFO.'
   }
-  const n = new Set(fifo.consumed.map(c => c.lot_id)).size
-  return `Salen ${byAsset(fifo.consumed)} de ${n} ${n === 1 ? 'lote' : 'lotes'} y van a: ${to}.`
+  const n = new Set(own.map(c => c.lot_id)).size
+  const main = own.length ? `Salen ${byAsset(own)} de ${n} ${n === 1 ? 'lote' : 'lotes'} y van a: ${to}.` : ''
+  const moved = relocated.length
+    ? `${main ? ' ' : ''}Además, ${byAsset(relocated)} se ${relocated.length === 1 ? 'reubica' : 'reubican'} a ${joinList([...relocatedWallets].filter(Boolean) as string[])} sin efecto fiscal.`
+    : ''
+  return `${main}${moved}`
 }

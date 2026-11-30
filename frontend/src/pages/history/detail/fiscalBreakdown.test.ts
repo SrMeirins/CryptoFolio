@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FiscalBreakdownRow } from '../../../api/portfolio'
-import { breakdownMatches, fiscalTotals } from './fiscalBreakdown'
+import { breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, transmittedAsset } from './fiscalBreakdown'
 
 // Desglose fiscal del detalle (#556), con datos sintéticos.
 const row = (o: Partial<FiscalBreakdownRow>): FiscalBreakdownRow => ({
@@ -25,16 +25,45 @@ describe('fiscalTotals (#556)', () => {
     expect(t.acquisitionFees).toBeCloseTo(1.5, 8)
     expect(t.result).toBeCloseTo(96.5, 8)
     expect(t.computed).toBeCloseTo(t.result, 8)
-    expect(breakdownMatches(t)).toBe(true)
+    expect(breakdownMatches(t, 96.5)).toBe(true)
   })
 
   it('una pérdida también cuadra', () => {
     const t = fiscalTotals([row({ transmission_eur: 50, transmission_fees_eur: 1, acquisition_eur: 80, acquisition_fees_eur: 2, gain_loss_eur: -33 })])!
     expect(t.computed).toBeCloseTo(-33, 8)
-    expect(breakdownMatches(t)).toBe(true)
+    expect(breakdownMatches(t, -33)).toBe(true)
   })
 
   it('detecta un desglose que no cuadra', () => {
-    expect(breakdownMatches(fiscalTotals([row({ transmission_eur: 10, gain_loss_eur: 5 })])!)).toBe(false)
+    // Se compara con el resultado del FIFO de la operación, que es otra fuente.
+    expect(breakdownMatches(fiscalTotals([row({ transmission_eur: 10, gain_loss_eur: 10 })])!, 5)).toBe(false)
+  })
+})
+
+describe('comisión en un tercer activo (#556)', () => {
+  // Venta de AAA con comisión en BNB: la comisión resta de la transmisión de AAA y el BNB es su propia transmisión.
+  const rows = [
+    row({ asset: 'AAA', transmission_eur: 1000, transmission_fees_eur: 3, acquisition_eur: 600, gain_loss_eur: 397 }),
+    row({ consumption_id: 'b', asset: 'BNB', transmission_eur: 3, acquisition_eur: 2, gain_loss_eur: 1 }),
+  ]
+
+  it('agrupa por activo y el total cuadra con el resultado del FIFO', () => {
+    expect(byAssetGroups(rows).map(g => g.asset)).toEqual(['AAA', 'BNB'])
+    const t = fiscalTotals(rows)!
+    expect(t.result).toBeCloseTo(398, 8)
+    expect(breakdownMatches(t, 398)).toBe(true)
+  })
+
+  it('el activo que entrega es el de la fila en una venta y el de coste en una compra', () => {
+    expect(transmittedAsset({ operation_type: 'SELL', asset: 'AAA', cost_asset: 'EUR' })).toBe('AAA')
+    expect(transmittedAsset({ operation_type: 'BUY', asset: 'EUR', cost_asset: 'AAA' })).toBe('AAA')
+  })
+})
+
+describe('roundingDiffers (#556)', () => {
+  it('avisa cuando las líneas redondeadas no suman el resultado redondeado', () => {
+    // 210,294 - 0,214 - 400,764 - 0,344 = -191,028: las líneas suman -191,02 y el resultado es -191,03.
+    expect(roundingDiffers(fiscalTotals([row({ transmission_eur: 210.294, transmission_fees_eur: 0.214, acquisition_eur: 400.764, acquisition_fees_eur: 0.344, gain_loss_eur: -191.028 })])!)).toBe(true)
+    expect(roundingDiffers(fiscalTotals([row({ transmission_eur: 30, acquisition_eur: 20, gain_loss_eur: 10 })])!)).toBe(false)
   })
 })

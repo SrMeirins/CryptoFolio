@@ -74,7 +74,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
           <FifoHelp tx={tx} />
         </div>
       </Section>
-      {fiscal.length > 0 && <Section title="Cálculo fiscal"><FiscalBreakdown rows={fiscal} /></Section>}
+      {fiscal.length > 0 && <Section title="Cálculo fiscal"><FiscalBreakdown rows={fiscal} fifoResult={data.fifo.totals.gain_loss_eur} /></Section>}
       {hasLots && <Section title="Vida del lote"><LotLife txId={tx.id} fifo={data.fifo} onOpen={onOpen} /></Section>}
       <Section title="Ver también">
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">

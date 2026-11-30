@@ -86,12 +86,15 @@ test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async
   const figura = dialog.getByRole('figure')
   await expect(figura).toHaveAccessibleName('Salen 0,5 AAA de 1 lote y van a: lote nuevo en Exchange X (19,98 BBB) y permuta (0,5 AAA).')
 
-  // Con el tabulador se llega al lote de origen y, después, al lote de destino.
+  // Con el tabulador se recorre en orden de lectura: lote de origen, su vida y el lote de destino.
   const origen = figura.getByRole('button', { name: /^Compra · / })
-  const vida = figura.getByRole('button', { name: 'Ver la vida de este lote' })
+  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: del que salen 0,5 AAA/ })
+  const vidaDestino = figura.getByRole('button', { name: /^Ver la vida de este lote: lote nuevo en Exchange X/ })
   await origen.focus()
   await page.keyboard.press('Tab')
-  await expect(vida).toBeFocused()
+  await expect(vidaOrigen).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(vidaDestino).toBeFocused()
   // Enter lleva el foco a la vida de ese lote, en el mismo panel.
   await page.keyboard.press('Enter')
   await expect(dialog.locator(`#vida-lote-${NEW_LOT}`)).toBeFocused()

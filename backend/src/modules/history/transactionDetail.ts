@@ -95,29 +95,29 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
        WHERE t.id = $1`, [id]),
   ]);
 
-  // …y qué operaciones posteriores los consumieron.
+  // …y qué operaciones posteriores los consumieron; y la vida de cada lote
+  // consumido (#556): todas las operaciones que lo tocaron, incluida esta.
   const lotIds = opened.rows.map(l => l.id as string);
-  const later = lotIds.length ? (await db.query(
-    `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
-       c.quantity_consumed, c.proceeds_eur, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name
-     FROM fifo_lot_consumptions c JOIN transactions t ON t.id = c.consuming_transaction_id
-     LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
-     WHERE c.lot_id = ANY($1::uuid[])
-     ORDER BY c.consumed_at, c.id`, [lotIds])).rows : [];
-
-  // Vida de cada lote consumido (#556): todas las operaciones que lo tocaron,
-  // incluida esta, en orden; la compra o el traslado que lo abre es su origen.
   const consumedLotIds = [...new Set(consumed.rows.map(c => c.lot_id as string))];
-  const lifeRows = consumedLotIds.length ? (await db.query(
-    `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
-       c.quantity_consumed, c.fiscal_event_type, dw.name AS destination_name,
-       l.quantity_original, l.quantity_remaining
-     FROM fifo_lot_consumptions c
-     JOIN transactions t ON t.id = c.consuming_transaction_id
-     JOIN fifo_lots l ON l.id = c.lot_id
-     LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
-     WHERE c.lot_id = ANY($1::uuid[])
-     ORDER BY c.consumed_at, c.id`, [consumedLotIds])).rows : [];
+  const [later, lifeRows] = await Promise.all([
+    lotIds.length ? db.query(
+      `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
+         c.quantity_consumed, c.proceeds_eur, c.gain_loss_eur, c.fiscal_event_type, dw.name AS destination_name
+       FROM fifo_lot_consumptions c JOIN transactions t ON t.id = c.consuming_transaction_id
+       LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
+       WHERE c.lot_id = ANY($1::uuid[])
+       ORDER BY c.consumed_at, c.id`, [lotIds]).then(r => r.rows) : Promise.resolve([]),
+    consumedLotIds.length ? db.query(
+      `SELECT c.lot_id, c.consuming_transaction_id AS tx_id, t.operation_type, t.asset AS tx_asset, t.timestamp,
+         c.quantity_consumed, c.fiscal_event_type, dw.name AS destination_name,
+         l.quantity_original, l.quantity_remaining
+       FROM fifo_lot_consumptions c
+       JOIN transactions t ON t.id = c.consuming_transaction_id
+       JOIN fifo_lots l ON l.id = c.lot_id
+       LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
+       WHERE c.lot_id = ANY($1::uuid[])
+       ORDER BY c.consumed_at, c.id`, [consumedLotIds]).then(r => r.rows) : Promise.resolve([]),
+  ]);
 
   // Años fiscales: los de sus eventos con ganancia o pérdida, y el de la propia
   // operación si es un rendimiento (staking, intereses…).

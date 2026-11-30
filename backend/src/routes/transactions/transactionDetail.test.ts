@@ -72,6 +72,8 @@ describe('detalle de una transacción (#373)', () => {
     const e = d.fiscal[0];
     expect(e).toMatchObject({ asset: 'XRP', quantity: 40, transmission_eur: 30, transmission_fees_eur: 0, acquisition_eur: 20, acquisition_fees_eur: 0, gain_loss_eur: 10 });
     expect(e.transmission_eur - e.transmission_fees_eur - e.acquisition_eur - e.acquisition_fees_eur).toBeCloseTo(e.gain_loss_eur, 8);
+    // Y el total del desglose es el resultado de la operación según el FIFO.
+    expect(d.fiscal.reduce((s: number, r: { gain_loss_eur: number }) => s + r.gain_loss_eur, 0)).toBeCloseTo(d.fifo.totals.gain_loss_eur, 8);
   });
 
   it('venta: vida del lote consumido (#556), con la compra de origen y todas las operaciones que lo usaron', async () => {
