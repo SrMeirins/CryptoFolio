@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDetail } from '../../../api/portfolio'
-import { flowDestinations, flowSummary, lotOrigin, sourceGroups } from './fifoFlow'
+import { flowDestinations, flowSummary, lotOrigin } from './fifoFlow'
 
 // Modelo del diagrama FIFO (#556), con datos sintéticos.
 type Fifo = TransactionDetail['fifo']
@@ -54,13 +54,7 @@ describe('flowDestinations (#556)', () => {
   })
 })
 
-describe('sourceGroups (#556)', () => {
-  it('agrupa por lo que se hace con las unidades: primero la comisión, después el traspaso', () => {
-    const g = sourceGroups(traspaso)
-    expect(g.map(x => [x.title, x.quantity, x.lots.length])).toEqual([['Pagan la comisión de red', 0.4, 2], ['Se traspasan a Fría', 150, 3]])
-    expect(g[1].explanation).toContain('sin efecto fiscal')
-  })
-
+describe('lotOrigin (#556)', () => {
   it('explica un lote que no viene de una compra', () => {
     expect(lotOrigin({ origin: BUY }).note).toBeNull()
     expect(lotOrigin({ origin: { id: 'w', operation_type: 'WITHDRAW', timestamp: '' } }).note).toContain('Llegó por un traspaso')
@@ -71,6 +65,8 @@ describe('sourceGroups (#556)', () => {
       { lot_id: 'c', wallet_name: 'Y', quantity: 1, transaction_id: 'w', operation_type: 'WITHDRAW', timestamp: '', kind: 'reubicacion' as const },
     ] } }
     expect(lotOrigin(reubicado).note).toContain('FIFO global')
+    expect(lotOrigin(reubicado).via).toBe('reubicacion')
+    expect(lotOrigin({ origin: { id: 'w', operation_type: 'WITHDRAW', timestamp: '' } }).via).toBe('traspaso')
   })
 })
 
@@ -107,11 +103,7 @@ describe('flowSummary (#556): resumen corto del diagrama', () => {
 })
 
 describe('pago de comisión en BNB dentro de una venta (#556)', () => {
-  it('su grupo se rotula «Pago de comisión» y explica qué pasa con su valor', () => {
-    const g = sourceGroups(fifo([consumo({}), consumo({ id: 'b', lot_id: 'bnb', asset: 'BNB', role: 'comision', quantity: 0.01 })]), { operation_type: 'SELL', asset: 'AAA' })
-    const fee = g.find(x => x.role === 'comision')!
-    expect(fee.title).toBe('Pago de comisión')
-    expect(fee.explanation).toContain('Su valor se resta de lo obtenido.')
+  it('su destino se rotula «Pago de comisión»', () => {
     expect(flowDestinations(fifo([consumo({ asset: 'BNB', role: 'comision' })])).map(d => d.label)).toEqual(['Pago de comisión'])
   })
 })

@@ -1,11 +1,10 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
-import { feePaymentNote } from './fifoText'
 
-// Modelo del diagrama de flujo FIFO del detalle (#556): de qué lotes salen las
-// unidades, agrupados por lo que se hace con ellos, y adónde van, agrupado por
-// destino. La frase resumen es corta (cantidad, lotes y destinos agrupados);
+// Modelo del diagrama de flujo FIFO del detalle (#556): de dónde viene cada
+// lote y adónde van las unidades, agrupado por destino (las tarjetas de
+// «Salen de» y sus enlaces están en flowLinks.ts). La frase resumen es corta (cantidad, lotes y destinos agrupados);
 // el desglose está en la estructura visual. Funciones puras.
 
 type Fifo = TransactionDetail['fifo']
@@ -19,62 +18,17 @@ const DISPOSAL_OPS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'FEE', 'FEE_NE
 
 // ── Salen de ────────────────────────────────────────────────────────────────
 
-export interface SourceGroup {
-  key: string
-  role: ConsumptionRole
-  /** «Pagan la comisión de red», «Se traspasan a Fría»… */
-  title: string
-  /** Qué significa para el FIFO y para Fiscal. */
-  explanation: string
-  asset: string
-  quantity: number
-  lots: Consumed[]
-}
-
-const SOURCE_TEXT: Record<ConsumptionRole, (dest: string | null) => [string, string]> = {
-  comision_red: () => ['Pagan la comisión de red', 'Se entregan para pagar el envío: es una transmisión con su ganancia o pérdida.'],
-  traslado: d => [d ? `Se traspasan a ${d}` : 'Se traspasan', 'Conservan su fecha y su coste: sin efecto fiscal.'],
-  reubicacion: d => [d ? `Se reubican a ${d}` : 'Se reubican', 'El FIFO usó un lote más antiguo de otra wallet; esta misma cantidad lo repone allí, sin efecto fiscal.'],
-  venta: () => ['Se venden', 'Transmisión: el resultado es lo obtenido menos lo que costaron.'],
-  permuta: () => ['Se entregan en la permuta', 'Transmisión al valor de mercado: el resultado es ese valor menos lo que costaron.'],
-  comision: () => ['Pago de comisión', 'Se entregan para pagar la comisión de la operación: es una transmisión con su ganancia o pérdida.'],
-  perdida: () => ['Se dan por perdidos', 'Salen sin nada a cambio: su coste es una pérdida.'],
-  donacion: () => ['Se donan', 'Transmisión al valor de mercado aunque no recibas nada.'],
-  devolucion_margen: () => ['Devuelven el préstamo de margen', 'Devolver el principal no tiene efecto fiscal.'],
-  intereses_margen: () => ['Pagan intereses de margen', 'El exceso sobre lo prestado son intereses: una transmisión con pérdida.'],
-  otro: () => ['Salen', 'Consumo del FIFO.'],
-}
-
-export function sourceGroups(fifo: Fifo, op?: { operation_type: string; asset?: string | null }): SourceGroup[] {
-  const m = new Map<string, SourceGroup>()
-  for (const c of fifo.consumed) {
-    const key = `${c.role}-${c.destination_name ?? ''}-${c.asset}-${c.fiscal_event_type === 'NONE'}`
-    const g = m.get(key)
-    if (g) { g.lots.push(c); g.quantity += c.quantity ?? 0; continue }
-    const [title, fiscalText] = SOURCE_TEXT[c.role](c.destination_name)
-    // Comisión de red con «Sumar al coste» (#532): sin efecto fiscal.
-    const base = c.role === 'comision_red' && c.fiscal_event_type === 'NONE'
-      ? 'Se entregan para pagar el envío. Con «Sumar al coste» no es una transmisión: su coste pasa a lo que llega.'
-      : fiscalText
-    // Pago de comisión en otro activo (#556): qué pasa con su valor en esta operación.
-    const note = c.role === 'comision' && op ? feePaymentNote(op.operation_type, op.asset) : null
-    const explanation = note ? `${base} Su valor ${note.replace(/^su valor /, '')}.` : base
-    m.set(key, { key, role: c.role, title, explanation, asset: c.asset, quantity: c.quantity ?? 0, lots: [c] })
-  }
-  // Primero lo que tiene efecto fiscal, después lo que solo se mueve.
-  return [...m.values()].sort((a, b) => Number(a.lots[0].fiscal_event_type === 'NONE') - Number(b.lots[0].fiscal_event_type === 'NONE'))
-}
-
 /** De dónde viene un lote: su operación de origen y, si no es una compra, por qué está ahí. */
-export function lotOrigin(c: Pick<Consumed, 'origin'> & { lot?: Pick<Consumed['lot'], 'chain'> }): { label: string; note: string | null } {
+export function lotOrigin(c: Pick<Consumed, 'origin'> & { lot?: Pick<Consumed['lot'], 'chain'> }): { label: string; note: string | null; via: 'traspaso' | 'reubicacion' | null } {
   const op = c.origin.operation_type
   const label = opMetaOf({ operation_type: op }).label
   // El último paso de la cadena dice cómo llegó el lote a su wallet (#556).
   const kind = c.lot?.chain?.[c.lot.chain.length - 1]?.kind
-  if (kind === 'reubicacion') return { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.' }
-  if (kind === 'traspaso' || (!kind && MOVE_OPS.has(op))) return { label, note: 'Llegó por un traspaso: conserva la fecha y el coste de su compra.' }
-  if (DISPOSAL_OPS.has(op)) return { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.' }
-  return { label, note: null }
+  const relocated = { label, note: 'Lo repuso el FIFO global en esa operación: conserva la fecha y el coste de su compra.', via: 'reubicacion' as const }
+  if (kind === 'reubicacion') return relocated
+  if (kind === 'traspaso' || (!kind && MOVE_OPS.has(op))) return { label, note: 'Llegó por un traspaso: conserva la fecha y el coste de su compra.', via: 'traspaso' }
+  if (DISPOSAL_OPS.has(op)) return relocated
+  return { label, note: null, via: null }
 }
 
 // ── Van a ───────────────────────────────────────────────────────────────────

@@ -5,12 +5,13 @@ import type { Transaction } from '../../../api/portfolio'
 import { Drawer } from '../../../components/ui/Drawer'
 import { Skeleton, SkeletonGroup, iconButtonClasses, QueryError } from '../../../components/ui'
 import { opMetaOf } from '../../../constants/operations'
-import type { Currency } from '../../../utils/format'
+import { formatAmount, type Currency } from '../../../utils/format'
 import { fmtDate } from '../helpers'
 import { isTypingTarget } from '../../../utils/fiscalHeader'
 import { DeleteConfirm } from '../DeleteConfirm'
 import { DetailBody } from './DetailBody'
 import { detailQuery } from './detailQuery'
+import { OpIcon } from './OpIcon'
 
 // Panel lateral de detalle de una transacción (#373): cabecera con
 // Anterior/Siguiente, editar, borrar y cerrar; el contenido va en DetailBody.
@@ -44,7 +45,7 @@ export function TransactionDetailPanel({ id, currency, onClose, onOpen, prev, ne
   const when = tx ? fmtDate(tx.timestamp) : null
 
   return (
-    <Drawer onClose={onClose} labelledBy={titleId} initialFocusRef={closeRef}>
+    <Drawer onClose={onClose} labelledBy={titleId} initialFocusRef={closeRef} size="lg">
       {/* Flechas izquierda/derecha: transacción anterior/siguiente (#382), salvo al escribir. */}
       <div className="contents" onKeyDown={e => {
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || isTypingTarget(e.target as Element)) return
@@ -53,12 +54,13 @@ export function TransactionDetailPanel({ id, currency, onClose, onOpen, prev, ne
         e.preventDefault()
         go()
       }}>
-      <header className="flex items-start gap-2 px-5 py-4">
+      <header className="flex items-center gap-2.5 px-5 py-3.5 border-b border-border">
+        {tx && <OpIcon tx={tx} />}
         <div className="flex-1 min-w-0">
-          <h2 id={titleId} className="text-base font-semibold text-fg truncate">
-            {tx ? `${meta?.label ?? tx.operation_type} · ${tx.asset}` : 'Detalle de la transacción'}
+          <h2 id={titleId} className="text-base font-semibold text-fg break-words">
+            {tx ? `${meta?.label ?? tx.operation_type} · ${formatAmount(tx.amount, 8)} ${tx.asset}` : 'Detalle de la transacción'}
           </h2>
-          {when && <p className="text-xs text-fg-subtle">{when.date} · {when.time}</p>}
+          {when && <p className="text-[13px] text-fg-subtle">{when.date} · {when.time}</p>}
         </div>
         <button type="button" onClick={prev ?? undefined} disabled={!prev} aria-label="Transacción anterior" aria-keyshortcuts="ArrowLeft" className={iconButtonClasses('md')}><ChevronLeft size={15} aria-hidden="true" /></button>
         <button type="button" onClick={next ?? undefined} disabled={!next} aria-label="Transacción siguiente" aria-keyshortcuts="ArrowRight" className={iconButtonClasses('md')}><ChevronRight size={15} aria-hidden="true" /></button>

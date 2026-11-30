@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LogicalLotUse } from '../../../api/portfolio'
-import { feeGroupText, lotLifeTitle, splitLotLines, usageText, usedPercentText, usedShare, whereText } from './lotLifeText'
+import { feeGroupText, lotLifeTitle, lotSegments, splitLotLines, thisOperationText, usageText, usedPercentText, usedShare, whereText } from './lotLifeText'
 
 // Textos de la vida del lote lógico (#556), con datos sintéticos.
 const fee = (o: Partial<LogicalLotUse>): Pick<LogicalLotUse, 'quantity' | 'gain_loss_eur' | 'tx_wallet_name' | 'fiscal_event_type'> => ({
@@ -9,7 +9,7 @@ const fee = (o: Partial<LogicalLotUse>): Pick<LogicalLotUse, 'quantity' | 'gain_
 
 describe('lotLifeTitle (#556)', () => {
   it('fecha de adquisición y operación de origen', () => {
-    expect(lotLifeTitle('2025-01-03T10:00:00Z', 'BUY')).toMatch(/^Lote adquirido el .*25 · Compra$/)
+    expect(lotLifeTitle('2025-01-03T10:00:00Z', 'BUY')).toMatch(/^Compra del .*25$/)
     expect(lotLifeTitle('2025-01-03T10:00:00Z', null)).toMatch(/^Lote adquirido el /)
   })
 })
@@ -79,5 +79,34 @@ describe('splitLotLines (#556): cada operación una sola vez', () => {
     )
     expect(r.route.map(l => [l.steps.map(s => s.kind), l.uses.length])).toEqual([[['origen'], 0], [['reubicacion', 'traspaso'], 1]])
     expect(r.uses).toEqual([{ transaction_id: 'venta', role: 'venta' }])
+  })
+})
+
+describe('thisOperationText (#556): chip de la tarjeta', () => {
+  const step = (o: object) => ({ transaction_id: 'tx', operation_type: 'WITHDRAW', timestamp: '', kind: 'traspaso' as const, from_wallet: 'A', to_wallet: 'B', quantity: 1.5, ...o })
+  const use = (o: object) => ({ transaction_id: 'tx', operation_type: 'WITHDRAW', tx_asset: 'AAA', timestamp: '', tx_wallet_name: 'A', quantity: 0.01,
+    gain_loss_eur: 0.4, fiscal_event_type: 'GAIN' as const, role: 'comision_red' as const, destination_name: null, ...o })
+  it('traspasa y usa en la misma operación', () => {
+    expect(thisOperationText({ route: [step({})], uses: [use({})] }, 'tx')).toBe('Esta operación: traspasa 1,5 y usa 0,01')
+  })
+  it('lo abre, lo reasigna o no lo toca', () => {
+    expect(thisOperationText({ route: [step({ kind: 'origen' })], uses: [] }, 'tx')).toBe('Lo abre esta operación')
+    expect(thisOperationText({ route: [step({ kind: 'reubicacion' })], uses: [] }, 'tx')).toBe('Esta operación: reasigna 1,5')
+    expect(thisOperationText({ route: [step({})], uses: [] }, 'otra')).toBeNull()
+  })
+})
+
+describe('lotSegments (#556): tramos de la barra del lote', () => {
+  it('usado con y sin efecto fiscal, y lo que queda por wallet con su tono', () => {
+    const segs = lotSegments({
+      uses: [
+        { quantity: 2, fiscal_event_type: 'GAIN' }, { quantity: 0.5, fiscal_event_type: 'NONE' },
+      ] as never,
+      remaining_by_wallet: [{ wallet_name: 'A', quantity: 1 }, { wallet_name: 'B', quantity: 0.5 }],
+    })
+    expect(segs.map(s => [s.kind, s.quantity, s.label, s.shade])).toEqual([
+      ['tax', 2, 'Usado con efecto fiscal', undefined], ['move', 0.5, 'Usado sin efecto fiscal', undefined],
+      ['wallet', 1, 'Sin usar en A', 1], ['wallet', 0.5, 'Sin usar en B', 2],
+    ])
   })
 })

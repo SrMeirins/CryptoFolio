@@ -76,6 +76,10 @@
   --cf-chart-tooltip-bg: #0f1117;
   --cf-chart-tooltip-border: rgba(255, 255, 255, 0.08);
   --cf-chart-tooltip-label: #9ca3af;
+  /* Vida del lote (#556): lo que queda de un lote, un tono por wallet. */
+  --cf-lot-w1: #7c8597;
+  --cf-lot-w2: #545d70;
+  --cf-lot-w3: #3a4152;
 }
 
 :root[data-theme='light'] {
@@ -133,6 +137,9 @@
   --cf-chart-tooltip-bg: #ffffff;
   --cf-chart-tooltip-border: rgba(0, 0, 0, 0.1);
   --cf-chart-tooltip-label: #474d57;
+  --cf-lot-w1: #8a93a3;
+  --cf-lot-w2: #b3bac6;
+  --cf-lot-w3: #d3d8df;
 }
 
 /* inline: las utilidades usan var(--cf-*) directamente, así cambian con el tema
@@ -170,6 +177,9 @@
   --color-accent-red: var(--cf-accent-red);
   --color-accent-amber: var(--cf-accent-amber);
   --color-accent-purple: var(--cf-accent-purple);
+  --color-lot-w1: var(--cf-lot-w1);
+  --color-lot-w2: var(--cf-lot-w2);
+  --color-lot-w3: var(--cf-lot-w3);
 }
 
 @theme {
@@ -203,6 +213,15 @@
 
 /* Cifras (#198): Inter con números tabulares, para que las columnas cuadren.
    JetBrains Mono (font-mono) queda solo para direcciones, identificadores y código. */
+/* Unidades sin efecto fiscal (#556): trama rayada, para que lo neutro no
+   dependa solo del color. Sale de --cf-overlay, así se invierte con el tema. */
+@utility fx-hatch {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--cf-overlay) 30%, transparent) 0 2px,
+    color-mix(in srgb, var(--cf-overlay) 8%, transparent) 2px 6px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cf-overlay) 18%, transparent);
+}
+
 @utility mono {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;

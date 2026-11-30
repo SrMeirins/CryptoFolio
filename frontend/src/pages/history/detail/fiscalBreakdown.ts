@@ -1,4 +1,5 @@
-import type { FiscalBreakdownRow } from '../../../api/portfolio'
+import type { FiscalBreakdownRow, Transaction } from '../../../api/portfolio'
+import { opMetaOf } from '../../../constants/operations'
 
 // Cálculo fiscal desglosado del detalle (#556): suma los consumos con efecto
 // fiscal de la operación. Las cifras vienen del backend con la lógica de
@@ -56,4 +57,13 @@ const cents = (v: number) => Math.round(v * 100)
  */
 export function roundingDiffers(t: FiscalTotals): boolean {
   return cents(t.transmission) - cents(t.transmissionFees) - cents(t.acquisition) - cents(t.acquisitionFees) !== cents(t.result)
+}
+
+const MOVES = new Set(['WITHDRAW', 'TRANSFER_INTERNAL'])
+
+/** Título del bloque del cálculo fiscal: qué transmite ese activo en esta operación. */
+export function blockTitle(tx: Pick<Transaction, 'operation_type' | 'asset' | 'cost_asset'>, asset: string): string {
+  if (asset !== transmittedAsset(tx)) return `Pago de comisión en ${asset}`
+  if (MOVES.has(tx.operation_type)) return `Comisión de red en ${asset}`
+  return `${opMetaOf(tx).label} de ${asset}`
 }

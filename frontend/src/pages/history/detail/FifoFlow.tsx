@@ -1,27 +1,34 @@
-import { ArrowDown } from 'lucide-react'
+import { useMemo, useRef } from 'react'
+import { ArrowDown, Wallet } from 'lucide-react'
 import type { TransactionDetail } from '../../../api/portfolio'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
 import { fmtDate } from '../helpers'
-import { flowDestinations, flowSummary, lotAnchor, lotOrigin, sourceGroups } from './fifoFlow'
+import { FATE_CHIP, FATE_LABEL } from './fate'
+import { flowDestinations, flowSummary, lotAnchor, lotOrigin, type FlowDestination } from './fifoFlow'
+import { destFate, flowSources, type FlowSource } from './flowLinks'
 import { preciseEur, signedEur } from './fifoText'
-import { OpLink } from './OpLink'
+import { FlowRibbons } from './FlowRibbons'
+import type { RibbonLink } from './ribbons'
 
-// Diagrama de flujo FIFO del detalle (#556): de qué lotes salen las unidades,
-// agrupados por lo que se hace con ellos; la operación; y adónde van,
-// agrupado por destino. Se lee de arriba abajo y en el orden del tabulador.
-// El resumen corto de arriba es su alternativa en texto.
+// Diagrama de flujo FIFO del detalle (#556): a la izquierda, los lotes de los
+// que salen unidades; a la derecha, adónde van; entre ellos, una cinta por
+// enlace con el color de su destino. Por debajo de 28rem de ancho se apila.
+// Cada tarjeta lleva en chips adónde va cada parte: es la alternativa en
+// texto de las cintas, y la frase de la figura resume el conjunto.
 
 type Tx = TransactionDetail['transaction']
-const tone = (v: number | null) => (v === null || Math.abs(v) < 0.005 ? 'text-fg-muted' : v > 0 ? 'text-positive' : 'text-negative')
+type Lots = TransactionDetail['lots']
 
-function Connector() {
-  return <div className="flex justify-center text-fg-subtle" aria-hidden="true"><ArrowDown size={14} /></div>
-}
+/** Tarjetas de «Salen de» a la vista; el resto, plegadas. */
+const VISIBLE_LOTS = 4
+
+const toneOf = (v: number) => (Math.abs(v) < 0.005 ? 'border-border text-fg-muted' : v > 0 ? 'border-positive/35 bg-positive/10 text-positive-ink' : 'border-negative/35 bg-negative/10 text-negative-ink')
+const chip = 'inline-flex items-center gap-1 h-6 px-2 rounded-md border text-xs font-medium whitespace-nowrap'
 
 /**
  * Lleva el foco a la vida de un lote, más abajo en el mismo panel: a su lote
- * lógico, que reúne los lotes que el motor abre al traspasar (#556).
+ * lógico, que reúne los lotes que el motor abre al traspasar.
  */
 function goToLot(id: string) {
   const el = document.querySelector<HTMLElement>(`[data-lot-ids~="${CSS.escape(id)}"]`) ?? document.getElementById(lotAnchor(id))
@@ -29,128 +36,135 @@ function goToLot(id: string) {
   el?.focus()
 }
 
-/** Botón a la vida de uno o varios lotes, con nombre accesible propio (hay varios en el diagrama). */
-function LotButton({ id, name, many = false }: { id: string; name: string; many?: boolean }) {
-  const text = many ? 'Ver estos lotes en Vida del lote' : 'Ver la vida de este lote'
-  return (
-    <button type="button" onClick={() => goToLot(id)} aria-label={`${text}: ${name}`}
-      className="inline-flex items-center min-h-6 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-      {text}
-    </button>
-  )
+/** Nombre accesible de una tarjeta pulsable: adónde lleva y qué contiene, porque sustituye a su texto. */
+function sourceName(s: FlowSource): string {
+  const fates = s.fates.map(f => `${f.label}, ${FATE_LABEL[f.fate].toLowerCase()}`).join('; ')
+  const result = s.result !== null ? `; resultado ${signedEur(s.result)}` : ''
+  return `Ver la vida de este lote: ${formatAmount(s.quantity, 8)} ${s.asset} adquiridos el ${fmtDate(s.acquiredAt).date} en ${s.wallet} (${fates}${result})`
 }
 
-/** Lotes de un grupo de «Salen de» a la vista; el resto, plegados (#556). */
-const VISIBLE_LOTS = 3
+function SourceCard({ s, title, button }: { s: FlowSource; title: string; button: boolean }) {
+  const via = lotOrigin(s.consumed[0]).via
+  const body = (
+    <>
+      <span className="flex justify-between gap-2 items-baseline">
+        <span className="text-[13.5px] font-semibold text-fg">{title}</span>
+        <span className="mono text-[13.5px] font-semibold text-fg shrink-0">{formatAmount(s.quantity, 8)} {s.asset}</span>
+      </span>
+      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-fg-subtle">
+        <span className={`${chip} border-border bg-overlay/5 text-fg`}><Wallet size={12} aria-hidden="true" className="text-fg-subtle" />{s.wallet}</span>
+        <span className="mono">coste {preciseEur(s.cost)}</span>
+        {s.result !== null && <span className={`${chip} mono ${toneOf(s.result)}`}>{signedEur(s.result)}</span>}
+        {via && <span className={`${chip} border-border text-fg-muted`}>{via === 'traspaso' ? 'Llegó por un traspaso' : 'Repuesto por el FIFO global'}</span>}
+      </span>
+      <span className="mt-2 flex flex-wrap gap-1.5">
+        {s.fates.map(f => (
+          <span key={`${f.fate}-${f.destKey}`} className={`${chip} ${FATE_CHIP[f.fate]}`}>
+            <span className="mono">{f.label}</span><span className="sr-only"> ({FATE_LABEL[f.fate].toLowerCase()})</span>
+          </span>
+        ))}
+      </span>
+    </>
+  )
+  const cls = 'block w-full text-left rounded-xl border border-border bg-background-secondary px-3 py-2.5'
+  return button
+    ? (
+      <button type="button" data-flow-src={s.lotId} onClick={() => goToLot(s.lotId)} aria-label={sourceName(s)}
+        className={`${cls} hover:border-brand/45 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
+        {body}
+      </button>
+    )
+    : <div data-flow-src={s.lotId} className={cls}>{body}</div>
+}
 
-/** Un lote de «Salen de»: cuándo se adquirió, dónde está, de dónde viene y su coste. */
-function SourceLot({ c, onOpen, button }: { c: TransactionDetail['fifo']['consumed'][number]; onOpen: (id: string) => void; button: boolean }) {
-  const origin = lotOrigin(c)
+const DEST_BORDER = { tax: 'border-l-warning', new: 'border-l-info', move: 'border-l-fg-subtle/50' } as const
+
+function DestCard({ d, button }: { d: FlowDestination; button: boolean }) {
+  const fate = destFate(d)
+  const sub = d.kind === 'nuevo' ? 'Entra en tu cartera con su coste' : fate === 'move' ? 'Con la fecha y el coste de su compra' : 'Sale de tu cartera con su resultado'
   return (
-    <li className="px-3 py-1.5">
-      <div className="flex justify-between gap-2">
-        <span className="text-fg">Lote adquirido el {fmtDate(c.opened_at).date} · {c.wallet_name}</span>
-        <span className="mono text-fg-muted shrink-0">{formatAmount(c.quantity ?? 0, 8)} {c.asset}</span>
+    <li data-flow-dst={d.key} className={`rounded-xl border border-border border-l-[3px] ${DEST_BORDER[fate]} bg-background-secondary px-3 py-2.5`}>
+      <div className="flex justify-between gap-2 items-baseline">
+        <span className="text-[13.5px] font-semibold text-fg">{d.label}</span>
+        <span className="mono text-[13.5px] font-semibold text-fg shrink-0">{formatAmount(d.quantity, 8)} {d.asset}</span>
       </div>
-      <div className="flex flex-wrap justify-between gap-x-2 mt-0.5 text-fg-subtle">
-        <span>Viene de <OpLink id={c.origin.id} op={c.origin.operation_type} at={c.origin.timestamp} onOpen={onOpen} /></span>
-        <span className="mono">
-          coste {preciseEur(c.cost_eur ?? 0)}
-          {c.fiscal_event_type !== 'NONE' && <> · <span className={tone(c.gain_loss_eur)}>{signedEur(c.gain_loss_eur)}</span></>}
-        </span>
-      </div>
-      {origin.note && <p className="mt-0.5 text-fg-subtle">{origin.note}</p>}
+      <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-fg-subtle">
+        <span className={`${chip} ${FATE_CHIP[fate]}`}>{FATE_LABEL[fate]}</span>
+        {sub}{d.lotIds.length > 1 ? ` · ${d.lotIds.length} lotes` : ''}
+      </p>
       {button && (
-        <div className="mt-0.5">
-          <LotButton id={c.lot_id} name={`${formatAmount(c.quantity ?? 0, 8)} ${c.asset} adquiridos el ${fmtDate(c.opened_at).date} en ${c.wallet_name}`} />
-        </div>
+        <button type="button" onClick={() => goToLot(d.lotIds[0])}
+          aria-label={`${d.lotIds.length > 1 ? 'Ver estos lotes en Vida del lote' : 'Ver la vida de este lote'}: ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`}
+          className="mt-1 inline-flex items-center min-h-6 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+          {d.lotIds.length > 1 ? 'Ver estos lotes' : 'Ver el lote'}
+        </button>
       )}
     </li>
   )
 }
 
-export function FifoFlow({ tx, fifo, lots = [], onOpen }: {
+export function FifoFlow({ tx, fifo, lots = [] }: {
   tx: Tx; fifo: TransactionDetail['fifo']
-  /** Lotes lógicos (#556): un solo botón «Ver la vida» por lote lógico. */
-  lots?: TransactionDetail['lots']
-  onOpen: (id: string) => void
+  /** Lotes lógicos: un solo enlace a Vida del lote por lote lógico, y el título con su compra. */
+  lots?: Lots
 }) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const summary = flowSummary(fifo)
-  if (fifo.consumed.length === 0 && fifo.opened.length === 0) return <p className="text-xs text-fg-subtle">{summary}</p>
-  const groups = sourceGroups(fifo, tx)
-  const dests = flowDestinations(fifo)
-  // Un botón por lote lógico, en el primer sitio del diagrama donde aparece.
-  const rootOf = new Map(lots.flatMap(l => l.lot_ids.map(id => [id, l.root_lot_id] as const)))
+  const sources = useMemo(() => flowSources(fifo), [fifo])
+  const dests = useMemo(() => flowDestinations(fifo), [fifo])
+  const links = useMemo<RibbonLink[]>(() => sources.flatMap(s => s.fates.filter(f => f.destKey).map(f => ({ from: s.lotId, to: f.destKey!, quantity: f.quantity, fate: f.fate }))), [sources])
+  if (fifo.consumed.length === 0 && fifo.opened.length === 0) return <p className="text-[13px] text-fg-subtle">{summary}</p>
+
+  // Un enlace por lote lógico, en el primer sitio del diagrama donde aparece.
+  const lotOf = new Map(lots.flatMap(l => l.lot_ids.map(id => [id, l] as const)))
   const seen = new Set<string>()
   const firstOf = (lotId: string) => {
-    const root = rootOf.get(lotId) ?? lotId
+    const root = lotOf.get(lotId)?.root_lot_id ?? lotId
     if (seen.has(root)) return false
     seen.add(root)
     return true
   }
-  const sourceButtons = new Set(groups.flatMap(g => g.lots).filter(c => firstOf(c.lot_id)).map(c => c.id))
-  const destButtons = new Set(dests.filter(d => d.lotIds.length > 0 && firstOf(d.lotIds[0])).map(d => d.key))
+  const titleOf = (s: FlowSource) => {
+    const logical = lotOf.get(s.lotId)
+    const date = fmtDate(s.acquiredAt).date
+    return logical ? `${opMetaOf({ operation_type: logical.origin.operation_type }).label} del ${date}` : `Lote adquirido el ${date}`
+  }
+  const srcButtons = new Set(sources.filter(s => firstOf(s.lotId)).map(s => s.lotId))
+  const dstButtons = new Set(dests.filter(d => d.lotIds.length > 0 && firstOf(d.lotIds[0])).map(d => d.key))
+  const two = sources.length > 0 && dests.length > 0
+  const card = (s: FlowSource) => <li key={s.lotId}><SourceCard s={s} title={titleOf(s)} button={srcButtons.has(s.lotId)} /></li>
+  const meta = opMetaOf(tx)
+
   return (
-    <figure className="space-y-2 text-xs">
-      <figcaption className="text-fg">{summary}</figcaption>
-      {groups.length > 0 && (
-        <div>
-          <h4 className="text-xs font-semibold text-fg-muted mb-1.5">Salen de</h4>
-          <div className="space-y-2">
-            {groups.map(g => (
-              <section key={g.key} aria-label={g.title} className="rounded-lg border border-border">
-                <div className="flex justify-between gap-2 px-3 pt-2">
-                  <span className="font-medium text-fg">{g.title}</span>
-                  <span className="mono text-fg-muted shrink-0">{formatAmount(g.quantity, 8)} {g.asset}</span>
-                </div>
-                <p className="px-3 text-fg-subtle">{g.explanation}{g.lots.length > 1 ? ` De ${g.lots.length} lotes, los más antiguos primero.` : ''}</p>
-                <ol className="mt-1.5 divide-y divide-border border-t border-border">
-                  {g.lots.slice(0, VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} button={sourceButtons.has(c.id)} />)}
-                </ol>
-                {g.lots.length > VISIBLE_LOTS && (
-                  <details className="border-t border-border">
-                    <summary className="cursor-pointer px-3 py-1.5 text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-                      Ver los otros {g.lots.length - VISIBLE_LOTS} lotes
-                    </summary>
-                    <ol className="divide-y divide-border border-t border-border">
-                      {g.lots.slice(VISIBLE_LOTS).map(c => <SourceLot key={c.id} c={c} onOpen={onOpen} button={sourceButtons.has(c.id)} />)}
-                    </ol>
-                  </details>
-                )}
-              </section>
-            ))}
+    <figure className="@container text-xs m-0">
+      <figcaption className="sr-only">{summary}</figcaption>
+      <p className="flex items-center gap-2 rounded-xl border border-brand/35 bg-brand/10 px-3 py-2 mb-3.5 text-[13px] text-fg">
+        <span className="font-semibold">{meta.label}</span> · {fmtDate(tx.timestamp).date} · <span className="mono">{formatAmount(tx.amount, 8)} {tx.asset}</span>
+      </p>
+      <div ref={rootRef} className={two ? 'grid grid-cols-1 @md:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)]' : ''}>
+        {sources.length > 0 && (
+          <div className="row-start-1 col-start-1">
+            <h4 className="text-[13px] font-semibold text-fg-muted mb-2">Salen de</h4>
+            <ol className="space-y-2.5">{sources.slice(0, VISIBLE_LOTS).map(card)}</ol>
+            {sources.length > VISIBLE_LOTS && (
+              <details className="mt-2.5">
+                <summary className="cursor-pointer inline-flex items-center min-h-6 text-[13px] text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+                  Ver los otros {sources.length - VISIBLE_LOTS} lotes
+                </summary>
+                <ol className="mt-2.5 space-y-2.5">{sources.slice(VISIBLE_LOTS).map(card)}</ol>
+              </details>
+            )}
           </div>
-        </div>
-      )}
-      {groups.length > 0 && <Connector />}
-      <div className="rounded-lg bg-brand/10 border border-brand/30 px-3 py-2 text-fg">
-        <span className="font-medium">{opMetaOf(tx).label}</span> · {fmtDate(tx.timestamp).date} · <span className="mono">{formatAmount(tx.amount, 8)} {tx.asset}</span>
+        )}
+        {two && <FlowRibbons links={links} rootRef={rootRef} />}
+        {two && <div className="flex justify-center py-2 text-fg-subtle @md:hidden" aria-hidden="true"><ArrowDown size={16} /></div>}
+        {dests.length > 0 && (
+          <div className="@md:row-start-1 @md:col-start-3">
+            <h4 className="text-[13px] font-semibold text-fg-muted mb-2">Van a</h4>
+            <ol className="space-y-2.5">{dests.map(d => <DestCard key={d.key} d={d} button={dstButtons.has(d.key)} />)}</ol>
+          </div>
+        )}
       </div>
-      {dests.length > 0 && <Connector />}
-      {dests.length > 0 && (
-        <div>
-          <h4 className="text-xs font-semibold text-fg-muted mb-1.5">Van a</h4>
-          <ol className="space-y-1.5">
-            {dests.map(d => (
-              <li key={d.key} className={`rounded-lg border px-3 py-2 ${d.neutral ? 'border-dashed border-border' : 'border-border'}`}>
-                <div className="flex justify-between gap-2">
-                  <span className="text-fg font-medium">{d.label}</span>
-                  <span className="mono text-fg-muted shrink-0">{formatAmount(d.quantity, 8)} {d.asset}</span>
-                </div>
-                <p className="mt-0.5 text-fg-subtle">
-                  {d.neutral ? 'Sin efecto fiscal' : d.kind === 'nuevo' ? 'Entra en tu cartera con su coste' : 'Sale de tu cartera: tiene ganancia o pérdida'}
-                  {d.lotIds.length > 1 ? ` · ${d.lotIds.length} lotes, cada uno con la fecha y el coste de su compra` : ''}
-                </p>
-                {destButtons.has(d.key) && (
-                  <div className="mt-0.5">
-                    <LotButton id={d.lotIds[0]} many={d.lotIds.length > 1} name={`${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
     </figure>
   )
 }

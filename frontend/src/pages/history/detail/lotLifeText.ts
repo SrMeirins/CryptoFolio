@@ -7,13 +7,45 @@ import { fmtDate } from '../helpers'
 // Funciones puras.
 
 /**
- * Título del lote: la fecha de adquisición y la operación que lo abrió
- * («Lote adquirido el 3 ene 2025 · Compra»), no la fecha de un traspaso:
- * un traslado conserva la fecha de la compra.
+ * Título del lote: la operación que lo abrió y la fecha de adquisición
+ * («Compra del 3 ene 2025»), no la fecha de un traspaso: un traslado
+ * conserva la fecha de la compra.
  */
 export function lotLifeTitle(acquiredAt: string, originOp: string | null): string {
   const date = fmtDate(acquiredAt).date
-  return originOp ? `Lote adquirido el ${date} · ${opMetaOf({ operation_type: originOp }).label}` : `Lote adquirido el ${date}`
+  return originOp ? `${opMetaOf({ operation_type: originOp }).label} del ${date}` : `Lote adquirido el ${date}`
+}
+
+/**
+ * Qué hace esta operación con el lote, para el chip de su tarjeta: «lo abre»,
+ * «traspasa 1,5», «usa 0,01». null si no lo toca.
+ */
+export function thisOperationText(lot: Pick<LogicalLot, 'route' | 'uses'>, txId: string): string | null {
+  const steps = lot.route.filter(s => s.transaction_id === txId)
+  if (steps.some(s => s.kind === 'origen')) return 'Lo abre esta operación'
+  const parts: string[] = []
+  const moved = steps.reduce((s, x) => s + x.quantity, 0)
+  if (moved > 0) parts.push(`${steps.every(s => s.kind === 'reubicacion') ? 'reasigna' : 'traspasa'} ${formatAmount(moved, 8)}`)
+  const used = lot.uses.filter(u => u.transaction_id === txId).reduce((s, u) => s + u.quantity, 0)
+  if (used > 0) parts.push(`usa ${formatAmount(used, 8)}`)
+  return parts.length ? `Esta operación: ${parts.join(' y ')}` : null
+}
+
+export interface LotSegment { kind: 'tax' | 'move' | 'wallet'; quantity: number; label: string; shade?: 1 | 2 | 3 }
+
+/**
+ * Tramos de la barra del lote: lo usado con efecto fiscal, lo usado sin él
+ * (devolver un préstamo, una comisión sumada al coste) y lo que queda, un
+ * tramo por wallet.
+ */
+export function lotSegments(lot: Pick<LogicalLot, 'uses' | 'remaining_by_wallet'>): LotSegment[] {
+  const taxed = lot.uses.filter(u => u.fiscal_event_type !== 'NONE').reduce((s, u) => s + u.quantity, 0)
+  const neutral = lot.uses.filter(u => u.fiscal_event_type === 'NONE').reduce((s, u) => s + u.quantity, 0)
+  const segs: LotSegment[] = []
+  if (taxed > 0) segs.push({ kind: 'tax', quantity: taxed, label: 'Usado con efecto fiscal' })
+  if (neutral > 0) segs.push({ kind: 'move', quantity: neutral, label: 'Usado sin efecto fiscal' })
+  lot.remaining_by_wallet.forEach((w, i) => segs.push({ kind: 'wallet', quantity: w.quantity, label: `Sin usar en ${w.wallet_name}`, shade: ((i % 3) + 1) as 1 | 2 | 3 }))
+  return segs
 }
 
 /** Dónde siguen las unidades sin usar: «98 en B, 2 en A»; null si no queda nada. */

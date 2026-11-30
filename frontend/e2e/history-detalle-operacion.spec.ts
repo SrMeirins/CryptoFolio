@@ -93,29 +93,35 @@ async function abrir(page: Page, theme: 'dark' | 'light') {
   await page.goto(`/history?tx=${TX}`)
   await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: 'Flujo FIFO (EUR, como Fiscal)' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Flujo FIFO' })).toBeVisible()
   return dialog
 }
 
-test('cabecera: cifra, ruta sin cuenta repetida, frase y tira (#556)', async ({ page }) => {
+test('cabecera: resultado protagonista, ruta sin cuenta repetida, frase, cifras y barra de unidades (#556)', async ({ page }) => {
   const dialog = await abrir(page, 'dark')
   const resumen = dialog.getByRole('region', { name: 'Resumen de la operación' })
-  await expect(resumen).toContainText('Valor de la operación')
+  await expect(resumen).toContainText('Ganancia patrimonial')
+  await expect(resumen).toContainText('+398,00')
   await expect(resumen).not.toContainText('Exchange X · Exchange X')
   await expect(resumen).toContainText('Cambiaste 0,5 AAA por 20 BBB en Exchange X.')
   const cifras = resumen.getByRole('group', { name: 'Cifras de la operación' })
-  await expect(cifras).toContainText('+398,00')
-  await expect(cifras).toContainText('Resultado = valor transmitido')
+  await expect(cifras).toContainText('Valor de la operación')
+  await expect(cifras).not.toContainText('No aplica')
+  // La relación entre las cifras va en la ayuda de la cifra protagonista.
+  await resumen.getByRole('button', { name: 'Ganancia patrimonial' }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('Resultado = valor transmitido')
   // Cada concepto lleva su ayuda.
   await cifras.getByRole('button', { name: 'Coste de adquisición' }).hover()
   await expect(page.getByRole('tooltip')).toContainText('Lo que costaron en su día')
+  await expect(resumen.getByRole('img', { name: /^Entran 19,98 BBB/ })).toBeVisible()
+  await expect(resumen.getByRole('img', { name: /^Qué pasa con las 0,5 AAA que salen: 0,5 entregadas en la permuta \(con efecto fiscal\)/ })).toBeVisible()
 })
 
 test('cálculo fiscal: la suma del desglose coincide con el resultado (#556)', async ({ page }) => {
   const dialog = await abrir(page, 'dark')
   const calculo = dialog.locator('section', { has: page.getByRole('heading', { name: 'Cálculo fiscal' }) })
   const cifra = async (t: string) => {
-    const txt = (await calculo.locator('dl > div').filter({ has: page.locator('dt', { hasText: t }) }).locator('dd').textContent()) ?? ''
+    const txt = (await calculo.locator('dl > div').filter({ has: page.locator('dt', { hasText: t }) }).locator('dd').last().textContent()) ?? ''
     return Number(txt.replace(/[^\d,-]/g, '').replace(',', '.'))
   }
   const resultado = await cifra('Resultado')
@@ -130,15 +136,14 @@ test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async
   const figura = dialog.getByRole('figure')
   await expect(figura).toHaveAccessibleName('Salen 0,5 AAA de 1 lote, entregados en la permuta. Entran 19,98 BBB en un lote nuevo en Exchange X.')
 
-  // Con el tabulador se recorre en orden de lectura: lote de origen, su vida y el lote de destino.
-  const origen = figura.getByRole('button', { name: /^Compra · / })
-  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: 0,5 AAA adquiridos/ })
+  // Con el tabulador se recorre en orden de lectura: la tarjeta del lote de origen y la del destino.
+  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: 0,5 AAA adquiridos .*\(0,5 entregadas, con efecto fiscal; resultado \+398,00/ })
   const vidaDestino = figura.getByRole('button', { name: /^Ver la vida de este lote: lote nuevo en Exchange X/ })
-  await origen.focus()
-  await page.keyboard.press('Tab')
-  await expect(vidaOrigen).toBeFocused()
+  await vidaOrigen.focus()
   await page.keyboard.press('Tab')
   await expect(vidaDestino).toBeFocused()
+  // Las cintas se dibujan entre las dos columnas, una por enlace.
+  await expect(figura.locator('svg[data-cintas] > path')).toHaveCount(1)
   // Enter lleva el foco a la vida de ese lote, en el mismo panel.
   await page.keyboard.press('Enter')
   await expect(dialog.locator(`[data-lot-ids~="${NEW_LOT}"]`)).toBeFocused()
@@ -147,8 +152,9 @@ test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async
 test('vida del lote: una tarjeta por compra con su recorrido y las comisiones de red como usos (#556)', async ({ page }) => {
   const dialog = await abrir(page, 'dark')
   const lote = dialog.locator('[data-lot-ids~="l0"]')
-  await expect(lote).toContainText(/Lote adquirido el 01 mar 25 · Compra/)
-  await expect(lote).toContainText('Ahora en: 0,48 en Exchange X')
+  await expect(lote.getByRole('heading', { name: 'Compra del 01 mar 25' })).toBeVisible()
+  await expect(lote).toContainText('Ahora en')
+  await expect(lote.getByRole('listitem').filter({ hasText: 'Exchange X' }).first()).toContainText('0,48 AAA')
   const recorrido = lote.getByRole('list', { name: 'Recorrido del lote' })
   await expect(recorrido).toContainText('abre el lote en Fría')
   await expect(recorrido).toContainText('traspasa 1 de Fría a Exchange X')
@@ -205,13 +211,15 @@ test('traspaso de una compra entera: un solo lote, sin usar y con el traspaso en
   const dialog = page.getByRole('dialog')
   const vida = dialog.locator('section', { has: page.getByRole('heading', { name: 'Vida del lote' }) })
   await expect(vida.locator('[data-lot-ids]')).toHaveCount(1)
-  await expect(vida).toContainText('Ahora en: 100 en Wallet B')
+  await expect(vida).toContainText('Ahora en')
+  await expect(vida).toContainText('100 XYZ')
   await expect(vida).toContainText('Sin usar 100 de 100')
   await expect(vida).toContainText('0 % usado')
   await expect(vida).toContainText('Ninguno: un traspaso no usa el lote')
   await expect(vida).not.toContainText('Usado por completo')
   await expect(vida).not.toContainText('Sin usar 98 de 98')
-  await expect(vida.getByText('Esta operación')).toHaveCount(1)
+  await expect(vida.getByText('Esta operación', { exact: true })).toHaveCount(1)
+  await expect(vida).toContainText('Esta operación: traspasa 100')
   await expect(vida.getByRole('list', { name: 'Recorrido del lote' })).toContainText('traspasa 100 de Wallet A a Wallet B')
   // Un solo botón «Ver la vida» para el lote lógico, aunque el motor lo parta en dos lotes hijos.
   const figura = dialog.getByRole('figure')
@@ -223,7 +231,6 @@ test('traspaso de una compra entera: un solo lote, sin usar y con el traspaso en
 for (const theme of ['dark', 'light'] as const) {
   test(`detalle desplegado sin violaciones WCAG 2.2 AA (tema ${theme}) (#556)`, async ({ page }) => {
     const dialog = await abrir(page, theme)
-    await dialog.getByText('Cómo actúa el FIFO en esta operación').click()
     await dialog.getByText('Identificador, archivo de origen y datos on-chain').click()
     await dialog.getByText('2 comisiones de red · 0,02 AAA').click()
     await expect(dialog.getByRole('button', { name: 'Copiar ID' })).toBeVisible()

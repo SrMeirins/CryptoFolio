@@ -21,8 +21,14 @@ export interface Figure {
   tone?: 'positive' | 'negative'
 }
 
+/** Qué es la operación a efectos del detalle: decide la cifra protagonista de la cabecera. */
+export type FiguresKind = 'traspaso' | 'transmision' | 'rendimiento' | 'lote' | 'ninguno'
+
 export interface OperationFigures {
+  kind: FiguresKind
   figures: Figure[]
+  /** Resultado aparte de la operación (comisión de red, pago de comisión en BNB), para un chip. */
+  side?: { label: string; value: number }
   /** Relación entre las cifras («Resultado = …») o por qué no hay resultado. */
   relation: string | null
 }
@@ -67,6 +73,7 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     if (!totals) {
       const toCost = fee && data.fifo.consumed.length > 0
       return {
+        kind: 'traspaso',
         figures: [
           amount,
           { key: 'coste', label: 'Coste', value: null, note: 'No aplica', tip: 'Un traspaso entre tus wallets no cambia el coste: cada unidad llega con la fecha y el coste de su compra.' },
@@ -81,6 +88,8 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     const value = totals.transmission - totals.transmissionFees
     const cost = totals.acquisition + totals.acquisitionFees
     return {
+      kind: 'traspaso',
+      side: { label: 'Comisión de red', value: totals.result },
       figures: [
         amount,
         { key: 'coste', label: 'Coste de la comisión', value: preciseEur(cost),
@@ -112,6 +121,8 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     const value = own.transmission - own.transmissionFees
     const cost = own.acquisition + own.acquisitionFees
     return {
+      kind: 'transmision',
+      side: feeTotals ? { label: `Pago de comisión en ${feeAssets}`, value: feeTotals.result } : undefined,
       figures: [
         amount,
         { key: 'coste', label: 'Coste de adquisición', value: preciseEur(cost),
@@ -128,6 +139,7 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
   const income = opMetaOf(tx).group === 'income'
   if (income && data.fifo.opened.length > 0) {
     return {
+      kind: 'rendimiento',
       figures: [
         amount,
         { key: 'coste', label: 'Valor al recibirlo', value: preciseEur(openedCost), tip: 'Valor de mercado del día en que lo recibiste. Es el coste del lote cuando lo vendas.' },
@@ -145,6 +157,8 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
       const value = feeTotals.transmission - feeTotals.transmissionFees
       const cost = feeTotals.acquisition + feeTotals.acquisitionFees
       return {
+        kind: 'lote',
+        side: { label: `Pago de comisión en ${feeAssets}`, value: feeTotals.result },
         figures: [
           amount, lotCost,
           { key: 'resultado', label: 'Resultado del pago de comisión', value: signedEur(feeTotals.result), tone: toneOf(feeTotals.result),
@@ -155,6 +169,7 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
       }
     }
     return {
+      kind: 'lote',
       figures: [
         amount, lotCost,
         { key: 'resultado', label: 'Resultado', value: null, note: 'No aplica', tip: 'Comprar no tiene ganancia ni pérdida: se calcula cuando vendas esas unidades.' },
@@ -164,6 +179,7 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     }
   }
   return {
+    kind: 'ninguno',
     figures: [
       amount,
       { key: 'coste', label: 'Coste', value: null, note: 'No aplica', tip: 'Esta operación no abre ni consume lotes FIFO.' },

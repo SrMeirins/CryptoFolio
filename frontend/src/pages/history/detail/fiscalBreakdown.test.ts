@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FiscalBreakdownRow } from '../../../api/portfolio'
-import { breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, transmittedAsset } from './fiscalBreakdown'
+import { blockTitle, breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, transmittedAsset } from './fiscalBreakdown'
 
 // Desglose fiscal del detalle (#556), con datos sintéticos.
 const row = (o: Partial<FiscalBreakdownRow>): FiscalBreakdownRow => ({
@@ -65,5 +65,13 @@ describe('roundingDiffers (#556)', () => {
     // 210,294 - 0,214 - 400,764 - 0,344 = -191,028: las líneas suman -191,02 y el resultado es -191,03.
     expect(roundingDiffers(fiscalTotals([row({ transmission_eur: 210.294, transmission_fees_eur: 0.214, acquisition_eur: 400.764, acquisition_fees_eur: 0.344, gain_loss_eur: -191.028 })])!)).toBe(true)
     expect(roundingDiffers(fiscalTotals([row({ transmission_eur: 30, acquisition_eur: 20, gain_loss_eur: 10 })])!)).toBe(false)
+  })
+})
+
+describe('blockTitle (#556)', () => {
+  it('la venta, la comisión de red de un traspaso y el pago de comisión en otro activo', () => {
+    expect(blockTitle({ operation_type: 'SELL', asset: 'AAA', cost_asset: 'EUR' }, 'AAA')).toBe('Venta de AAA')
+    expect(blockTitle({ operation_type: 'WITHDRAW', asset: 'AAA', cost_asset: null }, 'AAA')).toBe('Comisión de red en AAA')
+    expect(blockTitle({ operation_type: 'BUY', asset: 'BBB', cost_asset: 'EUR' }, 'BNB')).toBe('Pago de comisión en BNB')
   })
 })
