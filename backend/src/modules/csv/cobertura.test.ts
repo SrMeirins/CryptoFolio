@@ -82,12 +82,12 @@ describe('aviso de retiradas de Binance en la campana (#659)', () => {
     retiradas: calcularRetiradas(dias, importaciones),
   });
 
-  it('avisa si hay retiros sin historial de retiradas, sin recuento (el descarte persiste)', async () => {
+  it('avisa si hay retiros sin historial de retiradas, con su recuento', async () => {
     const { avisosCobertura } = await import('./coberturaAvisos');
     const a = avisosCobertura([conRetiradas(['2024-03-01'], [])]).find(x => x.id === 'import-retiradas-binance');
     expect(a).toMatchObject({ category: 'Importar', type: 'info' });
-    expect(a?.count).toBeUndefined();
-    expect(a?.message).not.toMatch(/\d/);
+    expect(a?.count).toBe(1);
+    expect(a?.message).toMatch(/^1 retiro de Binance/);
   });
 
   it('desaparece al cubrir los retiros y no sale sin retiros', async () => {
@@ -96,13 +96,24 @@ describe('aviso de retiradas de Binance en la campana (#659)', () => {
     expect(avisosCobertura([conRetiradas([], [])]).map(x => x.id)).not.toContain('import-retiradas-binance');
   });
 
-  it('un aviso descartado sigue oculto mientras falten retiradas, aunque cambie el número de retiros', async () => {
+  it('un aviso descartado sigue oculto mientras no haya retiros nuevos sin cubrir', async () => {
+    const { avisosCobertura } = await import('./coberturaAvisos');
+    const { dismissWith, visibleNotifications, parsePrefs } = await import('../notifications/preferences');
+    const antes = avisosCobertura([conRetiradas(['2024-03-01'], [])]);
+    const prefs = parsePrefs(undefined, JSON.stringify(dismissWith({}, antes)));
+    const igual = avisosCobertura([conRetiradas(['2024-03-01'], [])]);
+    expect(visibleNotifications(igual, prefs).map(x => x.id)).not.toContain('import-retiradas-binance');
+  });
+
+  it('descartar, importar retiros nuevos sin cubrir y ver que el aviso reaparece (#659)', async () => {
     const { avisosCobertura } = await import('./coberturaAvisos');
     const { dismissWith, visibleNotifications, parsePrefs } = await import('../notifications/preferences');
     const antes = avisosCobertura([conRetiradas(['2024-03-01'], [])]);
     const prefs = parsePrefs(undefined, JSON.stringify(dismissWith({}, antes)));
     const despues = avisosCobertura([conRetiradas(['2024-03-01', '2024-04-01'], [])]);
-    expect(visibleNotifications(despues, prefs).map(x => x.id)).not.toContain('import-retiradas-binance');
+    const visibles = visibleNotifications(despues, prefs);
+    expect(visibles.map(x => x.id)).toContain('import-retiradas-binance');
+    expect(visibles.find(x => x.id === 'import-retiradas-binance')?.count).toBe(2);
   });
 
   it('un retiro parcialmente cubierto también avisa', async () => {
