@@ -41,7 +41,7 @@ function VerdictCard({ v }: { v: Verdict }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-[13px] text-fg-muted">
           {v.eyebrow}
-          {v.help && <Tooltip label={v.eyebrow}><p>{v.help}</p></Tooltip>}
+          {v.help && <Tooltip label={v.eyebrow} triggerLabel={`Cómo se calcula: ${v.eyebrow.toLowerCase()}`}><p>{v.help}</p></Tooltip>}
         </p>
         <p className={`font-bold mono leading-tight ${v.isText ? 'text-lg' : 'text-2xl'} ${s.value}`}>
           {v.value}{SR_TONE[v.tone] && !v.isText && <span className="sr-only">{SR_TONE[v.tone]}</span>}
@@ -64,7 +64,7 @@ function Tile({ f }: { f: Figure }) {
   return (
     <div className="rounded-xl border border-border bg-background-secondary px-3 py-2.5 min-w-0">
       <dt className="flex items-center justify-between gap-1 text-[13px] text-fg-subtle">
-        {f.label}<Tooltip label={f.label}><p>{f.tip}</p></Tooltip>
+        {f.label}<Tooltip label={f.label} triggerLabel={`Qué es ${f.label.toLowerCase()}`}><p>{f.tip}</p></Tooltip>
       </dt>
       <dd className="mt-0.5">
         <span className="block text-[17px] font-bold mono text-fg break-words">{f.value}</span>

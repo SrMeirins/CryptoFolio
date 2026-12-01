@@ -137,13 +137,21 @@ test('diagrama FIFO: alternativa en texto y recorrido con teclado (#556)', async
   await expect(figura).toHaveAccessibleName('Salen 0,5 AAA de 1 lote, entregados en la permuta. Entran 19,98 BBB en un lote nuevo en Exchange X.')
 
   // Con el tabulador se recorre en orden de lectura: la tarjeta del lote de origen y la del destino.
-  const vidaOrigen = figura.getByRole('button', { name: /^Ver la vida de este lote: 0,5 AAA adquiridos .*\(0,5 entregadas, con efecto fiscal; resultado \+398,00/ })
-  const vidaDestino = figura.getByRole('button', { name: /^Ver la vida de este lote: lote nuevo en Exchange X/ })
+  const vidaOrigen = figura.getByRole('button', { name: /^Compra del 01 mar 25, 0,5 AAA en .*\(0,5 entregadas, con efecto fiscal; resultado \+398,00.*\)\. Ver en Vida del lote$/ })
+  const vidaDestino = figura.getByRole('button', { name: /^Ver el lote: lote nuevo en Exchange X/ })
   await vidaOrigen.focus()
   await page.keyboard.press('Tab')
   await expect(vidaDestino).toBeFocused()
   // Las cintas se dibujan entre las dos columnas, una por enlace.
   await expect(figura.locator('svg[data-cintas] > path')).toHaveCount(1)
+  // Escape con una ayuda abierta la cierra a ella sola, no el panel (WCAG 1.4.13).
+  const ayuda = dialog.getByRole('button', { name: 'Ayuda: Flujo FIFO' })
+  await ayuda.focus()
+  await expect(page.getByRole('tooltip')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('tooltip')).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await vidaDestino.focus()
   // Enter lleva el foco a la vida de ese lote, en el mismo panel.
   await page.keyboard.press('Enter')
   await expect(dialog.locator(`[data-lot-ids~="${NEW_LOT}"]`)).toBeFocused()
@@ -223,8 +231,8 @@ test('traspaso de una compra entera: un solo lote, sin usar y con el traspaso en
   await expect(vida.getByRole('list', { name: 'Recorrido del lote' })).toContainText('traspasa 100 de Wallet A a Wallet B')
   // Un solo botón «Ver la vida» para el lote lógico, aunque el motor lo parta en dos lotes hijos.
   const figura = dialog.getByRole('figure')
-  await expect(figura.getByRole('button', { name: /^Ver (la vida de este lote|estos lotes en Vida del lote)/ })).toHaveCount(1)
-  await figura.getByRole('button', { name: /^Ver la vida de este lote/ }).click()
+  await expect(figura.getByRole('button', { name: /Vida del lote$/ })).toHaveCount(1)
+  await figura.getByRole('button', { name: /^Compra del 01 mar 26, 100 XYZ en Wallet A/ }).click()
   await expect(vida.locator('[data-lot-ids~="hijo0"]')).toBeFocused()
 })
 
@@ -238,3 +246,15 @@ for (const theme of ['dark', 'light'] as const) {
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })
 }
+
+test('detalle en móvil: apilado, sin cintas, sin desborde y sin violaciones WCAG 2.2 AA (#556)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const dialog = await abrir(page, 'light')
+  const figura = dialog.getByRole('figure')
+  await expect(figura.locator('svg[data-cintas]')).toBeHidden()
+  await dialog.getByText('2 comisiones de red · 0,02 AAA').click()
+  const desborda = await dialog.evaluate(d => [...d.querySelectorAll<HTMLElement>('.overflow-y-auto')].some(e => e.scrollWidth > e.clientWidth))
+  expect(desborda).toBe(false)
+  const { violations } = await (await axeEstable(page)).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).include('[role="dialog"]').analyze()
+  expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
+})

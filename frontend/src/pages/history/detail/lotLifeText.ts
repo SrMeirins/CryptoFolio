@@ -48,12 +48,6 @@ export function lotSegments(lot: Pick<LogicalLot, 'uses' | 'remaining_by_wallet'
   return segs
 }
 
-/** Dónde siguen las unidades sin usar: «98 en B, 2 en A»; null si no queda nada. */
-export function whereText(lot: Pick<LogicalLot, 'remaining_by_wallet'>): string | null {
-  if (lot.remaining_by_wallet.length === 0) return null
-  return lot.remaining_by_wallet.map(w => `${formatAmount(w.quantity, 8)} en ${w.wallet_name}`).join(', ')
-}
-
 /** Fracción usada (0 a 1): solo usos de verdad, nunca traspasos ni reubicaciones. */
 export function usedShare(lot: Pick<LogicalLot, 'quantity' | 'used'>): number {
   return lot.quantity > 0 ? Math.min(1, Math.max(0, lot.used / lot.quantity)) : 0

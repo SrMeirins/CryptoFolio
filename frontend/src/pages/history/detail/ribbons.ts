@@ -7,7 +7,7 @@ import type { Fate } from './fate'
 
 export interface Box { top: number; height: number }
 export interface RibbonLink { from: string; to: string; quantity: number; fate: Fate }
-export interface Ribbon { d: string; fate: Fate }
+export interface Ribbon { key: string; d: string; fate: Fate }
 
 const MIN = 4
 const MAX = 22
@@ -38,6 +38,6 @@ export function ribbonPaths(src: Readonly<Record<string, Box>>, dst: Readonly<Re
     yIn.set(l.to, y2 + h + GAP)
     const r = (n: number) => Math.round(n * 10) / 10
     const d = `M0 ${r(y1)} C${mid} ${r(y1)} ${mid} ${r(y2)} ${width} ${r(y2)} L${width} ${r(y2 + h)} C${mid} ${r(y2 + h)} ${mid} ${r(y1 + h)} 0 ${r(y1 + h)} Z`
-    return { d, fate: l.fate }
+    return { key: `${l.from}-${l.to}-${l.fate}`, d, fate: l.fate }
   })
 }

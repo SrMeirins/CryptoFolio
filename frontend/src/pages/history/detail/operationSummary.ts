@@ -16,8 +16,8 @@ export interface Verdict {
   value: string
   /** La cifra es una frase («Sin efecto fiscal»), no un importe. */
   isText: boolean
-  /** Cómo se relacionan las cifras, para la ayuda de la cifra protagonista. */
-  help: string | null
+  /** Cómo se relacionan las cifras, o qué es la cifra, para su ayuda. */
+  help: string
   chips: { text: string; tone: 'tax' | 'plain' }[]
 }
 
@@ -25,9 +25,18 @@ export interface SummaryModel { verdict: Verdict; tiles: Figure[] }
 
 const byKey = (m: OperationFigures, k: Figure['key']) => m.figures.find(f => f.key === k)
 
+/** Ayuda de la cifra protagonista cuando no hay relación entre cifras que contar. */
+const HELP: Record<OperationFigures['kind'], string> = {
+  traspaso: 'Un traspaso entre tus wallets no tiene ganancia ni pérdida: cada unidad llega con la fecha y el coste de su compra.',
+  transmision: 'Ganancia o pérdida patrimonial: el valor transmitido menos el coste de adquisición. Es la cifra de Fiscal.',
+  rendimiento: 'El valor de mercado del día en que lo recibiste. Cuenta como rendimiento y es el coste de esas unidades cuando las vendas.',
+  lote: 'Coste con el que entra el lote en el FIFO. Será el coste de adquisición cuando vendas esas unidades.',
+  ninguno: 'Esta operación no abre ni consume lotes FIFO, así que no tiene ganancia ni pérdida.',
+}
+
 function verdictOf(m: OperationFigures): Verdict {
   const chips: Verdict['chips'] = m.side ? [{ text: `${m.side.label}: ${signedEur(m.side.value)}`, tone: 'tax' }] : []
-  const base = { help: m.relation, chips }
+  const base = { help: m.relation ?? HELP[m.kind], chips }
   if (m.kind === 'traspaso') {
     return { ...base, tone: 'neutral', icon: 'neutral', eyebrow: 'Lo traspasado', value: 'Sin efecto fiscal', isText: true }
   }

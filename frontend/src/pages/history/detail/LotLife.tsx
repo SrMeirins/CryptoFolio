@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FileText, MapPin, Route } from 'lucide-react'
+import { ChevronDown, FileText, MapPin, Route } from 'lucide-react'
 import type { LogicalLot, LogicalLotUse, LogicalRouteStep } from '../../../api/portfolio'
 import { Notice, Tooltip } from '../../../components/ui'
 import { opMetaOf } from '../../../constants/operations'
@@ -20,7 +20,10 @@ import { segmentShares } from './unitBar'
 
 const tone = (v: number) => (Math.abs(v) < 0.005 ? 'text-fg-muted' : v > 0 ? 'text-positive-ink' : 'text-negative-ink')
 const SEG_FILL: Record<LotSegment['kind'], string> = { tax: 'bg-warning', move: 'fx-hatch', wallet: '' }
-const SHADE = { 1: 'bg-lot-w1', 2: 'bg-lot-w2', 3: 'bg-lot-w3' } as const
+// Los tonos de wallet llevan un borde: entre ellos y con el fondo no llegan a
+// 3:1, y el borde los separa; la leyenda dice además cuál es cada uno.
+const RING = 'shadow-[inset_0_0_0_1px_var(--cf-fg-subtle)]'
+const SHADE = { 1: `bg-lot-w1 ${RING}`, 2: `bg-lot-w2 ${RING}`, 3: `bg-lot-w3 ${RING}` } as const
 const fill = (s: LotSegment) => (s.kind === 'wallet' ? SHADE[s.shade ?? 1] : SEG_FILL[s.kind])
 
 /** Qué hace un paso del recorrido con el lote. */
@@ -76,7 +79,7 @@ function UseRow({ u, txId, onOpen }: { u: LogicalLotUse; txId: string; onOpen: (
   const meta = [self ? label.toLowerCase() : null, same ? null : roleOfUse(u)].filter(Boolean).join(', ')
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 items-center py-1.5 border-t border-border first:border-t-0 text-[13px]">
-      <span aria-hidden="true" className={`w-2 h-2 rounded-full ${u.fiscal_event_type === 'NONE' ? 'fx-hatch' : 'bg-warning'}`} />
+      <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full ${u.fiscal_event_type === 'NONE' ? 'fx-hatch' : 'bg-warning'}`} />
       <span className="min-w-0">
         <Who id={u.transaction_id} op={u.operation_type} at={u.timestamp} txId={txId} onOpen={onOpen} />
         <span className="text-xs text-fg-subtle">
@@ -93,14 +96,22 @@ function UseRow({ u, txId, onOpen }: { u: LogicalLotUse; txId: string; onOpen: (
 function LotBar({ lot }: { lot: LogicalLot }) {
   const segs = lotSegments(lot)
   const shares = segmentShares(segs.map(s => s.quantity), 0.03)
-  const description = segs.map(s => `${formatAmount(s.quantity, 8)} ${s.label.toLowerCase()}`).join(', ')
+  const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
+  const description = segs.map(s => `${formatAmount(s.quantity, 8)} ${lower(s.label)}`).join(', ')
   return (
     <div>
       <div role="img" aria-label={`De ${formatAmount(lot.quantity, 8)} ${lot.asset}: ${description || 'sin datos'}`}
         className="flex h-4.5 gap-0.5 rounded-md overflow-hidden bg-overlay/5">
         {segs.map((s, i) => <span key={s.label} className={`h-full min-w-1.5 ${fill(s)}`} style={{ flexGrow: shares[i], flexBasis: 0 }} />)}
       </div>
-      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
+      <ul aria-hidden="true" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
+        {segs.map(s => (
+          <li key={s.label} className="inline-flex items-center gap-1.5">
+            <span className={`w-3 h-3 rounded-sm ${fill(s)}`} />{s.label}: <span className="mono font-semibold text-fg">{formatAmount(s.quantity, 8)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
         <span>{usageText(lot)}</span>
         {lot.remaining > 1e-12 && <span className="mono">{usedPercentText(lot)}</span>}
       </p>
@@ -121,6 +132,8 @@ function LotCard({ lot, index, total, txId, onOpen }: { lot: LogicalLot; index: 
   const inRoute = lines.route.some(l => l.uses.length > 0)
   const moved = lot.route.length > 1
   const touch = thisOperationText(lot, txId)
+  // Un lote que abre esta operación es nuevo: azul, como en el resto del panel.
+  const opens = lot.route.some(s => s.transaction_id === txId && s.kind === 'origen')
   const titleId = `lote-titulo-${lot.root_lot_id}`
   return (
     <li id={lotAnchor(lot.root_lot_id)} data-lot-ids={lot.lot_ids.join(' ')} tabIndex={-1} aria-labelledby={titleId}
@@ -130,7 +143,9 @@ function LotCard({ lot, index, total, txId, onOpen }: { lot: LogicalLot; index: 
           {total > 1 && <p className="text-xs text-fg-subtle">Lote {index + 1} de {total}</p>}
           <h4 id={titleId} className="text-[15px] font-semibold text-fg">{lotLifeTitle(lot.acquired_at, lot.origin.operation_type)}</h4>
         </div>
-        {touch && <span className="inline-flex items-center h-6 px-2 rounded-md border border-brand/45 bg-brand/12 text-xs font-medium text-brand-ink mono">{touch}</span>}
+        {touch && (
+          <span className={`inline-flex items-center h-6 px-2 rounded-md border text-xs font-medium mono ${opens ? 'border-info/40 bg-info/10 text-info-ink' : 'border-brand/45 bg-brand/12 text-brand-ink'}`}>{touch}</span>
+        )}
         <span className="text-[15px] font-bold mono text-fg">{formatAmount(lot.quantity, 8)} {lot.asset}</span>
       </div>
 
@@ -160,7 +175,7 @@ function LotCard({ lot, index, total, txId, onOpen }: { lot: LogicalLot; index: 
           Recorrido
           <Tooltip label="Recorrido"><p>La compra y los traspasos entre tus wallets. Un traspaso no cambia la fecha ni el coste del lote.</p></Tooltip>
         </SubHead>
-        <ol aria-label="Recorrido del lote" className="flex flex-col @lg:flex-row @lg:overflow-x-auto">
+        <ol aria-label="Recorrido del lote" className="flex flex-col @lg:flex-row @lg:flex-wrap @lg:gap-y-3">
           {lines.route.map((l, i) => <Step key={l.steps[0].transaction_id} line={l} first={i === 0} txId={txId} onOpen={onOpen} />)}
         </ol>
       </div>
@@ -178,8 +193,9 @@ function LotCard({ lot, index, total, txId, onOpen }: { lot: LogicalLot; index: 
           </ol>
         )}
         {feeText && (
-          <details className="mt-1">
+          <details className="group mt-1">
             <summary className="cursor-pointer inline-flex flex-wrap items-center gap-x-1.5 min-h-6 text-[13px] rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+              <ChevronDown size={14} aria-hidden="true" className="text-brand-ink transition-transform group-open:rotate-180" />
               <span className="text-fg">{feeText.summary}</span>
               {feeText.result !== null && <>{'·'}<span className={`mono font-semibold ${tone(feeText.result)}`}>{signedEur(feeText.result)}</span></>}
             </summary>

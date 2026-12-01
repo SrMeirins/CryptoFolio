@@ -1,4 +1,5 @@
 import type { FiscalBreakdownRow, Transaction } from '../../../api/portfolio'
+import { ChevronDown } from 'lucide-react'
 import { Notice } from '../../../components/ui'
 import { formatAmount } from '../../../utils/format'
 import { fmtDate } from '../helpers'
@@ -37,7 +38,7 @@ function Cascade({ t }: { t: FiscalTotals }) {
           <span aria-hidden="true" className="w-3 text-center text-fg-subtle">=</span>Resultado
         </dt>
         <dd aria-hidden="true" className="relative h-3 mt-2 rounded bg-overlay/5 hidden @md:block">
-          <span className={`absolute inset-y-0 rounded-sm min-w-0.5 ${t.result >= 0 ? 'bg-positive' : 'bg-negative'}`} style={{ left: `${w.result.left}%`, width: `${w.result.width}%` }} />
+          {Math.abs(t.result) >= 0.005 && <span className={`absolute inset-y-0 rounded-sm min-w-0.5 ${t.result >= 0 ? 'bg-positive' : 'bg-negative'}`} style={{ left: `${w.result.left}%`, width: `${w.result.width}%` }} />}
         </dd>
         <dd className={`mono text-right font-bold pt-2 border-t border-border ${tone(t.result)}`}>
           {signedEur(t.result)}{Math.abs(t.result) >= 0.005 && <span className="sr-only">{t.result > 0 ? ' (ganancia)' : ' (pérdida)'}</span>}
@@ -49,11 +50,13 @@ function Cascade({ t }: { t: FiscalTotals }) {
 
 function ByLot({ rows }: { rows: readonly FiscalBreakdownRow[] }) {
   return (
-    <details className="mt-3">
-      <summary className="cursor-pointer inline-flex items-center min-h-6 text-[13px] text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+    <details className="group mt-3">
+      <summary className="cursor-pointer inline-flex items-center gap-1 min-h-6 text-[13px] text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+        <ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
         Ver por lote ({rows.length})
       </summary>
-      <div className="mt-2 overflow-x-auto">
+      {/* Desplazable en móvil: enfocable para recorrerla con el teclado. */}
+      <div role="region" aria-label="Resultado por lote" tabIndex={0} className="mt-2 overflow-x-auto rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
         <table className="w-full text-xs">
           <caption className="sr-only">Resultado por lote</caption>
           <thead>

@@ -7,7 +7,7 @@ export function OpLink({ id, op, at, onOpen }: { id: string; op: string; at: str
   const { date, time } = fmtDate(at)
   return (
     <button type="button" onClick={() => onOpen(id)}
-      className="text-left text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+      className="inline-flex items-center min-h-6 text-left text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
       {opMetaOf({ operation_type: op }).label} · {date} {time}
     </button>
   )

@@ -58,7 +58,7 @@ export function TransactionDetailPanel({ id, currency, onClose, onOpen, prev, ne
         {tx && <OpIcon tx={tx} />}
         <div className="flex-1 min-w-0">
           <h2 id={titleId} className="text-base font-semibold text-fg break-words">
-            {tx ? `${meta?.label ?? tx.operation_type} · ${formatAmount(tx.amount, 8)} ${tx.asset}` : 'Detalle de la transacción'}
+            {tx ? `${meta?.label ?? tx.operation_type} de ${formatAmount(tx.amount, 8)} ${tx.asset}` : 'Detalle de la transacción'}
           </h2>
           {when && <p className="text-[13px] text-fg-subtle">{when.date} · {when.time}</p>}
         </div>

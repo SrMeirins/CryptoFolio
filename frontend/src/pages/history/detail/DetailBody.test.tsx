@@ -64,7 +64,7 @@ describe('DetailBody — trazabilidad FIFO (#373)', () => {
     }] } }))
     expect(html).toContain('Van a')
     expect(html).toContain('Lote nuevo en Exchange')
-    expect(html).toContain('Ver la vida de este lote')
+    expect(html).toContain('aria-label="Ver el lote: lote nuevo en Exchange (0,02 BTC), en Vida del lote"')
     expect(html).not.toContain('origen de las unidades')
   })
 })
@@ -103,7 +103,7 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
   it('con varios lotes trasladados dice cuántos y enlaza a su vida', () => {
     const h = html()
     expect(h).toContain('Con la fecha y el coste de su compra · 2 lotes')
-    expect(h).toContain('Ver estos lotes en Vida del lote')
+    expect(h).toContain('aria-label="Ver estos lotes: traslado a Fría (14 BTC), en Vida del lote"')
   })
 
   it('cada parte va a su destino con una cinta y un chip con su texto', () => {
@@ -273,8 +273,8 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
 
   it('secciones con título legible y datos técnicos plegados', () => {
     const h = html()
-    for (const t of ['Flujo FIFO', 'Cálculo fiscal', 'Ver también', 'Datos técnicos']) expect(h).toContain(`<h3 class="text-sm font-semibold text-fg">${t}</h3>`)
-    expect(h).toContain('aria-label="Flujo FIFO"')
+    for (const t of ['Flujo FIFO', 'Cálculo fiscal', 'Ver también', 'Datos técnicos']) expect(h).toMatch(new RegExp(`<section aria-labelledby="([^"]+)"[^>]*>.*?<h3 id="\\1" class="text-sm font-semibold text-fg">${t}</h3>`))
+    expect(h).toContain('aria-label="Ayuda: Flujo FIFO"')
     expect(h).toMatch(/<details[^>]*><summary[^>]*>Identificador, archivo de origen y datos on-chain<\/summary>/)
     expect(h).toContain('Copiar ID')
   })
@@ -330,7 +330,7 @@ describe('DetailBody — vida del lote lógico (#556)', () => {
 
   it('las comisiones de red son usos, agrupadas en una línea desplegable con quién las pagó', () => {
     const h = html([{ ...traspaso, remaining: 99.7, remaining_by_wallet: [{ wallet_name: 'B', quantity: 99.7 }], used: 0.3, uses: [fee(1), fee(2), fee(3)] }])
-    expect(h).toMatch(/<details[^>]*><summary[^>]*><span[^>]*>3 comisiones de red · 0,3 XYZ<\/span>/)
+    expect(h).toMatch(/<details[^>]*><summary[^>]*>(<svg.*?<\/svg>)<span[^>]*>3 comisiones de red · 0,3 XYZ<\/span>/)
     expect(h).toContain('aunque los envíos salieron de Bitvavo')
     expect(h).toContain('&lt; 1 % usado')
   })

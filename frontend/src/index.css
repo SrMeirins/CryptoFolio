@@ -211,8 +211,6 @@
   }
 }
 
-/* Cifras (#198): Inter con números tabulares, para que las columnas cuadren.
-   JetBrains Mono (font-mono) queda solo para direcciones, identificadores y código. */
 /* Unidades sin efecto fiscal (#556): trama rayada, para que lo neutro no
    dependa solo del color. Sale de --cf-overlay, así se invierte con el tema. */
 @utility fx-hatch {
@@ -222,6 +220,8 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cf-overlay) 18%, transparent);
 }
 
+/* Cifras (#198): Inter con números tabulares, para que las columnas cuadren.
+   JetBrains Mono (font-mono) queda solo para direcciones, identificadores y código. */
 @utility mono {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;

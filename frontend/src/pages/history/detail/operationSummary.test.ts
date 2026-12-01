@@ -44,5 +44,7 @@ describe('operationSummary (#556)', () => {
     const m = operationSummary(model({}))
     expect(m.tiles).toEqual([])
     expect(m.verdict.value).toBe('Sin efecto fiscal')
+    // Sin relación entre cifras, la ayuda explica la cifra protagonista.
+    expect(m.verdict.help).toContain('no abre ni consume lotes FIFO')
   })
 })

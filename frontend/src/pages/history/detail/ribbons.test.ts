@@ -21,6 +21,7 @@ describe('ribbonPaths (#556)', () => {
     const r = ribbonPaths(src, dst, [{ from: 'a', to: 'x', quantity: 10, fate: 'move' }], 64)
     expect(r).toHaveLength(1)
     expect(r[0].fate).toBe('move')
+    expect(r[0].key).toBe('a-x-move')
     const n = nums(r[0].d)
     // Sale centrada en el lote (50 - 22 / 2) y llega a la cabecera del destino (34 - 11).
     expect(n[1]).toBe(39)

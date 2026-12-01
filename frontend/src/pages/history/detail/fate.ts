@@ -1,5 +1,3 @@
-import type { ConsumptionRole } from '../../../api/portfolio'
-
 // Destino de las unidades (#556): el mismo código en la cabecera, el flujo FIFO
 // y la vida del lote. Sin efecto fiscal va con trama, una transmisión en ámbar
 // y lo que entra como lote nuevo en azul. Nunca solo el color: cada uso lleva
@@ -20,6 +18,12 @@ export const FATE_FILL: Record<Fate, string> = {
   new: 'bg-info',
 }
 
+/** Relleno de una cinta SVG; la trama de lo neutro la pinta el propio SVG con un patrón. */
+export const FATE_SVG_FILL: Record<Exclude<Fate, 'move'>, string> = {
+  tax: 'fill-warning/55',
+  new: 'fill-info/55',
+}
+
 /** Chip con el color del destino y su texto legible en ambos temas. */
 export const FATE_CHIP: Record<Fate, string> = {
   move: 'border-dashed border-border text-fg-muted',
@@ -28,6 +32,6 @@ export const FATE_CHIP: Record<Fate, string> = {
 }
 
 /** Destino de un consumo: con efecto fiscal es transmisión; sin él, solo se mueve. */
-export function fateOf(c: { fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role?: ConsumptionRole }): Fate {
+export function fateOf(c: { fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' }): Fate {
   return c.fiscal_event_type === 'NONE' ? 'move' : 'tax'
 }

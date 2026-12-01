@@ -55,7 +55,11 @@ const EXIT_LABEL: Partial<Record<ConsumptionRole, string>> = {
 /** Papeles que no sacan las unidades de tu cartera: van a un lote que abre la misma operación. */
 const MOVES: ReadonlySet<ConsumptionRole> = new Set(['traslado', 'reubicacion'])
 
-export function flowDestinations(fifo: Fifo): FlowDestination[] {
+/**
+ * Destinos y, para cada consumo, la clave de su destino: los enlaces del
+ * diagrama (flowLinks.ts) la toman de aquí para no recalcularla (#556).
+ */
+export function flowDestinationIndex(fifo: Fifo): { dests: FlowDestination[]; keyOf: Map<string, string | null> } {
   const relocatedTo = new Set(fifo.consumed.filter(c => c.role === 'reubicacion' && c.destination_name).map(c => c.destination_name))
   const m = new Map<string, FlowDestination>()
   const add = (d: Omit<FlowDestination, 'lotIds'> & { lotId?: string }) => {
@@ -76,12 +80,27 @@ export function flowDestinations(fifo: Fifo): FlowDestination[] {
     add({ key: `${kind}-${l.wallet_name}-${l.asset}`, label, kind, quantity: l.quantity_original ?? 0, asset: l.asset, lotId: l.id, neutral: kind !== 'nuevo', role: null })
   }
   // Salidas por papel y activo; un traslado sin lote abierto (destino externo) también.
+  const keyOf = new Map<string, string | null>()
+  const moved: Consumed[] = []
   for (const c of fifo.consumed) {
-    if (MOVES.has(c.role) && fifo.opened.length > 0) continue
+    if (MOVES.has(c.role) && fifo.opened.length > 0) { moved.push(c); continue }
+    keyOf.set(c.id, `salida-${c.role}-${c.asset}`)
     const label = MOVES.has(c.role) ? `${c.role === 'traslado' ? 'Traslado' : 'Reubicado'} a ${c.destination_name ?? 'otra wallet'}` : EXIT_LABEL[c.role] ?? 'Salida'
     add({ key: `salida-${c.role}-${c.asset}`, label, kind: 'salida', quantity: c.quantity ?? 0, asset: c.asset, neutral: c.fiscal_event_type === 'NONE', role: c.role })
   }
-  return [...m.values()]
+  // Lo que se mueve llega a los lotes que abre la operación en su wallet de
+  // destino; sin destino conocido, al primer lote trasladado del mismo activo.
+  for (const c of moved) {
+    const kind = c.destination_name && relocatedTo.has(c.destination_name) ? 'reubicacion' : 'traslado'
+    const key = `${kind}-${c.destination_name ?? ''}-${c.asset}`
+    const fallback = [...m.values()].find(d => (d.kind === 'traslado' || d.kind === 'reubicacion') && d.asset === c.asset)
+    keyOf.set(c.id, m.has(key) ? key : fallback?.key ?? null)
+  }
+  return { dests: [...m.values()], keyOf }
+}
+
+export function flowDestinations(fifo: Fifo): FlowDestination[] {
+  return flowDestinationIndex(fifo).dests
 }
 
 // ── Resumen ─────────────────────────────────────────────────────────────────

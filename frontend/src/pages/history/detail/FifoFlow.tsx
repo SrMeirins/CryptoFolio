@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { ArrowDown, Wallet } from 'lucide-react'
+import { ArrowDown, ChevronDown, Wallet } from 'lucide-react'
 import type { TransactionDetail } from '../../../api/portfolio'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
@@ -37,10 +37,11 @@ function goToLot(id: string) {
 }
 
 /** Nombre accesible de una tarjeta pulsable: adónde lleva y qué contiene, porque sustituye a su texto. */
-function sourceName(s: FlowSource): string {
+function sourceName(s: FlowSource, title: string): string {
   const fates = s.fates.map(f => `${f.label}, ${FATE_LABEL[f.fate].toLowerCase()}`).join('; ')
   const result = s.result !== null ? `; resultado ${signedEur(s.result)}` : ''
-  return `Ver la vida de este lote: ${formatAmount(s.quantity, 8)} ${s.asset} adquiridos el ${fmtDate(s.acquiredAt).date} en ${s.wallet} (${fates}${result})`
+  // Empieza por lo que se ve (WCAG 2.5.3) y acaba diciendo adónde lleva.
+  return `${title}, ${formatAmount(s.quantity, 8)} ${s.asset} en ${s.wallet} (${fates}${result}). Ver en Vida del lote`
 }
 
 function SourceCard({ s, title, button }: { s: FlowSource; title: string; button: boolean }) {
@@ -69,7 +70,7 @@ function SourceCard({ s, title, button }: { s: FlowSource; title: string; button
   const cls = 'block w-full text-left rounded-xl border border-border bg-background-secondary px-3 py-2.5'
   return button
     ? (
-      <button type="button" data-flow-src={s.lotId} onClick={() => goToLot(s.lotId)} aria-label={sourceName(s)}
+      <button type="button" data-flow-src={s.lotId} onClick={() => goToLot(s.lotId)} aria-label={sourceName(s, title)}
         className={`${cls} hover:border-brand/45 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
         {body}
       </button>
@@ -94,7 +95,7 @@ function DestCard({ d, button }: { d: FlowDestination; button: boolean }) {
       </p>
       {button && (
         <button type="button" onClick={() => goToLot(d.lotIds[0])}
-          aria-label={`${d.lotIds.length > 1 ? 'Ver estos lotes en Vida del lote' : 'Ver la vida de este lote'}: ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset})`}
+          aria-label={`${d.lotIds.length > 1 ? 'Ver estos lotes' : 'Ver el lote'}: ${d.label.charAt(0).toLowerCase()}${d.label.slice(1)} (${formatAmount(d.quantity, 8)} ${d.asset}), en Vida del lote`}
           className="mt-1 inline-flex items-center min-h-6 text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
           {d.lotIds.length > 1 ? 'Ver estos lotes' : 'Ver el lote'}
         </button>
@@ -141,15 +142,17 @@ export function FifoFlow({ tx, fifo, lots = [] }: {
       <p className="flex items-center gap-2 rounded-xl border border-brand/35 bg-brand/10 px-3 py-2 mb-3.5 text-[13px] text-fg">
         <span className="font-semibold">{meta.label}</span> · {fmtDate(tx.timestamp).date} · <span className="mono">{formatAmount(tx.amount, 8)} {tx.asset}</span>
       </p>
-      <div ref={rootRef} className={two ? 'grid grid-cols-1 @md:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)]' : ''}>
+      <div ref={rootRef} className={two ? 'grid grid-cols-1 @[34rem]:grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)]' : ''}>
         {sources.length > 0 && (
           <div className="row-start-1 col-start-1">
             <h4 className="text-[13px] font-semibold text-fg-muted mb-2">Salen de</h4>
             <ol className="space-y-2.5">{sources.slice(0, VISIBLE_LOTS).map(card)}</ol>
             {sources.length > VISIBLE_LOTS && (
-              <details className="mt-2.5">
-                <summary className="cursor-pointer inline-flex items-center min-h-6 text-[13px] text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-                  Ver los otros {sources.length - VISIBLE_LOTS} lotes
+              <details className="group mt-2.5">
+                <summary className="cursor-pointer inline-flex items-center gap-1 min-h-6 text-[13px] text-brand-ink rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+                  <ChevronDown size={14} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+                  <span className="group-open:hidden">Ver los otros {sources.length - VISIBLE_LOTS} lotes</span>
+                  <span className="hidden group-open:inline">Ocultar los otros {sources.length - VISIBLE_LOTS} lotes</span>
                 </summary>
                 <ol className="mt-2.5 space-y-2.5">{sources.slice(VISIBLE_LOTS).map(card)}</ol>
               </details>
@@ -157,9 +160,9 @@ export function FifoFlow({ tx, fifo, lots = [] }: {
           </div>
         )}
         {two && <FlowRibbons links={links} rootRef={rootRef} />}
-        {two && <div className="flex justify-center py-2 text-fg-subtle @md:hidden" aria-hidden="true"><ArrowDown size={16} /></div>}
+        {two && <div className="flex justify-center py-2 text-fg-subtle @[34rem]:hidden" aria-hidden="true"><ArrowDown size={16} /></div>}
         {dests.length > 0 && (
-          <div className="@md:row-start-1 @md:col-start-3">
+          <div className="@[34rem]:row-start-1 @[34rem]:col-start-3">
             <h4 className="text-[13px] font-semibold text-fg-muted mb-2">Van a</h4>
             <ol className="space-y-2.5">{dests.map(d => <DestCard key={d.key} d={d} button={dstButtons.has(d.key)} />)}</ol>
           </div>

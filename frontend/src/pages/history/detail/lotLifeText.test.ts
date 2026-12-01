@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LogicalLotUse } from '../../../api/portfolio'
-import { feeGroupText, lotLifeTitle, lotSegments, splitLotLines, thisOperationText, usageText, usedPercentText, usedShare, whereText } from './lotLifeText'
+import { feeGroupText, lotLifeTitle, lotSegments, splitLotLines, thisOperationText, usageText, usedPercentText, usedShare } from './lotLifeText'
 
 // Textos de la vida del lote lógico (#556), con datos sintéticos.
 const fee = (o: Partial<LogicalLotUse>): Pick<LogicalLotUse, 'quantity' | 'gain_loss_eur' | 'tx_wallet_name' | 'fiscal_event_type'> => ({
@@ -15,10 +15,6 @@ describe('lotLifeTitle (#556)', () => {
 })
 
 describe('uso del lote lógico (#556)', () => {
-  it('reparto entre wallets: «98 en B, 2 en A»', () => {
-    expect(whereText({ remaining_by_wallet: [{ wallet_name: 'B', quantity: 98 }, { wallet_name: 'A', quantity: 2 }] })).toBe('98 en B, 2 en A')
-    expect(whereText({ remaining_by_wallet: [] })).toBeNull()
-  })
 
   it('un traspaso sin consumo fiscal es 0 % usado', () => {
     const lot = { quantity: 100, remaining: 100, used: 0 }

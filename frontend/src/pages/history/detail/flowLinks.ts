@@ -1,7 +1,7 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
 import { formatAmount } from '../../../utils/format'
 import { fateOf, type Fate } from './fate'
-import { flowDestinations, type FlowDestination } from './fifoFlow'
+import { flowDestinationIndex, type FlowDestination } from './fifoFlow'
 
 // Enlaces del diagrama de flujo FIFO (#556): una tarjeta por lote del que salen
 // unidades, con lo que va a cada destino. Cada enlace es una cinta del
@@ -36,46 +36,41 @@ const SHORT: Partial<Record<ConsumptionRole, string>> = {
 
 const MOVES: ReadonlySet<ConsumptionRole> = new Set(['traslado', 'reubicacion'])
 
-/** Clave del destino de un consumo en `flowDestinations`; null si no tiene tarjeta propia. */
-export function destKeyOf(c: Consumed, fifo: Fifo, dests: readonly FlowDestination[]): string | null {
-  const keys = new Set(dests.map(d => d.key))
-  let key: string
-  if (MOVES.has(c.role) && fifo.opened.length > 0) {
-    const relocatedTo = new Set(fifo.consumed.filter(x => x.role === 'reubicacion' && x.destination_name).map(x => x.destination_name))
-    const kind = c.destination_name && relocatedTo.has(c.destination_name) ? 'reubicacion' : 'traslado'
-    key = `${kind}-${c.destination_name ?? ''}-${c.asset}`
-  } else key = `salida-${c.role}-${c.asset}`
-  return keys.has(key) ? key : null
+/** Texto del chip: «1,5 a Fría», «0,01 comisión de red»; con varias wallets de destino, lo dice. */
+function fateLabel(c: Consumed, quantity: number, places: ReadonlySet<string>): string {
+  const q = formatAmount(quantity, 8)
+  if (!MOVES.has(c.role)) return `${q} ${SHORT[c.role] ?? 'salen'}`
+  if (places.size > 1) return `${q} a varias wallets`
+  return c.destination_name ? `${q} a ${c.destination_name}` : `${q} a otra wallet`
 }
 
-function fateLabel(c: Consumed, quantity: number): string {
-  const q = formatAmount(quantity, 8)
-  if (MOVES.has(c.role)) return c.destination_name ? `${q} a ${c.destination_name}` : `${q} se mueven`
-  return `${q} ${SHORT[c.role] ?? 'salen'}`
-}
+interface Building extends SourceFate { places: Set<string> }
 
 /** Tarjetas de «Salen de»: los lotes en el orden del FIFO, cada uno con sus destinos. */
 export function flowSources(fifo: Fifo): FlowSource[] {
-  const dests = flowDestinations(fifo)
-  const m = new Map<string, FlowSource>()
+  const { keyOf } = flowDestinationIndex(fifo)
+  const m = new Map<string, FlowSource & { building: Building[] }>()
   for (const c of fifo.consumed) {
     const q = c.quantity ?? 0
     const s = m.get(c.lot_id) ?? {
       lotId: c.lot_id, asset: c.asset, wallet: c.wallet_name, acquiredAt: c.opened_at, origin: c.origin,
-      quantity: 0, cost: 0, result: null, consumed: [], fates: [],
+      quantity: 0, cost: 0, result: null, consumed: [], fates: [], building: [],
     }
     s.quantity += q
     s.cost += c.cost_eur ?? 0
     if (c.fiscal_event_type !== 'NONE') s.result = (s.result ?? 0) + (c.gain_loss_eur ?? 0)
     s.consumed.push(c)
     const fate = fateOf(c)
-    const destKey = destKeyOf(c, fifo, dests)
-    const prev = s.fates.find(f => f.destKey === destKey && f.fate === fate)
-    if (prev) { prev.quantity += q; prev.label = fateLabel(c, prev.quantity) }
-    else s.fates.push({ fate, quantity: q, destKey, label: fateLabel(c, q) })
+    const destKey = keyOf.get(c.id) ?? null
+    const prev = s.building.find(f => f.destKey === destKey && f.fate === fate)
+    const f = prev ?? { fate, quantity: 0, destKey, label: '', places: new Set<string>() }
+    f.quantity += q
+    if (c.destination_name) f.places.add(c.destination_name)
+    f.label = fateLabel(c, f.quantity, f.places)
+    if (!prev) s.building.push(f)
     m.set(c.lot_id, s)
   }
-  return [...m.values()]
+  return [...m.values()].map(({ building, ...s }) => ({ ...s, fates: building.map(f => ({ fate: f.fate, quantity: f.quantity, destKey: f.destKey, label: f.label })) }))
 }
 
 /** Destino de una tarjeta de «Van a»: lote nuevo, solo se mueve o sale con efecto fiscal. */

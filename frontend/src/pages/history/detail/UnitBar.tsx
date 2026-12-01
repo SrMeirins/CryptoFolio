@@ -7,7 +7,8 @@ import { segmentShares, type UnitBarModel } from './unitBar'
 
 export function UnitBar({ model }: { model: UnitBarModel }) {
   const shares = segmentShares(model.segments.map(s => s.quantity))
-  const description = model.segments.map(s => `${formatAmount(s.quantity, 8)} ${s.label.toLowerCase()} (${FATE_LABEL[s.fate].toLowerCase()})`).join(', ')
+  // Minúscula solo la inicial: los nombres de wallet se quedan como son.
+  const description = model.segments.map(s => `${formatAmount(s.quantity, 8)} ${s.label.charAt(0).toLowerCase()}${s.label.slice(1)} (${FATE_LABEL[s.fate].toLowerCase()})`).join(', ')
   return (
     <div className="text-xs">
       <p className="text-fg-muted mb-1.5">{model.title}</p>

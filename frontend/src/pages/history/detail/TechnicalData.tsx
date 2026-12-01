@@ -10,7 +10,7 @@ import { OnchainSection } from './OnchainSection'
 function Sub({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h4 className="text-[11px] text-fg-subtle uppercase tracking-widest font-semibold mb-1.5">{title}</h4>
+      <h4 className="text-xs text-fg-muted font-semibold mb-1.5">{title}</h4>
       {children}
     </div>
   )
@@ -25,7 +25,7 @@ export function TechnicalData({ data }: { data: TransactionDetail }) {
       </summary>
       <div className="mt-3 space-y-4">
         <Sub title="ID">
-          <p className="mono text-fg-subtle break-all flex items-center gap-1">{tx.id}<CopyButton text={tx.id} size={10} title="Copiar ID" /></p>
+          <p className="mono text-fg-subtle break-all flex items-center gap-1">{tx.id}<CopyButton text={tx.id} size={14} title="Copiar ID" className="justify-center w-6 h-6 rounded" /></p>
         </Sub>
         <Sub title="Origen"><OriginSection origin={data.origin} manual={tx.manually_added} /></Sub>
         {(data.onchain.tx_hash || data.onchain.address) && <Sub title="On-chain"><OnchainSection onchain={data.onchain} /></Sub>}

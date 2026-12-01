@@ -53,6 +53,31 @@ describe('flowSources (#556)', () => {
     expect(s.flatMap(x => x.fates.map(f => [f.label, f.destKey]))).toEqual([['2 vendidas', 'salida-venta-AAA'], ['3 vendidas', 'salida-venta-AAA']])
   })
 
+  it('la parte reubicada enlaza con el lote reubicado, no con un traslado', () => {
+    const f = fifo([
+      consumo({ id: 'r', lot_id: 'v', quantity: 2, fiscal_event_type: 'NONE', role: 'reubicacion', destination_name: 'Fría' }),
+      consumo({ id: 't', lot_id: 'w', quantity: 3, fiscal_event_type: 'NONE', role: 'traslado', destination_name: 'Ledger' }),
+    ], [lote({ id: 'n1', wallet_name: 'Fría', quantity_original: 2 }), lote({ id: 'n2', wallet_name: 'Ledger', quantity_original: 3 })])
+    const keys = flowDestinations(f).map(d => d.key)
+    const [v, w] = flowSources(f)
+    expect(v.fates[0].destKey).toBe('reubicacion-Fría-AAA')
+    expect(w.fates[0].destKey).toBe('traslado-Ledger-AAA')
+    for (const k of [v.fates[0].destKey, w.fates[0].destKey]) expect(keys).toContain(k)
+  })
+
+  it('un traslado sin wallet de destino enlaza con el lote trasladado del mismo activo', () => {
+    const [s] = flowSources(fifo([consumo({ fiscal_event_type: 'NONE', role: 'traslado', destination_name: null })], [lote({})]))
+    expect(s.fates[0]).toMatchObject({ destKey: 'traslado-Fría-AAA', label: '1 a otra wallet' })
+  })
+
+  it('varios traslados de un lote a wallets externas distintas lo dicen en el chip', () => {
+    const [s] = flowSources(fifo([
+      consumo({ fiscal_event_type: 'NONE', role: 'traslado', destination_name: 'X' }),
+      consumo({ id: 'd', fiscal_event_type: 'NONE', role: 'traslado', destination_name: 'Y' }),
+    ]))
+    expect(s.fates).toEqual([{ fate: 'move', quantity: 2, destKey: 'salida-traslado-AAA', label: '2 a varias wallets' }])
+  })
+
   it('un traslado sin lote abierto (destino externo) va a su salida', () => {
     const [s] = flowSources(fifo([consumo({ fiscal_event_type: 'NONE', role: 'traslado', destination_name: 'Fuera' })]))
     expect(s.fates[0].destKey).toBe('salida-traslado-AAA')

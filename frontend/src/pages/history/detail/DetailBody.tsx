@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart3, ExternalLink, FileText, Info, Layers, PenLine, Receipt, Workflow, type LucideIcon } from 'lucide-react'
 import type { TransactionDetail } from '../../../api/portfolio'
@@ -28,13 +28,14 @@ function Section({ title, icon: Icon, caption, help, children }: {
   help?: ReactNode
   children: ReactNode
 }) {
+  const id = useId()
   return (
-    <section aria-label={title} className="px-5 py-5 border-t border-border">
+    <section aria-labelledby={id} className="px-5 py-5 border-t border-border">
       <div className="flex items-center gap-2 mb-3">
         <span aria-hidden="true" className="grid place-items-center w-6.5 h-6.5 rounded-lg bg-overlay/6 text-fg-muted"><Icon size={15} /></span>
-        <h3 className="text-sm font-semibold text-fg">{title}</h3>
+        <h3 id={id} className="text-sm font-semibold text-fg">{title}</h3>
         {caption && <span className="text-xs text-fg-subtle">{caption}</span>}
-        {help && <span className="ml-auto"><Tooltip label={title}>{help}</Tooltip></span>}
+        {help && <span className="ml-auto"><Tooltip label={title} triggerLabel={`Ayuda: ${title}`}>{help}</Tooltip></span>}
       </div>
       {children}
     </section>
@@ -93,7 +94,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
         </Section>
       )}
       {data.lots.length > 0 && (
-        <Section title="Vida del lote" icon={Layers} caption={data.lots.length === 1 ? '1 compra' : `${data.lots.length} compras`}
+        <Section title="Vida del lote" icon={Layers} caption={data.lots.length === 1 ? '1 lote' : `${data.lots.length} lotes`}
           help={<p>Una tarjeta por compra original, aunque sus unidades estén repartidas entre wallets: en qué se ha usado y dónde está lo que queda.</p>}>
           <LotLife txId={tx.id} lots={data.lots} onOpen={onOpen} />
         </Section>
