@@ -4,7 +4,9 @@ import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
   isFeeOperation, resolveFinalAssetAmount, resolveFinalPricePerUnit,
   resolveCostAsset, resolveFinalCostAmount, respondWithFifoRecalc, transactionIdSchema,
+  assetExistsInPortfolio, requiresExistingAsset,
 } from './transactionsShared';
+import { resolverFilaManual, insertarFilaManual } from './transactionsInsert';
 import { updateTrackingOriginal } from '../../modules/history/importEdits';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
@@ -18,10 +20,9 @@ router.post('/manual', async (req: Request, res: Response) => {
     return;
   }
   const {
-    operationType, asset, amount, amountNet,
-    costAsset, costAmount, pricePerUnit,
+    operationType, asset, amount,
     feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp, notes,
+    wallet_id, destinationWalletId, timestamp,
   } = validation.data;
 
   const isFeeOp   = isFeeOperation(operationType);
@@ -39,6 +40,11 @@ router.post('/manual', async (req: Request, res: Response) => {
   }
   if (isFeeOp && !finalAsset) {
     res.status(400).json({ error: 'fee_asset es requerido para operaciones de fee' });
+    return;
+  }
+
+  if (finalAsset && requiresExistingAsset(operationType) && !(await assetExistsInPortfolio(db, finalAsset))) {
+    res.status(400).json({ error: `El activo ${finalAsset.toUpperCase()} no existe en tu cartera` });
     return;
   }
 
@@ -78,39 +84,8 @@ router.post('/manual', async (req: Request, res: Response) => {
     }
   }
 
-  const finalPricePerUnit = await resolveFinalPricePerUnit(operationType, pricePerUnit, finalAsset, timestamp);
-  const resolvedCostAsset = resolveCostAsset(operationType, costAsset);
-  const finalCostAmount   = resolveFinalCostAmount(operationType, costAmount, finalPricePerUnit, finalAmount);
-
-  const dbAsset  = (finalAsset ?? 'OTHER').toString().toUpperCase();
-  const dbAmount = finalAmount ?? 0;
-
-  await db.query(
-    `INSERT INTO transactions (
-       operation_type, timestamp, asset, amount, amount_net,
-       cost_asset, cost_amount, price_per_unit,
-       fee_asset, fee_amount,
-       wallet_id, destination_wallet_id, account, notes, manually_added
-     ) VALUES (
-       $1::operation_type, $2, $3, $4, $5,
-       $6, $7, $8,
-       $9, $10,
-       $11, $12, 'Manual', $13, true
-     )`,
-    [
-      operationType, new Date(timestamp),
-      dbAsset, dbAmount,
-      amountNet ?? finalAmount ?? 0,
-      resolvedCostAsset,
-      finalCostAmount,
-      finalPricePerUnit,
-      feeAsset  ?? null,
-      feeAmount ?? null,
-      resolvedWalletId,
-      destinationWalletId ?? null,
-      notes ?? null,
-    ]
-  );
+  const fila = await resolverFilaManual(validation.data, resolvedWalletId);
+  await insertarFilaManual(db, fila);
 
   // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
   requestLivePriceResync();
@@ -160,6 +135,11 @@ router.put('/:id', async (req: Request, res: Response) => {
   }
   if (isFeeOp && !finalAsset) {
     res.status(400).json({ error: 'fee_asset es requerido para operaciones de fee' });
+    return;
+  }
+
+  if (finalAsset && requiresExistingAsset(operationType) && !(await assetExistsInPortfolio(db, finalAsset))) {
+    res.status(400).json({ error: `El activo ${finalAsset.toUpperCase()} no existe en tu cartera` });
     return;
   }
 

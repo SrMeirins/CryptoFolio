@@ -15,19 +15,25 @@ export { zodErrorMessage, sendZodError } from '../../modules/validation/zodError
 // Id de wallet opcional: «» del formulario equivale a sin valor (#378).
 const optionalWalletId = z.preprocess(v => (v === '' ? null : v), z.uuid('debe ser un UUID válido').nullish());
 
+// Símbolo de activo (#551): letras, cifras y . _ - , como en el resto de la API.
+const assetSymbol = (name: string) => z.string()
+  .max(MAX_LENGTH_SHORT, `${name} no puede superar ${MAX_LENGTH_SHORT} caracteres`)
+  .regex(/^[A-Za-z0-9._-]*$/, `${name} no es un símbolo válido`);
+
 export const transactionFieldsSchema = z.object({
   operationType:        z.enum(DB_OPERATION_TYPES, { error: 'tipo de operación no válido' }),
-  asset:                z.string().max(MAX_LENGTH_SHORT, `asset no puede superar ${MAX_LENGTH_SHORT} caracteres`).nullish(),
-  amount:               z.coerce.number().nullish(),
+  asset:                assetSymbol('asset').nullish(),
+  amount:               z.coerce.number().positive('amount debe ser mayor que 0').nullish(),
   amountNet:            z.coerce.number().nullish(),
-  costAsset:            z.string().max(MAX_LENGTH_SHORT, `costAsset no puede superar ${MAX_LENGTH_SHORT} caracteres`).nullish(),
-  costAmount:           z.coerce.number().nullish(),
-  pricePerUnit:         z.coerce.number().nullish(),
-  feeAsset:             z.string().max(MAX_LENGTH_SHORT, `feeAsset no puede superar ${MAX_LENGTH_SHORT} caracteres`).nullish(),
-  feeAmount:            z.coerce.number().nullish(),
+  costAsset:            assetSymbol('costAsset').nullish(),
+  costAmount:           z.coerce.number().nonnegative('costAmount no puede ser negativo').nullish(),
+  pricePerUnit:         z.coerce.number().nonnegative('pricePerUnit no puede ser negativo').nullish(),
+  feeAsset:             assetSymbol('feeAsset').nullish(),
+  feeAmount:            z.coerce.number().nonnegative('feeAmount no puede ser negativo').nullish(),
   wallet_id:            optionalWalletId,
   destinationWalletId:  optionalWalletId,
-  timestamp:            z.string().min(1, 'timestamp es requerido'),
+  timestamp:            z.string().min(1, 'timestamp es requerido')
+    .refine(v => !Number.isNaN(new Date(v).getTime()), 'timestamp no es una fecha válida'),
   notes:                z.string().max(MAX_LENGTH_LONG, `notes no puede superar ${MAX_LENGTH_LONG} caracteres`).nullish(),
 });
 
@@ -127,4 +133,25 @@ export async function respondWithFifoRecalc(res: Response, context: string): Pro
       fifoError: 'El motor FIFO falló al recalcular tras esta operación. Revisa el historial o vuelve a ejecutarlo manualmente desde Ajustes.',
     });
   }
+}
+
+/**
+ * Un activo «existe» si ya aparece en alguna transacción (#551). Se exige al
+ * sacarlo de una wallet (venta, regalo, pérdida, comisión, transferencia): un
+ * símbolo mal escrito no puede salir de donde nunca estuvo.
+ */
+export async function assetExistsInPortfolio(
+  db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> },
+  asset: string,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    'SELECT 1 FROM transactions WHERE UPPER(asset) = UPPER($1) OR UPPER(cost_asset) = UPPER($1) LIMIT 1',
+    [asset],
+  );
+  return rows.length > 0;
+}
+
+/** Ops que sacan el activo de una wallet y por tanto exigen que exista (#551). */
+export function requiresExistingAsset(operationType: string): boolean {
+  return CONSUME_OPS.has(operationType) || operationType === 'TRANSFER_INTERNAL';
 }

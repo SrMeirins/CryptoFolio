@@ -1,0 +1,71 @@
+import {
+  type TransactionFields, resolveFinalAssetAmount, resolveFinalPricePerUnit,
+  resolveCostAsset, resolveFinalCostAmount,
+} from './transactionsShared';
+
+// Fila lista para insertar de una transacción manual (#551). Se resuelve en un
+// paso aparte (consulta precios por red) para que la escritura real y la
+// simulación del efecto fiscal inserten exactamente lo mismo.
+
+export interface FilaManual {
+  operationType: string
+  timestamp: Date
+  asset: string
+  amount: number
+  amountNet: number
+  costAsset: string | null
+  costAmount: number | null
+  pricePerUnit: number | null
+  feeAsset: string | null
+  feeAmount: number | null
+  walletId: string
+  destinationWalletId: string | null
+  notes: string | null
+}
+
+export async function resolverFilaManual(data: TransactionFields, walletId: string): Promise<FilaManual> {
+  const { finalAsset, finalAmount } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
+  const pricePerUnit = await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
+  return {
+    operationType: data.operationType,
+    timestamp: new Date(data.timestamp),
+    asset: (finalAsset ?? 'OTHER').toString().toUpperCase(),
+    amount: finalAmount ?? 0,
+    amountNet: data.amountNet ?? finalAmount ?? 0,
+    costAsset: resolveCostAsset(data.operationType, data.costAsset),
+    costAmount: resolveFinalCostAmount(data.operationType, data.costAmount, pricePerUnit, finalAmount),
+    pricePerUnit,
+    feeAsset: data.feeAsset ?? null,
+    feeAmount: data.feeAmount ?? null,
+    walletId,
+    destinationWalletId: data.destinationWalletId ?? null,
+    notes: data.notes ?? null,
+  };
+}
+
+/** Cliente mínimo para insertar: el `db` de la app o un cliente de transacción. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+
+export async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<string> {
+  const { rows } = await q.query(
+    `INSERT INTO transactions (
+       operation_type, timestamp, asset, amount, amount_net,
+       cost_asset, cost_amount, price_per_unit,
+       fee_asset, fee_amount,
+       wallet_id, destination_wallet_id, account, notes, manually_added
+     ) VALUES (
+       $1::operation_type, $2, $3, $4, $5,
+       $6, $7, $8,
+       $9, $10,
+       $11, $12, 'Manual', $13, true
+     ) RETURNING id`,
+    [
+      f.operationType, f.timestamp, f.asset, f.amount, f.amountNet,
+      f.costAsset, f.costAmount, f.pricePerUnit,
+      f.feeAsset, f.feeAmount,
+      f.walletId, f.destinationWalletId, f.notes,
+    ],
+  );
+  return rows[0].id as string;
+}

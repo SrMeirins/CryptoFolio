@@ -1,9 +1,34 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
-import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation } from './transactionsShared';
+import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema } from './transactionsShared';
+import { resolverFilaManual, insertarFilaManual } from './transactionsInsert';
+import { simularEfecto, type EfectoSimulado } from '../../modules/fifo/simulacion';
 
 const router = Router();
+
+/**
+ * Efecto real de la operación (#551): el motor FIFO ejecutado sobre el historial
+ * con la operación dentro y deshecho después. Null si los datos aún no bastan
+ * para insertarla (formulario a medias) o la wallet no existe.
+ * `editId`: al editar, la operación original se retira antes de insertar la nueva.
+ */
+async function simularOperacion(body: unknown, editId: string | null): Promise<EfectoSimulado | null> {
+  const datos = transactionFieldsSchema.safeParse(body);
+  if (!datos.success || !datos.data.wallet_id) return null;
+  const wallet = await db.query('SELECT 1 FROM wallets WHERE id = $1', [datos.data.wallet_id]);
+  if (wallet.rows.length === 0) return null;
+  try {
+    const fila = await resolverFilaManual(datos.data, datos.data.wallet_id);
+    return await simularEfecto(async client => {
+      if (editId) await client.query('DELETE FROM transactions WHERE id = $1', [editId]);
+      return insertarFilaManual(client, fila);
+    });
+  } catch (err) {
+    console.error('[WARN] POST /api/transactions/manual/preview: simulación no disponible:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 // ── POST /api/transactions/manual/preview ──────────────────────────────────
 router.post('/manual/preview', async (req: Request, res: Response) => {
@@ -145,7 +170,19 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
     }
   }
 
-  res.json({ warnings, priceEur, estimatedGainLoss, affectedLots, newLot, transferLots });
+  // Con la simulación, la ganancia o pérdida es la del motor y no la aproximación
+  // de arriba: coincide con la que dará tras guardar (#551).
+  const editIdCheck = transactionIdSchema.safeParse(req.body.editId);
+  const efecto = await simularOperacion(req.body, editIdCheck.success ? editIdCheck.data : null);
+  if (efecto) {
+    estimatedGainLoss = efecto.gananciaPerdidaEur;
+    for (const f of efecto.faltantes) {
+      const aviso = `Lotes insuficientes: faltan ${f.cantidad.toFixed(6)} ${f.asset} en esta wallet.`;
+      if (!warnings.some(w => w.startsWith('Lotes insuficientes'))) warnings.push(aviso);
+    }
+  }
+
+  res.json({ warnings, priceEur, estimatedGainLoss, affectedLots, newLot, transferLots, efecto });
 });
 
 export default router;
