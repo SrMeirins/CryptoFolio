@@ -12,6 +12,9 @@
     "type": "git",
     "url": "https://github.com/SrMeirins/CryptoFolio.git"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "main": "compiled/main.js",
   "private": true,
   "scripts": {
@@ -35,15 +38,17 @@
     "@types/node": "20.19.43",
     "@types/pg": "8.23.1",
     "electron": "42.11.18",
-    "electron-builder": "26.17.0",
-    "eslint": "10.11.0",
+    "electron-builder": "26.18.1",
+    "eslint": "10.16.0",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.71.0",
+    "typescript-eslint": "8.74.0",
     "vite": "8.3.3",
     "vitest": "4.1.12"
   },
   "overrides": {
-    "minimatch@^9.0.0": "11.0.6",
-    "minimatch@^10.0.0": "11.0.6"
+    "minimatch@^9.0.0": "11.0.10",
+    "minimatch@^10.0.0": "11.0.10",
+    "minimatch@^11.0.0": "11.0.10",
+    "tar": "8.0.5"
   }
 }
