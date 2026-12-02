@@ -46,7 +46,7 @@ test('panel de detalle (#373): se abre con teclado, navega y Esc devuelve el foc
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Cerrar el detalle' })).toBeFocused()
   await expect(page).toHaveURL(/[?&]tx=/)
-  await expect(dialog.getByRole('heading', { name: 'Trazabilidad FIFO (EUR, como Fiscal)' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Flujo FIFO' })).toBeVisible()
   const titulo = await dialog.getByRole('heading', { level: 2 }).textContent()
 
   // Siguiente cambia de transacción sin cerrar el panel; Anterior vuelve.
@@ -69,15 +69,16 @@ test('panel de detalle (#373): se abre con teclado, navega y Esc devuelve el foc
 
 test('panel de detalle (#373): una operación relacionada se abre en el mismo panel', async ({ page }) => {
   await openHistory(page, 'dark')
-  // Una venta consume lotes: su trazabilidad enlaza con la compra de origen.
+  // Una venta consume lotes: su vida del lote enlaza con la compra de origen.
   await page.goto('/history?tipo=SELL')
   await expect(page.getByRole('table')).toBeVisible()
   const ver = page.getByRole('button', { name: 'Ver detalle' }).first()
   if (await ver.count() === 0) return // sin ventas en estos datos
   await ver.click()
   const dialog = page.getByRole('dialog')
-  const fifo = dialog.locator('section', { has: page.getByRole('heading', { name: /Trazabilidad FIFO/ }) })
-  const origen = fifo.getByRole('button').first()
+  // El recorrido de la vida del lote (#556) enlaza con la compra que lo abrió.
+  const vida = dialog.locator('section', { has: page.getByRole('heading', { name: 'Vida del lote' }) })
+  const origen = vida.getByRole('list', { name: 'Recorrido del lote' }).getByRole('button').first()
   if (await origen.count() === 0) return
   const antes = page.url()
   await origen.click()

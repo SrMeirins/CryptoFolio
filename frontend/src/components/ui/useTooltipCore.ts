@@ -34,21 +34,35 @@ export function useTooltipCore(direction: Placement) {
 
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setPinned(false); setHovered(false) } }
+    // Escape cierra el globo. Si el globo es lo que se está mirando (foco en
+    // su disparador, ratón encima o fijado), cierra solo el globo (WCAG
+    // 1.4.13) y no el panel o el modal que lo contiene (#556). Un globo que
+    // quedó abierto detrás de un modal (fuera del último diálogo abierto) no
+    // se traga ese Escape.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const anchor = anchorRef.current
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      const top = dialogs[dialogs.length - 1]
+      const behind = !!top && !!anchor && !top.contains(anchor)
+      if (!behind && (pinned || anchor?.contains(e.target as Node) || anchor?.matches(':hover'))) e.stopPropagation()
+      setPinned(false)
+      setHovered(false)
+    }
     const onPointer = (e: PointerEvent) => {
       if (!anchorRef.current?.contains(e.target as Node) && !tipRef.current?.contains(e.target as Node)) setPinned(false)
     }
-    window.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onKey, true)
     window.addEventListener('pointerdown', onPointer)
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     return () => {
-      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onKey, true)
       window.removeEventListener('pointerdown', onPointer)
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, place])
+  }, [open, pinned, place])
 
   return { open, pinned, setHovered, setPinned, position, anchorRef, tipRef, tooltipId }
 }

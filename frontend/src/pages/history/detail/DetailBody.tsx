@@ -1,30 +1,48 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { BarChart3, ExternalLink, FileText, Info, Layers, PenLine, Receipt, Workflow, type LucideIcon } from 'lucide-react'
 import type { TransactionDetail } from '../../../api/portfolio'
-import { CopyButton } from '../../../components/CopyButton'
-import { formatAmount, formatMoney, type Currency } from '../../../utils/format'
-import { calcEurValue, flowSign, fmtDate, formatPriceLine, toDisplayAmount, valuationHint } from '../helpers'
-import { FeeCell } from '../FeeCell'
+import { formatAmount, type Currency } from '../../../utils/format'
+import { fmtDate, formatPriceLine } from '../helpers'
 import { GroupedFeesDetail } from '../GroupedFeesDetail'
-import { FifoTrace } from './FifoTrace'
+import { Tooltip } from '../../../components/ui'
+import { DetailHero } from './DetailHero'
+import { FifoFlow } from './FifoFlow'
+import { fifoHelp } from './fifoHelp'
+import { FiscalBreakdown } from './FiscalBreakdown'
 import { ImportEditsSection } from './ImportEditsSection'
-import { OriginSection } from './OriginSection'
-import { OnchainSection } from './OnchainSection'
+import { LotLife } from './LotLife'
+import { TechnicalData } from './TechnicalData'
 import { fiscalLink, portfolioLink } from './detailLinks'
-import { TextTooltip } from '../../../components/ui'
 
-// Contenido del panel de detalle (#373): resumen y valoración, trazabilidad
-// FIFO, origen, datos on-chain y enlaces a Fiscal y Portfolio. Sin estado ni
-// efectos, para poder probarlo con render estático.
+// Contenido del panel de detalle (#373, rediseñado en #556): cabecera con la
+// cifra protagonista, las cifras y la barra de unidades; datos de la
+// operación; diagrama de flujo FIFO; cálculo fiscal en cascada; vida de los
+// lotes; enlaces y, plegados, los datos técnicos. Cada sección lleva icono,
+// título legible y, si hace falta, su ayuda «?» en lugar de párrafos. Sin
+// estado propio, para poder probarlo con render estático.
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, icon: Icon, caption, help, children }: {
+  title: string; icon: LucideIcon; caption?: string
+  /** Ayuda de la sección: va en el «?» del título. */
+  help?: ReactNode
+  children: ReactNode
+}) {
+  const id = useId()
   return (
-    <section className="px-5 py-4 border-t border-border">
-      <h3 className="text-[11px] text-fg-subtle uppercase tracking-widest font-semibold mb-2">{title}</h3>
+    <section aria-labelledby={id} className="px-5 py-5 border-t border-border">
+      <div className="flex items-center gap-2 mb-3">
+        <span aria-hidden="true" className="grid place-items-center w-6.5 h-6.5 rounded-lg bg-overlay/6 text-fg-muted"><Icon size={15} /></span>
+        <h3 id={id} className="text-sm font-semibold text-fg">{title}</h3>
+        {caption && <span className="text-xs text-fg-subtle">{caption}</span>}
+        {help && <span className="ml-auto"><Tooltip label={title} triggerLabel={`Ayuda: ${title}`}>{help}</Tooltip></span>}
+      </div>
       {children}
     </section>
   )
 }
+
+const linkChip = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-border bg-overlay/5 text-[13px] font-medium text-brand-ink hover:bg-brand/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
 
 export function DetailBody({ data, currency, onOpen, walletName = () => undefined, onRestore = () => {}, restoring = false }: {
   data: TransactionDetail
@@ -38,50 +56,58 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
   restoring?: boolean
 }) {
   const tx = data.transaction
-  const value = toDisplayAmount(calcEurValue(tx), tx, currency)
-  const hint = valuationHint(tx.value_source)
   const priceLine = formatPriceLine(tx)
+  const hasExtra = !!(priceLine || tx.linked_tx_id || tx.notes || tx.grouped_fees.length > 0 || tx.fee_parent_id)
+  const fiscal = data.fiscal
   return (
-    <>
-      <Section title="Resumen">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-          <div><dt className="text-fg-subtle">Importe</dt><dd className="mono text-fg">{flowSign(tx.operation_type)}{formatAmount(tx.amount_net, 8)} {tx.asset}</dd></div>
-          <div><dt className="text-fg-subtle">Valor</dt>
-            <dd className="mono text-fg"><TextTooltip label="Importe estimado" tip={hint}>{value === null ? '—' : `${tx.value_source === 'estimado' ? '≈ ' : ''}${formatMoney(value, currency)}`}
-              {hint && <span className="sr-only"> ({hint})</span>}</TextTooltip></dd></div>
-          {priceLine && <div><dt className="text-fg-subtle">Precio unitario</dt><dd className="mono text-fg">{priceLine}</dd></div>}
-          <div><dt className="text-fg-subtle">Comisiones</dt><dd><FeeCell tx={tx} currency={currency} verbose /></dd></div>
-          <div><dt className="text-fg-subtle">Wallet</dt><dd className="text-fg">{tx.wallet_name}{tx.account ? ` · ${tx.account}` : ''}</dd></div>
-          {tx.destination_wallet_name && <div><dt className="text-fg-subtle">Destino</dt><dd className="text-fg">{tx.destination_wallet_name}</dd></div>}
-          <div className="col-span-2"><dt className="text-fg-subtle">ID</dt>
-            <dd className="mono text-fg-subtle break-all flex items-center gap-1">{tx.id}<CopyButton text={tx.id} size={10} title="Copiar ID" /></dd></div>
-          {tx.linked_tx_id && (
-            <div className="col-span-2"><dt className="text-fg-subtle">{tx.operation_type === 'STAKING_UNLOCK' ? 'Bloqueo de staking vinculado' : 'Desbloqueo de staking vinculado'}</dt>
-              <dd><button type="button" onClick={() => onOpen(tx.linked_tx_id!)}
-                className="text-left text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-                {tx.linked_tx_timestamp ? `${fmtDate(tx.linked_tx_timestamp).date} · ` : ''}{tx.linked_tx_amount ? formatAmount(tx.linked_tx_amount, 6) : ''} {tx.linked_tx_asset}
-              </button></dd></div>
-          )}
-          {tx.notes && <div className="col-span-2"><dt className="text-fg-subtle">Notas</dt><dd className="text-fg-muted whitespace-pre-wrap">{tx.notes}</dd></div>}
-          <GroupedFeesDetail tx={tx} currency={currency} onOpen={onOpen} />
-        </dl>
-      </Section>
+    <div className="@container">
+      <DetailHero data={data} currency={currency} />
+      {hasExtra && (
+        <Section title="Datos de la operación" icon={Info}>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+            {priceLine && <div><dt className="text-fg-subtle">Precio unitario</dt><dd className="mono text-fg">{priceLine}</dd></div>}
+            {tx.linked_tx_id && (
+              <div className="col-span-2"><dt className="text-fg-subtle">{tx.operation_type === 'STAKING_UNLOCK' ? 'Bloqueo de staking vinculado' : 'Desbloqueo de staking vinculado'}</dt>
+                <dd><button type="button" onClick={() => onOpen(tx.linked_tx_id!)}
+                  className="text-left text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+                  {tx.linked_tx_timestamp ? `${fmtDate(tx.linked_tx_timestamp).date} · ` : ''}{tx.linked_tx_amount ? formatAmount(tx.linked_tx_amount, 6) : ''} {tx.linked_tx_asset}
+                </button></dd></div>
+            )}
+            {tx.notes && <div className="col-span-2"><dt className="text-fg-subtle">Notas</dt><dd className="text-fg-muted whitespace-pre-wrap">{tx.notes}</dd></div>}
+            <GroupedFeesDetail tx={tx} currency={currency} onOpen={onOpen} />
+          </dl>
+        </Section>
+      )}
       {tx.original_import && (
-        <Section title="Editada a mano">
+        <Section title="Editada a mano" icon={PenLine}>
           <ImportEditsSection tx={tx} walletName={walletName} onRestore={onRestore} restoring={restoring} />
         </Section>
       )}
-      <Section title="Trazabilidad FIFO (EUR, como Fiscal)"><FifoTrace fifo={data.fifo} onOpen={onOpen} /></Section>
-      <Section title="Origen"><OriginSection origin={data.origin} manual={tx.manually_added} /></Section>
-      {(data.onchain.tx_hash || data.onchain.address) && <Section title="On-chain"><OnchainSection onchain={data.onchain} /></Section>}
-      <Section title="Ver también">
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <Section title="Flujo FIFO" icon={Workflow} caption="en euros, como Fiscal"
+        help={<>{fifoHelp(tx).map(p => <p key={p}>{p}</p>)}</>}>
+        <FifoFlow tx={tx} fifo={data.fifo} lots={data.lots} />
+      </Section>
+      {fiscal.length > 0 && (
+        <Section title="Cálculo fiscal" icon={Receipt} caption={data.fiscal_years.length ? `ejercicio ${data.fiscal_years.join(', ')}` : undefined}
+          help={<p>Como lo pide la Renta: valor de transmisión, menos sus gastos, menos el valor de adquisición y sus gastos. Las cifras son las de Fiscal, en euros.</p>}>
+          <FiscalBreakdown tx={tx} rows={fiscal} fifoResult={data.fifo.totals.gain_loss_eur} />
+        </Section>
+      )}
+      {data.lots.length > 0 && (
+        <Section title="Vida del lote" icon={Layers} caption={data.lots.length === 1 ? '1 lote' : `${data.lots.length} lotes`}
+          help={<p>Una tarjeta por compra original, aunque sus unidades estén repartidas entre wallets: en qué se ha usado y dónde está lo que queda.</p>}>
+          <LotLife txId={tx.id} lots={data.lots} onOpen={onOpen} />
+        </Section>
+      )}
+      <Section title="Ver también" icon={ExternalLink}>
+        <ul className="flex flex-wrap gap-2">
           {data.fiscal_years.map(y => (
-            <li key={y}><Link to={fiscalLink(y)} className="text-brand-ink hover:underline">Fiscal {y}</Link></li>
+            <li key={y}><Link to={fiscalLink(y)} className={linkChip}><Receipt size={14} aria-hidden="true" />Fiscal {y}</Link></li>
           ))}
-          <li><Link to={portfolioLink(tx.asset)} className="text-brand-ink hover:underline">{tx.asset} en Portfolio</Link></li>
+          <li><Link to={portfolioLink(tx.asset)} className={linkChip}><BarChart3 size={14} aria-hidden="true" />{tx.asset} en Portfolio</Link></li>
         </ul>
       </Section>
-    </>
+      <Section title="Datos técnicos" icon={FileText}><TechnicalData data={data} /></Section>
+    </div>
   )
 }

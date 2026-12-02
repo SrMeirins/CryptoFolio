@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { fifoHelp } from './fifoHelp'
+
+// Ayuda «Cómo actúa el FIFO» por tipo (#556).
+const text = (o: Parameters<typeof fifoHelp>[0]) => fifoHelp(o).join(' ')
+
+describe('fifoHelp (#556)', () => {
+  it('venta: lotes más antiguos, resultado y FIFO global con reubicación', () => {
+    const t = text({ operation_type: 'SELL', asset: 'AAA', cost_asset: 'EUR' })
+    expect(t).toContain('lotes más antiguos')
+    expect(t).toContain('se reubica')
+  })
+
+  it('permuta: transmisión y adquisición a la vez', () => {
+    expect(text({ operation_type: 'BUY_CRYPTO', asset: 'AAA', cost_asset: 'BBB' })).toContain('a la vez la transmisión')
+  })
+
+  it('compra, traslado y rendimiento', () => {
+    expect(text({ operation_type: 'BUY', asset: 'AAA', cost_asset: 'EUR' })).toContain('abre un lote')
+    expect(text({ operation_type: 'WITHDRAW', asset: 'AAA', destination_wallet_id: 'w', destination_wallet_name: 'Fría' })).toContain('no tiene efecto fiscal')
+    expect(text({ operation_type: 'STAKING_REWARD', asset: 'AAA' })).toContain('valor de mercado del día')
+  })
+
+  it('margen: préstamo y devolución, con el exceso como intereses', () => {
+    expect(text({ operation_type: 'MARGIN_BORROW', asset: 'AAA' })).toContain('abre un lote')
+    expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('el exceso son intereses')
+  })
+
+  it('euros e ignoradas no mueven lotes', () => {
+    expect(text({ operation_type: 'DEPOSIT_FIAT', asset: 'EUR' })).toContain('no mueve lotes')
+    expect(text({ operation_type: 'IGNORED', asset: 'AAA' })).toContain('no mueve lotes')
+  })
+})

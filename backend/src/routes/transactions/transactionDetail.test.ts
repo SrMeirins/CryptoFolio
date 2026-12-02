@@ -66,11 +66,34 @@ describe('detalle de una transacción (#373)', () => {
     expect(d.fiscal_years).toEqual([2025]);
   });
 
+  it('venta: desglose fiscal como Fiscal (#556); transmisión menos gastos menos adquisición da el resultado', async () => {
+    const d = await detalle('sell');
+    expect(d.fiscal).toHaveLength(1);
+    const e = d.fiscal[0];
+    expect(e).toMatchObject({ asset: 'XRP', quantity: 40, transmission_eur: 30, transmission_fees_eur: 0, acquisition_eur: 20, acquisition_fees_eur: 0, gain_loss_eur: 10 });
+    expect(e.transmission_eur - e.transmission_fees_eur - e.acquisition_eur - e.acquisition_fees_eur).toBeCloseTo(e.gain_loss_eur, 8);
+    // Y el total del desglose es el resultado de la operación según el FIFO.
+    expect(d.fiscal.reduce((s: number, r: { gain_loss_eur: number }) => s + r.gain_loss_eur, 0)).toBeCloseTo(d.fifo.totals.gain_loss_eur, 8);
+  });
+
+  it('venta: vida del lote consumido (#556), con la compra de origen y todas las operaciones que lo usaron', async () => {
+    const d = await detalle('sell');
+    // Lote lógico de la compra: 100 adquiridos, 50 sin usar en el exchange y la venta entre sus usos.
+    expect(d.lots).toHaveLength(1);
+    expect(d.lots[0]).toMatchObject({ quantity: 100, remaining: 50, origin: { transaction_id: ids.buy, operation_type: 'BUY' } });
+    expect(d.lots[0].remaining_by_wallet).toEqual([{ wallet_name: 'Exchange', quantity: 50 }]);
+    expect(d.lots[0].uses.map((c: { transaction_id: string; role: string }) => [c.transaction_id, c.role])).toContainEqual([ids.sell, 'venta']);
+  });
+
+  it('traslado sin efecto fiscal: sin desglose (#556)', async () => {
+    expect((await detalle('transfer')).fiscal).toEqual([]);
+  });
+
   it('compra: el lote que abre, lo que queda y quién lo consumió', async () => {
     const d = await detalle('buy');
     expect(d.fifo.opened).toHaveLength(1);
     expect(d.fifo.opened[0]).toMatchObject({ asset: 'XRP', quantity_original: 100, quantity_remaining: 50 });
-    expect(d.fifo.opened[0].consumed_by.map((c: { transaction_id: string }) => c.transaction_id)).toEqual([ids.sell, ids.transfer]);
+    expect(d.lots[0].uses.map((c: { transaction_id: string }) => c.transaction_id)).toContain(ids.sell);
     expect(d.fiscal_years).toEqual([]);
   });
 

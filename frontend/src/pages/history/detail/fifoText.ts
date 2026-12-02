@@ -1,21 +1,43 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
+import { FIAT_CURRENCIES } from '../../../constants/operations'
 import { formatMoneyPrecise } from '../../../utils/format'
 
 // Textos de la trazabilidad FIFO del detalle (#405). Funciones puras.
 
 export const ROLE_LABELS: Record<ConsumptionRole, string> = {
-  traslado: 'Traslado', comision_red: 'Comisión de red', venta: 'Venta', permuta: 'Permuta', comision: 'Comisión',
+  traslado: 'Traslado', comision_red: 'Comisión de red', venta: 'Venta', permuta: 'Permuta', comision: 'Pago de comisión',
   perdida: 'Pérdida', donacion: 'Donación', devolucion_margen: 'Devolución de margen', intereses_margen: 'Intereses de margen',
   reubicacion: 'Reubicación sin efecto fiscal', otro: 'Otro',
 }
 
+const BUYS = new Set(['BUY', 'BUY_FIAT', 'BUY_CRYPTO'])
+const SELLS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO'])
+
+/**
+ * Qué pasa con el valor de una comisión pagada en otro activo (BNB) dentro de
+ * una compra o una venta (#556): en una venta (también comprar fiat entregando
+ * cripto) se resta de lo obtenido; en una compra, se suma al coste.
+ */
+export function feePaymentNote(operationType: string, asset?: string | null): string | null {
+  if (SELLS.has(operationType)) return 'se resta de lo obtenido'
+  if (BUYS.has(operationType)) return asset && FIAT_CURRENCIES.has(asset.toUpperCase()) ? 'se resta de lo obtenido' : 'su valor ya se suma al coste'
+  return null
+}
+
 /**
  * Papel con su destino si es un traslado («Traslado a Fría») o una reubicación
- * del FIFO global (#476); `inline` lo pone en minúscula sin tocar el nombre de la wallet.
+ * del FIFO global (#476); `inline` lo pone en minúscula sin tocar el nombre de
+ * la wallet. Un pago de comisión dice qué pasa con su valor si se conoce la
+ * operación que lo consume (#556).
  */
-export function roleText(role: ConsumptionRole, destination: string | null, inline = false): string {
+export function roleText(role: ConsumptionRole, destination: string | null, inline = false,
+  op?: { operation_type: string; asset?: string | null }): string {
   const name = inline ? ROLE_LABELS[role].charAt(0).toLowerCase() + ROLE_LABELS[role].slice(1) : ROLE_LABELS[role]
   if (role === 'reubicacion' && destination) return `${inline ? 'reubicación' : 'Reubicación'} a ${destination}, sin efecto fiscal`
+  if (role === 'comision' && op) {
+    const note = feePaymentNote(op.operation_type, op.asset)
+    return note ? `${name}: ${note}` : name
+  }
   return role === 'traslado' && destination ? `${name} a ${destination}` : name
 }
 
@@ -36,7 +58,7 @@ export function usedFraction(original: number | null, remaining: number | null):
   return Math.min(1, Math.max(0, 1 - (remaining ?? 0) / original))
 }
 
-const ARTICLE: Partial<Record<ConsumptionRole, string>> = { intereses_margen: 'los', otro: 'lo' }
+const ARTICLE: Partial<Record<ConsumptionRole, string>> = { intereses_margen: 'los', otro: 'lo', comision: 'el' }
 const withArticle = (r: ConsumptionRole) => `${ARTICLE[r] ?? 'la'} ${ROLE_LABELS[r].toLowerCase()}`
 
 /**

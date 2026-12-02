@@ -8,7 +8,7 @@ import { CopyButton } from '../../../components/CopyButton'
 function Field({ label, value, url, network }: { label: string; value: string; url: string | null; network: string | null }) {
   return (
     <div>
-      <div className="text-[11px] text-fg-subtle uppercase tracking-widest mb-0.5">{label}</div>
+      <div className="text-xs text-fg-muted font-semibold mb-0.5">{label}</div>
       <div className="flex items-center gap-1.5 text-xs">
         <span className="mono text-fg break-all">{value}</span>
         <CopyButton text={value} size={11} title={`Copiar ${label.toLowerCase()}`} />
@@ -31,7 +31,7 @@ export function OnchainSection({ onchain }: { onchain: TransactionDetail['onchai
       {onchain.tx_hash && <Field label="Hash" value={onchain.tx_hash} url={onchain.tx_url} network={onchain.network} />}
       {onchain.address && <Field label="Dirección de destino" value={onchain.address} url={onchain.address_url} network={onchain.network} />}
       {(onchain.tx_url || onchain.address_url) && (
-        <p className="text-[11px] text-fg-subtle">El explorador es un sitio de terceros: al abrirlo, ve la dirección o el hash que consultas.</p>
+        <p className="text-xs text-fg-subtle">El explorador es un sitio de terceros: al abrirlo, ve la dirección o el hash que consultas.</p>
       )}
     </div>
   )

@@ -14,6 +14,8 @@ function detail(overrides: Partial<TransactionDetail> = {}): TransactionDetail {
     origin: { import: null, source_rows: 0, original_rows: null },
     onchain: { tx_hash: null, address: null, network: null, tx_url: null, address_url: null },
     fiscal_years: [],
+    fiscal: [],
+    lots: [],
     ...overrides,
   }
 }
@@ -29,35 +31,41 @@ const consumo = {
   origin: { id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
   quantity: 0.01, cost_eur: 200, proceeds_eur: 300, gain_loss_eur: 100, fiscal_event_type: 'GAIN' as const,
   role: 'venta' as const, destination_name: null,
+  lot: { quantity_original: 0.02, quantity_remaining: 0.01, chain: [
+    { lot_id: 'l1', wallet_name: 'Exchange', quantity: 0.02, transaction_id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+  ], consumed_by: [
+    { transaction_id: '00000000-0000-0000-0000-000000000001', operation_type: 'SELL', timestamp: '2026-01-15T10:30:00.000Z', quantity: 0.01, fiscal_event_type: 'GAIN' as const, role: 'venta' as const, destination_name: null },
+  ] },
 }
 
 describe('DetailBody — trazabilidad FIFO (#373)', () => {
   it('una venta muestra los lotes que consume y los totales con su G/P', () => {
     const html = render(detail({ fifo: { consumed: [consumo], totals: { cost_eur: 200, proceeds_eur: 300, gain_loss_eur: 100 }, opened: [] } }))
-    expect(html).toContain('De dónde salen las unidades')
-    expect(html).toContain('Efecto fiscal (la venta)')
+    expect(html).toContain('Salen de')
+    expect(html).toContain('Salen 0,01 BTC de 1 lote, vendidos.')
+    expect(html).toContain('0,01 vendidas')
+    expect(html).toContain('Con efecto fiscal')
     expect(html).toContain('+100,00')
   })
 
   it('una transferencia sin efecto fiscal no muestra G/P ni totales', () => {
     const html = render(detail({ fifo: { consumed: [{ ...consumo, fiscal_event_type: 'NONE', gain_loss_eur: null, role: 'traslado', destination_name: 'Fría' }], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [] } }))
-    expect(html).toContain('Traslado a Fría')
-    expect(html).toContain('sin efecto fiscal')
-    expect(html).toContain('Sin efecto fiscal: es un traslado entre wallets propias.')
-    expect(html).not.toContain('Efecto fiscal (')
+    expect(html).toContain('0,01 a Fría')
+    expect(html).toContain('Sin efecto fiscal')
+    expect(html).not.toContain('Cálculo fiscal')
   })
 
   it('una compra muestra el lote que abre y quién lo consumió', () => {
     const html = render(detail({ fifo: { consumed: [], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [{
       id: 'l1', asset: 'BTC', wallet_name: 'Exchange', opened_at: '2025-03-01T10:00:00.000Z', is_closed: false,
       quantity_original: 0.02, quantity_remaining: 0.01, price_per_unit_eur: 20000, fee_eur: 0,
-      source: null,
+      source: null, chain: [],
       consumed_by: [{ transaction_id: 'sell-1', operation_type: 'SELL', timestamp: '2026-01-15T10:30:00.000Z', quantity: 0.01, proceeds_eur: 300, gain_loss_eur: 100, fiscal_event_type: 'GAIN', role: 'venta', destination_name: null }],
     }] } }))
-    expect(html).toContain('Adónde van las unidades')
-    expect(html).toContain('Sin usar 0,01 de 0,02')
-    expect(html).toContain('50 % usado')
-    expect(html).not.toContain('Viene de')
+    expect(html).toContain('Van a')
+    expect(html).toContain('Lote nuevo en Exchange')
+    expect(html).toContain('aria-label="Ver el lote: lote nuevo en Exchange (0,02 BTC), en Vida del lote"')
+    expect(html).not.toContain('origen de las unidades')
   })
 })
 
@@ -68,7 +76,12 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
   const lote = (id: string, qty: number) => ({
     id, asset: 'BTC', wallet_name: 'Fría', opened_at: '2025-03-01T10:00:00.000Z', is_closed: false,
     quantity_original: qty, quantity_remaining: qty, price_per_unit_eur: 1, fee_eur: 0,
-    source: { id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' }, consumed_by: [],
+    source: { id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+    chain: [
+      { lot_id: `src-${id}`, wallet_name: 'Exchange', quantity: qty, transaction_id: `buy-${id}`, operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z' },
+      { lot_id: id, wallet_name: 'Fría', quantity: qty, transaction_id: '00000000-0000-0000-0000-000000000001', operation_type: 'WITHDRAW', timestamp: '2026-01-15T10:30:00.000Z' },
+    ],
+    consumed_by: [],
   })
   const html = () => render(detail({ fifo: {
     consumed: [comision, traslado], totals: { cost_eur: 0.93, proceeds_eur: 0.934, gain_loss_eur: 0.004 },
@@ -79,7 +92,7 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
     const h = html()
     expect(h).toContain('Comisión de red')
     expect(h).toContain('Traslado a Fría')
-    expect(h).toContain('Efecto fiscal (solo la comisión de red)')
+    expect(h).toContain('comisión de red')
   })
 
   it('una ganancia de 0,004 € no se redondea a 0,00 €', () => {
@@ -87,11 +100,19 @@ describe('DetailBody — papel de cada consumo y lotes trasladados (#405)', () =
     expect(html()).not.toContain('+0,00 €')
   })
 
-  it('con varios lotes trasladados explica por qué y enlaza cada uno a su compra', () => {
+  it('con varios lotes trasladados dice cuántos y enlaza a su vida', () => {
     const h = html()
-    expect(h).toContain('Un lote por cada compra de origen')
-    expect(h.match(/Viene de/g)).toHaveLength(2)
-    expect(h).toContain('Sin usar 9 de 9')
+    expect(h).toContain('Con la fecha y el coste de su compra · 2 lotes')
+    expect(h).toContain('aria-label="Ver estos lotes: traslado a Fría (14 BTC), en Vida del lote"')
+  })
+
+  it('cada parte va a su destino con una cinta y un chip con su texto', () => {
+    const h = html()
+    expect(h).toContain('data-flow-src="l1"')
+    expect(h).toContain('data-flow-dst="traslado-Fría-BTC"')
+    expect(h).toContain('data-flow-dst="salida-comision_red-BTC"')
+    expect(h).toContain('1 comisión de red')
+    expect(h).toContain('(con efecto fiscal)')
   })
 })
 
@@ -193,5 +214,128 @@ describe('DetailBody — importada editada (#378)', () => {
 
   it('sin edición no hay sección', () => {
     expect(render(detail())).not.toContain('Editada a mano')
+  })
+})
+
+// Rediseño del detalle (#556), con datos sintéticos.
+describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)', () => {
+  const venta = makeTx({ operation_type: 'SELL', asset: 'AAA', amount: '0.5', amount_net: '0.5', cost_asset: 'EUR', cost_amount: '1000',
+    wallet_name: 'Bitvavo', account: 'Bitvavo', value_eur: 1000, value_source: 'coste' })
+  const fila = {
+    consumption_id: 'c1', asset: 'AAA', quantity: 0.5, acquired_at: '2025-03-01',
+    transmission_eur: 1000, transmission_fees_eur: 2, acquisition_eur: 600, acquisition_fees_eur: 1, gain_loss_eur: 397,
+  }
+  const html = () => render(detail({ transaction: venta, fiscal: [fila], fiscal_years: [2026],
+    fifo: { consumed: [{ ...consumo, asset: 'AAA', quantity: 0.5, gain_loss_eur: 397 }], totals: { cost_eur: 601, proceeds_eur: 998, gain_loss_eur: 397 }, opened: [] } }))
+
+  it('cabecera: cifra grande, ruta sin repetir la cuenta igual a la wallet y frase explicativa', () => {
+    const h = html().replace(/\u00a0/g, ' ')
+    expect(h).toContain('Valor de la operación')
+    expect(h).toContain('1.000,00 €')
+    expect(h).not.toContain('Bitvavo · Bitvavo')
+    expect(h).toContain('Vendiste 0,5 AAA en Bitvavo por 1.000,00 €.')
+  })
+
+  it('la cuenta se muestra si es distinta de la wallet', () => {
+    const h = render(detail({ transaction: makeTx({ wallet_name: 'Binance', account: 'Spot', destination_wallet_name: 'Fría' }) }))
+    expect(h).toContain('Spot')
+    expect(h).toContain('<span class="sr-only">a</span>')
+  })
+
+  it('cifra protagonista: el resultado de la venta, con las cifras que aplican y sin «No aplica»', () => {
+    const h = html()
+    expect(h).toContain('Ganancia patrimonial')
+    expect(h).toMatch(/\+397,00\s€<span class="sr-only"> \(ganancia\)<\/span>/)
+    expect(h).toContain('aria-label="Cifras de la operación"')
+    for (const t of ['Valor de la operación', 'Coste de adquisición']) expect(h).toContain(t)
+    expect(h).not.toContain('No aplica')
+    expect(h).toContain('Fiscal 2026')
+  })
+
+  it('barra de unidades: lo vendido con efecto fiscal y su descripción en texto', () => {
+    expect(html()).toMatch(/role="img" aria-label="Qué pasa con las 0,5 AAA que salen: 0,5 vendidas \(con efecto fiscal\)"/)
+  })
+
+  it('cálculo fiscal: transmisión, gastos, adquisición y gastos dan el resultado', () => {
+    const h = html().replace(/\u00a0/g, ' ')
+    expect(h).toContain('Cálculo fiscal')
+    for (const t of ['Valor de transmisión', 'Gastos de transmisión', 'Valor de adquisición', 'Gastos de adquisición']) expect(h).toContain(t)
+    expect(h).toContain('2,00 €')
+    expect(h).toContain('600,00 €')
+    expect(h).not.toContain('no cuadra')
+  })
+
+  it('el diagrama es una figura con su alternativa en texto y botones en orden de lectura', () => {
+    const h = html()
+    expect(h).toMatch(/<figure[^>]*><figcaption[^>]*>Salen 0,5 AAA de 1 lote, vendidos\.<\/figcaption>/)
+    expect(h.indexOf('Salen de')).toBeLessThan(h.indexOf('Van a'))
+  })
+
+  it('secciones con título legible y datos técnicos plegados', () => {
+    const h = html()
+    for (const t of ['Flujo FIFO', 'Cálculo fiscal', 'Ver también', 'Datos técnicos']) expect(h).toMatch(new RegExp(`<section aria-labelledby="([^"]+)"[^>]*>.*?<h3 id="\\1" class="text-sm font-semibold text-fg">${t}</h3>`))
+    expect(h).toContain('aria-label="Ayuda: Flujo FIFO"')
+    expect(h).toMatch(/<details[^>]*><summary[^>]*>Identificador, archivo de origen y datos on-chain<\/summary>/)
+    expect(h).toContain('Copiar ID')
+  })
+
+  it('un nombre de wallet con HTML se pinta como texto', () => {
+    const h = render(detail({ transaction: makeTx({ operation_type: 'DEPOSIT_CRYPTO', wallet_name: '<img src=x>' }) }))
+    expect(h).toContain('&lt;img src=x&gt;')
+    expect(h).not.toContain('<img src=x>')
+  })
+})
+
+// Vida del lote (#556): un lote lógico por compra original, con datos sintéticos.
+describe('DetailBody — vida del lote lógico (#556)', () => {
+  const TX = '00000000-0000-0000-0000-000000000001'
+  const fee = (n: number) => ({
+    transaction_id: `w${n}`, operation_type: 'WITHDRAW', tx_asset: 'BTC', timestamp: `2026-0${n}-01T10:00:00.000Z`, tx_wallet_name: 'Bitvavo',
+    quantity: 0.1, gain_loss_eur: 0.01, fiscal_event_type: 'GAIN' as const, role: 'comision_red' as const, destination_name: 'Fría',
+  })
+  // Compra de 100 en A y traspaso de todo a B (el motor lo parte en 98 y 2): una sola tarjeta, 0 % usado.
+  const traspaso = {
+    root_lot_id: 'r', lot_ids: ['r', 'h1', 'h2'], asset: 'XYZ', acquired_at: '2025-03-01T10:00:00.000Z',
+    origin: { transaction_id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z', wallet_name: 'A' },
+    quantity: 100, remaining_by_wallet: [{ wallet_name: 'B', quantity: 100 }], remaining: 100, used: 0,
+    route: [
+      { transaction_id: 'buy-1', operation_type: 'BUY', timestamp: '2025-03-01T10:00:00.000Z', kind: 'origen' as const, from_wallet: null, to_wallet: 'A', quantity: 100 },
+      { transaction_id: TX, operation_type: 'WITHDRAW', timestamp: '2025-03-01T12:00:00.000Z', kind: 'traspaso' as const, from_wallet: 'A', to_wallet: 'B', quantity: 100 },
+    ],
+    uses: [], consistent: true,
+  }
+  const html = (lots: TransactionDetail['lots']) => render(detail({ lots }))
+
+  it('una tarjeta por compra original, sin el lote cerrado ni los hijos por separado', () => {
+    const h = html([traspaso])
+    expect(h.match(/id="vida-lote-/g)).toHaveLength(1)
+    expect(h).toContain('data-lot-ids="r h1 h2"')
+    expect(h).toContain('Compra del 01 mar 25')
+    expect(h).not.toContain('Sin usar 98 de 98')
+    expect(h).not.toContain('Sin usar 0 de 100')
+  })
+
+  it('el traspaso va al recorrido, una sola vez y con la cantidad sumada; no es un uso', () => {
+    const h = html([traspaso])
+    expect(h).toContain('abre el lote en A')
+    expect(h.match(/text-brand-ink">Esta operación</g)).toHaveLength(1)
+    expect(h).toContain('Esta operación: traspasa 100')
+    expect(h).toContain('traspasa 100 de A a B')
+    expect(h).toContain('Ninguno: un traspaso no usa el lote, solo lo cambia de sitio.')
+    expect(h).toContain('Ahora en')
+    expect(h).toMatch(/B<\/span><span[^>]*>100 XYZ</)
+    expect(h).toContain('Sin usar 100 de 100')
+    expect(h).toContain('0 % usado')
+  })
+
+  it('las comisiones de red son usos, agrupadas en una línea desplegable con quién las pagó', () => {
+    const h = html([{ ...traspaso, remaining: 99.7, remaining_by_wallet: [{ wallet_name: 'B', quantity: 99.7 }], used: 0.3, uses: [fee(1), fee(2), fee(3)] }])
+    expect(h).toMatch(/<details[^>]*><summary[^>]*>(<svg.*?<\/svg>)<span[^>]*>3 comisiones de red · 0,3 XYZ<\/span>/)
+    expect(h).toContain('aunque los envíos salieron de Bitvavo')
+    expect(h).toContain('&lt; 1 % usado')
+  })
+
+  it('avisa si adquirido no es sin usar más usado', () => {
+    expect(html([{ ...traspaso, remaining: 90, consistent: false }])).toContain('Las cantidades no cuadran')
   })
 })

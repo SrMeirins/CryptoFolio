@@ -481,6 +481,8 @@ export interface TransactionDetail {
       fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
       /** Papel del consumo en esta operación y destino de un traslado (#405). */
       role: ConsumptionRole; destination_name: string | null
+      /** Vida del lote consumido (#556): cantidad y todas las operaciones que lo usaron, esta incluida. */
+      lot: LotLife
     }[]
     /** Totales de los consumos con efecto fiscal. */
     totals: { cost_eur: number; proceeds_eur: number; gain_loss_eur: number }
@@ -488,13 +490,11 @@ export interface TransactionDetail {
     opened: {
       id: string; asset: string; wallet_name: string; opened_at: string; is_closed: boolean
       quantity_original: number | null; quantity_remaining: number | null; price_per_unit_eur: number | null; fee_eur: number | null
-      /** Lote de origen de un traslado (#405); null si el lote nace en esta operación. */
+      /** Operación que abrió el lote de origen de un traslado (#405); null si el lote nace en esta operación. */
       source: { id: string; operation_type: string; timestamp: string } | null
-      consumed_by: {
-        transaction_id: string; operation_type: string; timestamp: string
-        quantity: number | null; proceeds_eur: number | null; gain_loss_eur: number | null; fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
-        role: ConsumptionRole; destination_name: string | null
-      }[]
+      /** Cadena real del lote (#556): de la operación que abrió el primero a esta. */
+      chain: LotChainStep[]
+      consumed_by: (LotUse & { proceeds_eur: number | null })[]
     }[]
   }
   origin: {
@@ -506,6 +506,77 @@ export interface TransactionDetail {
   }
   onchain: { tx_hash: string | null; address: string | null; network: string | null; tx_url: string | null; address_url: string | null }
   fiscal_years: number[]
+  /** Desglose fiscal de cada consumo con efecto fiscal (#556), con la misma lógica que Fiscal. */
+  fiscal: FiscalBreakdownRow[]
+  /** Lotes lógicos que toca la operación (#556): uno por compra original, con sus traspasos fundidos. */
+  lots: LogicalLot[]
+}
+
+/** Paso del recorrido de un lote lógico (#556): lo abre, lo traspasa o lo reubica el FIFO global. */
+export interface LogicalRouteStep {
+  transaction_id: string; operation_type: string; timestamp: string
+  kind: 'origen' | 'traspaso' | 'reubicacion'
+  from_wallet: string | null; to_wallet: string; quantity: number
+}
+
+/** Uso de verdad de un lote lógico (#556): con efecto fiscal o una salida sin efecto; nunca un traspaso. */
+export interface LogicalLotUse {
+  transaction_id: string; operation_type: string; tx_asset: string | null; timestamp: string
+  tx_wallet_name: string | null; quantity: number; gain_loss_eur: number | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+}
+
+/** Lote lógico (#556): lo que adquirió una operación, esté donde esté. */
+export interface LogicalLot {
+  root_lot_id: string
+  /** Lotes físicos del árbol: los enlaces del diagrama llevan a su lote lógico. */
+  lot_ids: string[]
+  asset: string
+  acquired_at: string
+  origin: { transaction_id: string; operation_type: string; timestamp: string; wallet_name: string }
+  quantity: number
+  remaining_by_wallet: { wallet_name: string; quantity: number }[]
+  remaining: number
+  used: number
+  route: LogicalRouteStep[]
+  uses: LogicalLotUse[]
+  /** Adquirido = sin usar + usado, salvo redondeo. */
+  consistent: boolean
+}
+
+/** Paso de la cadena de un lote (#556): el lote, su wallet y la operación que lo abrió. */
+export interface LotChainStep {
+  lot_id: string; wallet_name: string; quantity: number | null
+  transaction_id: string; operation_type: string; timestamp: string
+  /** Cómo llegó a su wallet: abierto ahí, por un traspaso o reubicado por el FIFO global. */
+  kind?: 'origen' | 'traspaso' | 'reubicacion'
+}
+
+/** Una operación que usó unidades de un lote (#556). */
+export interface LotUse {
+  /** Id del consumo FIFO; clave estable aunque dos usos sean iguales. */
+  consumption_id?: string
+  transaction_id: string; operation_type: string; tx_asset?: string | null; timestamp: string
+  /** Wallet de la operación que consume: con el FIFO global puede no ser la del lote. */
+  tx_wallet_name?: string | null
+  quantity: number | null; gain_loss_eur?: number | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+}
+
+/** Uso de un lote FIFO (#556). */
+export interface LotLife {
+  quantity_original: number | null; quantity_remaining: number | null
+  /** Cadena real del lote: de la operación que abrió el primero a la que abrió este. */
+  chain: LotChainStep[]
+  consumed_by: LotUse[]
+}
+
+/** Valor y gastos de transmisión y de adquisición de un consumo (#556): transmisión - gastos - adquisición - gastos = resultado. */
+export interface FiscalBreakdownRow {
+  consumption_id: string; asset: string; quantity: number; acquired_at: string
+  transmission_eur: number; transmission_fees_eur: number
+  acquisition_eur: number; acquisition_fees_eur: number
+  gain_loss_eur: number
 }
 
 /** Importe en ambas monedas (#376): el cambio EUR ↔ USD no pide nada nuevo. */
