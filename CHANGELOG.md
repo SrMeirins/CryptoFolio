@@ -9,6 +9,52 @@ y el proyecto usa [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-02
+
+### Añadido
+
+- Importar: el historial de retiradas de Binance queda registrado como importación complementaria. Aparece en el historial de importaciones junto a su principal, repetir el mismo fichero no cambia nada y la cobertura de Binance avisa si faltan las retiradas o no cubren todos los retiros (#548).
+- Importar: un aviso descartable en la campana indica cuándo hay retiros de Binance importados sin historial de retiradas, con enlace a Importar; desaparece al subirlo y, si se descarta, solo vuelve si sube el número de retiros sin cubrir (#659).
+- Importar: la vista previa cuenta cuántas retiradas completará el lote, con dirección, red y hash, antes de confirmar (#659).
+
+### Cambiado
+
+- Historial: la tabla tiene anchos fijos por columna (no cambian al paginar ni filtrar), la cantidad va en su propia columna alineada a la derecha, cada día lleva su total y la fila solo muestra la hora, las compras y ventas indican el par («AAA por EUR») y se pueden elegir las columnas visibles, también desde Ajustes (#554).
+- Historial: la analítica de actividad tiene un gráfico más alto (230 px) con eje visible y colores con contraste AA en ambos temas, columna resaltada con ayuda opaca al pasar, pastilla «Filtrando» con Quitar al pulsar un periodo, leyenda para mostrar y ocultar series, pastillas en lugar de textos grises y rankings con porcentaje y «Ver más» (#555).
+- Historial: el detalle de una operación, rediseñado. Arriba, una cifra protagonista según el tipo (el
+  resultado de una venta, «Sin efecto fiscal» en un traspaso o el coste del lote en una compra) con chips
+  para lo secundario (la comisión de red, el pago de comisión en BNB), las cifras que aplican con su ayuda
+  y una barra con lo que pasa con las unidades. Un mismo código visual en todo el panel: trama para lo que
+  no tiene efecto fiscal, ámbar para una transmisión y azul para un lote nuevo. El flujo FIFO es un
+  diagrama con los lotes a un lado, los destinos al otro y una cinta entre ellos; el cálculo fiscal, una
+  cascada con el desglose por lote plegado; y la vida del lote, una tarjeta por compra original con su
+  reparto entre wallets, el recorrido como línea de tiempo y los usos con su resultado. Textos más
+  grandes, ayudas «?» en lugar de párrafos y panel más ancho (#556).
+- Fiscal: el BNB entregado para pagar la comisión de una compra o una venta se rotula «Pago de comisión» en
+  la tabla de Operaciones, con la misma nota que el detalle del Historial (su valor se suma al coste o se
+  resta de lo obtenido). Las exportaciones usan los mismos tipos en castellano que la pantalla y el PDF
+  explica el pago de comisión bajo la tabla de Operaciones. Las cifras no cambian (#669).
+
+### Eliminado
+
+- Base de datos: se retira la columna `transactions.price_eur`, que nunca tuvo datos; el precio unitario sigue en `price_per_unit` y las copias anteriores se restauran sin cambios (#557).
+
+### Corregido
+
+- Historial: en un traspaso cuya comisión de red paga un lote de otra wallet, la reubicación ya no aparece
+  como un segundo traslado ni la comisión dos veces (#556).
+- P&L diario: la etiqueta "en curso" de la vista Año y la "hoy" del calendario mensual alcanzan 4,5:1 de contraste en tema oscuro con el calor máximo en verde; antes dependía de la fecha (#654).
+- Fiscal: en el PDF, el CSV y el Excel, el BNB de la comisión de una operación ya no se suma a la fila del
+  activo vendido: cada activo tiene su fila, como en la pantalla. Con eso deja de fallar la exportación de un
+  ejercicio en el que el BNB solo se entrega como comisión (#669).
+- Historial: en el detalle, el BNB que paga la comisión al vender euros por cripto dice que su valor se suma
+  al coste, como hace el cálculo, y no que se resta de lo obtenido (#669).
+
+### Seguridad
+
+- Importar: los historiales de retiradas se registran en una sola transacción y el nombre de los archivos importados se guarda sin rutas ni caracteres de control, con longitud máxima (#659).
+- Dependencias: actualizadas a versiones corregidas `ws` (backend), `react-router-dom` (frontend) y, en la app de escritorio, `electron-builder`, `tar` y `minimatch`, junto con `cross-spawn` y las herramientas de lint, para cerrar los avisos nuevos de la auditoría (#671).
+
 ## [1.0.0] - 2026-11-26
 
 Primera versión estable. Resume los cambios desde la 0.0.14: más de 300 PR que rehacen la interfaz y completan la parte fiscal.
@@ -352,7 +398,8 @@ No se edita este fichero a mano. Al cerrar la release, `/cerrar-epica` ejecuta
 `node scripts/changelog/juntar.mjs <version> <fecha>`, que añade la sección `## [X.Y.Z] - YYYY-MM-DD`
 encima de la anterior y actualiza los enlaces del pie; después se borran los fragmentos con `git rm`.
 
-[Unreleased]: https://github.com/SrMeirins/CryptoFolio/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/SrMeirins/CryptoFolio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/SrMeirins/CryptoFolio/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/SrMeirins/CryptoFolio/compare/v0.0.14...v1.0.0
 [0.0.2]: https://github.com/SrMeirins/CryptoFolio/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/SrMeirins/CryptoFolio/releases/tag/v0.0.1
