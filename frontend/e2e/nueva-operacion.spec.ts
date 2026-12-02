@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from './base'
+import { expect, test, type APIRequestContext, type Page } from './base'
 
 // «Nueva operación» (#551): botón y atajo N, buscador de tipos, resumen en vivo
 // con el efecto fiscal, saldo con «Máx.» y que lo estimado coincida con Fiscal
@@ -19,6 +19,12 @@ async function crearEscenario(request: APIRequestContext) {
   return walletId
 }
 
+/** Pulsa N cuando la barra ya está montada: antes de eso el atajo aún no está registrado. */
+async function pulsarN(page: Page) {
+  await expect(page.getByRole('button', { name: 'Nueva operación' }).first()).toBeVisible()
+  await page.keyboard.press('n')
+}
+
 async function limpiar(request: APIRequestContext, walletId: string) {
   const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
@@ -35,13 +41,13 @@ test('el botón de la barra y la tecla N abren «Nueva operación»', async ({ p
   await expect(dialog).toHaveCount(0)
 
   await page.getByRole('heading', { level: 1 }).first().click()
-  await page.keyboard.press('n')
+  await pulsarN(page)
   await expect(dialog.getByRole('heading', { name: 'Nueva operación' })).toBeVisible()
 })
 
 test('paso 1: el buscador y los grupos filtran los tipos', async ({ page }) => {
   await page.goto('/portfolio')
-  await page.keyboard.press('n')
+  await pulsarN(page)
   const dialog = page.getByRole('dialog')
   const buscador = dialog.getByLabel('Buscar tipo de operación')
   await expect(buscador).toBeFocused()
@@ -67,7 +73,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
   const walletId = await crearEscenario(request)
   try {
     await page.goto('/history')
-    await page.keyboard.press('n')
+    await pulsarN(page)
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
     await page.keyboard.press('Enter')
