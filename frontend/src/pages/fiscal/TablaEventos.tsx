@@ -195,7 +195,7 @@ export function TablaEventos({ events, summary, initialFilters }: {
             <>
               {/* Tarjetas en contenedores estrechos; tabla a partir de 56 rem */}
               <ul className="@4xl:hidden divide-y divide-border mt-3 border-t border-border">
-                {view.items.map(f => <TarjetaOperacion key={f.tipo === 'micro' ? f.grupo.clave : f.op.txId} fila={f} />)}
+                {view.items.map(f => <TarjetaOperacion key={f.tipo === 'micro' ? f.grupo.clave : f.op.eventId} fila={f} />)}
               </ul>
               <div className="hidden @4xl:block relative overflow-x-auto mt-3">
                 <table className="w-full text-sm">
@@ -238,7 +238,7 @@ export function TablaEventos({ events, summary, initialFilters }: {
                   <tbody className="divide-y divide-border">
                     {view.items.map(f => f.tipo === 'micro'
                       ? <FilaMicro key={f.grupo.clave} grupo={f.grupo} columnas={columnas} densidad={prefs.densidad} />
-                      : <FilaOperacion key={f.op.txId} op={f.op} columnas={columnas} densidad={prefs.densidad} />)}
+                      : <FilaOperacion key={f.op.eventId} op={f.op} columnas={columnas} densidad={prefs.densidad} />)}
                   </tbody>
                   <tfoot>
                     <tr className={tableFootRowClasses()}>
