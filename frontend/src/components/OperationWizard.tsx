@@ -170,7 +170,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       </div>
 
       {/* Progreso */}
-      <ol aria-label="Pasos" className="flex items-center gap-2 px-6 py-3 border-b border-border shrink-0 bg-background-primary/50">
+      <div className="flex items-center gap-2 px-6 py-3 border-b border-border shrink-0 bg-background-primary/50">
+      <ol aria-label="Pasos" className="flex items-center gap-2">
         {pasos.map((s, i) => {
           const cur = step === 'type' ? 0 : 1
           return (
@@ -187,10 +188,11 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
             </li>
           )
         })}
-        {selectedType && step !== 'type' && (
-          <span className="ml-auto text-xs px-2 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
-        )}
       </ol>
+      {selectedType && step !== 'type' && (
+        <span className="ml-auto text-xs px-2 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
+      )}
+      </div>
 
       {/* Contenido */}
       <div className="flex-1 overflow-y-auto">

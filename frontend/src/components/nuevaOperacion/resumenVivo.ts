@@ -97,7 +97,7 @@ function efectoFiscal(t: OperationType, preview: ManualTxPreview | null, calcula
   const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' ? 'Ganancia o pérdida estimada'
     : t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Gasto deducible' : 'Rendimiento estimado'
   if (!preview) {
-    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : `${t.badge}. Completa los campos obligatorios para estimarlo.` }
+    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : `${t.badge.replace(/\.$/, '')}. Completa los campos obligatorios para estimarlo.` }
   }
 
   const efecto = preview.efecto
@@ -114,7 +114,7 @@ function efectoFiscal(t: OperationType, preview: ManualTxPreview | null, calcula
   }
   // Ingresos (staking, minería...): valor de mercado de lo recibido.
   const valor = efecto?.lotesNuevos[0]?.costeBaseEur ?? preview.newLot?.costBasisEur ?? null
-  return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${t.badge}. Valor de lo recibido en la fecha.` }
+  return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${t.badge.replace(/\.$/, '')}. Valor de lo recibido en la fecha.` }
 }
 
 export function construirResumen({ tipo, campos, preview, calculando, saldo }: EntradaResumen): Resumen {
