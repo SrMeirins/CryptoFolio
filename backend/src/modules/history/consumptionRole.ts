@@ -36,18 +36,21 @@ function isThirdAssetFee(operationType: string, asset: string | null, fee: FeeCo
   return false;
 }
 
-/**
- * Qué pasa con el valor de un pago de comisión en un tercer activo (#669): en
- * una compra se suma al coste; en una venta, también comprar fiat entregando
- * cripto, se resta de lo obtenido. null si el consumo no es un pago de
- * comisión. Es la misma regla que el papel «comision» del detalle, para que
- * Fiscal y el PDF rotulen esa fila igual.
- */
+/** Qué pasa con el valor de un pago de comisión en un tercer activo (#669). */
 export type FeePaymentEffect = 'coste' | 'obtenido';
 
+/**
+ * Efecto de un pago de comisión, como lo aplica el FIFO: en una adquisición de
+ * cripto (comprar cripto, o vender fiat por cripto) se suma al coste de lo
+ * recibido; en una transmisión por dinero o por otra cripto (vender cripto, o
+ * comprar fiat entregando cripto), se resta de lo obtenido. null si el
+ * consumo no es un pago de comisión. Es la misma regla que el papel
+ * «comision» del detalle, para que el detalle, Fiscal y el PDF digan lo mismo.
+ */
 export function feePaymentEffect(operationType: string, asset: string | null, fee: FeeContext): FeePaymentEffect | null {
   if (!isThirdAssetFee(operationType, asset, fee)) return null;
-  return has(BUY_TYPES, operationType) && !(asset && has(FIAT_ASSETS, asset)) ? 'coste' : 'obtenido';
+  const fiat = !!asset && has(FIAT_ASSETS, asset);
+  return has(BUY_TYPES, operationType) !== fiat ? 'coste' : 'obtenido';
 }
 
 export function consumptionRole(operationType: string, asset: string | null, fiscalEvent: string, fee?: FeeContext): ConsumptionRole {

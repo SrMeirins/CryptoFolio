@@ -1,4 +1,4 @@
-import type { FeePaymentEffect } from '../history/detail/fifoText'
+import type { FeePaymentEffect } from '../../api/portfolio'
 
 export interface FiscalSummary {
   year: number

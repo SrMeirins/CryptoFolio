@@ -169,11 +169,14 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     const d = await detalle('ventaBnb');
     const roles = d.fifo.consumed.map((c: { asset: string; role: string }) => [c.asset, c.role]);
     expect(roles).toEqual(expect.arrayContaining([['BNB', 'comision'], ['SINT', 'venta']]));
+    // Qué pasa con su valor (#669): en una venta se resta de lo obtenido; solo en el pago de comisión.
+    const efectos = d.fifo.consumed.map((c: { asset: string; fee_payment: string | null }) => [c.asset, c.fee_payment]);
+    expect(efectos).toEqual(expect.arrayContaining([['BNB', 'obtenido'], ['SINT', null]]));
     // Y en la vida del lote, desde la compra de BNB y desde la propia venta, el mismo papel.
     const compra = await detalle('buyBnb');
     expect(compra.lots[0].uses.map((u: { role: string }) => u.role)).toEqual(['comision']);
     const bnb = d.lots.find((l: { asset: string }) => l.asset === 'BNB');
-    expect(bnb.uses.map((u: { role: string }) => u.role)).toEqual(['comision']);
+    expect(bnb.uses.map((u: { role: string; fee_payment: string | null }) => [u.role, u.fee_payment])).toEqual([['comision', 'obtenido']]);
   });
 
   it('la vida del lote sigue la cadena real de origin_lot_id: compra, traspaso 1 y traspaso 2 (#556)', async () => {

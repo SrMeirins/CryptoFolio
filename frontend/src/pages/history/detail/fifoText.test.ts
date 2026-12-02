@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { feePaymentNote, fiscalCause, preciseEur, roleText, signedEur, usedFraction } from './fifoText'
+import { fiscalCause, preciseEur, roleText, signedEur, usedFraction } from './fifoText'
 import type { TransactionDetail } from '../../../api/portfolio'
 
 // Textos de la trazabilidad FIFO (#405). Datos sintéticos.
@@ -44,11 +44,9 @@ describe('fifoText (#405)', () => {
 
 describe('pago de comisión en otro activo (#556)', () => {
   it('en una venta se resta de lo obtenido; en una compra se suma al coste', () => {
-    expect(roleText('comision', null, false, { operation_type: 'SELL', asset: 'XRP' })).toBe('Pago de comisión: se resta de lo obtenido')
-    expect(roleText('comision', null, true, { operation_type: 'BUY', asset: 'XRP' })).toBe('pago de comisión: su valor ya se suma al coste')
-    // Comprar euros entregando cripto es una venta.
-    expect(feePaymentNote('BUY', 'EUR')).toBe('se resta de lo obtenido')
-    expect(feePaymentNote('FEE_EXCHANGE', 'BNB')).toBeNull()
+    // El efecto lo calcula el backend con la misma regla que Fiscal y el PDF (#669).
+    expect(roleText('comision', null, false, 'obtenido')).toBe('Pago de comisión: se resta de lo obtenido')
+    expect(roleText('comision', null, true, 'coste')).toBe('pago de comisión: su valor ya se suma al coste')
     expect(roleText('comision', null)).toBe('Pago de comisión')
   })
 })

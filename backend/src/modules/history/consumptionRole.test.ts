@@ -57,6 +57,8 @@ describe('feePaymentEffect (#669)', () => {
     expect(feePaymentEffect('BUY', 'XRP', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'USDT' })).toBe('coste');
     expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('obtenido');
     expect(feePaymentEffect('BUY', 'EUR', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'XRP' })).toBe('obtenido');
+    // Vender euros por cripto es una compra: el FIFO suma el BNB al coste de lo recibido.
+    expect(feePaymentEffect('SELL', 'EUR', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'XRP' })).toBe('coste');
   });
 
   it('sin pago de comisión aparte: null', () => {

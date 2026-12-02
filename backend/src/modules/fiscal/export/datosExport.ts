@@ -114,10 +114,10 @@ export function construirExport(e: {
   tipos: readonly number[] | Escala;
 }): DatosExport {
   // Operaciones: una fila por transacción y activo, sumando sus lotes.
-  const porTx = new Map<string, OperacionExport>();
+  const porTxActivo = new Map<string, OperacionExport>();
   for (const ev of e.eventos) {
     const clave = `${ev.txId}|${ev.activoTransmitido}`;
-    const op = porTx.get(clave);
+    const op = porTxActivo.get(clave);
     if (op) {
       op.cantidad += ev.cantidadTransmitida;
       op.valorTransmision += ev.valorTransmisionEur;
@@ -128,7 +128,7 @@ export function construirExport(e: {
       op.lotes += 1;
       op.revisar ||= ev.contrapartidaRevisar;
     } else {
-      porTx.set(clave, {
+      porTxActivo.set(clave, {
         fecha: ev.fecha, tipo: rotuloTipoFiscal(ev), pagoComision: ev.pagoComision, activo: ev.activoTransmitido, cantidad: ev.cantidadTransmitida, wallet: ev.wallet,
         canal: ev.canal ? CANAL[ev.canal] ?? '' : '', clave: ev.contrapartidaClave, descripcion: ev.contrapartidaDescripcion,
         revisar: ev.contrapartidaRevisar,
@@ -138,7 +138,7 @@ export function construirExport(e: {
       });
     }
   }
-  const operaciones = [...porTx.values()].map(o => ({
+  const operaciones = [...porTxActivo.values()].map(o => ({
     ...o,
     valorTransmision: round2(o.valorTransmision), gastosTransmision: round2(o.gastosTransmision),
     valorAdquisicion: round2(o.valorAdquisicion), gastosAdquisicion: round2(o.gastosAdquisicion), resultado: round2(o.resultado),

@@ -1,7 +1,8 @@
 import { HIDDEN_AMOUNT, amountsAreHidden, formatNumber } from './format'
 import { zonedFormat } from './zonedFormat'
 import { FIAT_CURRENCIES } from '../constants/operations'
-import { ROLE_LABELS, type FeePaymentEffect } from '../pages/history/detail/fifoText'
+import type { FeePaymentEffect } from '../api/portfolio'
+import { ROLE_LABELS } from '../pages/history/detail/fifoText'
 
 // Tabla de operaciones de Fiscal (#295): tipos en castellano, fechas en hora
 // de Madrid y cantidades sin notación científica. Funciones puras.

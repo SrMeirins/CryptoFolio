@@ -3,7 +3,7 @@ import { historyExportSchema } from './listFilters';
 import { historyRowsSql } from './historyQuery';
 import { INCOME_TYPES } from './operationGroups';
 import { originalRowsTable } from '../csv/originalRows';
-import { consumptionRole } from './consumptionRole';
+import { consumptionRole, feePaymentEffect } from './consumptionRole';
 import { getEventosAnio } from '../fiscal/eventosAnio';
 import { getLogicalLots } from './logicalLots';
 
@@ -153,8 +153,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
               && Math.abs(Number(l.quantity_original) - Number(c.quantity_consumed)) < 1e-12)
           : undefined;
         if (twin) usedTwins.add(twin.id);
-        let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type,
-          { consumedAsset: c.asset, feeAsset: tx.fee_asset ?? null, costAsset: tx.cost_asset ?? null });
+        const fee = { consumedAsset: c.asset, feeAsset: tx.fee_asset ?? null, costAsset: tx.cost_asset ?? null };
+        let role = consumptionRole(tx.operation_type, tx.asset, c.fiscal_event_type, fee);
         // En un traspaso, la comisión de red pagada con un lote de otra wallet
         // (FIFO global) reubica la misma cantidad a esa wallet (#556): no es
         // parte de lo traspasado, aunque el tipo de la operación sea un traslado.
@@ -169,6 +169,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
           opened_at: c.opened_at, quantity: num(c.quantity_consumed), cost_eur: num(c.cost_basis_consumed_eur),
           proceeds_eur: num(c.proceeds_eur), gain_loss_eur: num(c.gain_loss_eur), fiscal_event_type: c.fiscal_event_type,
           role,
+          // Pago de comisión (#669): qué pasa con su valor, con la regla de Fiscal y el PDF.
+          fee_payment: role === 'comision' ? feePaymentEffect(tx.operation_type, tx.asset, fee) : null,
           destination_name: role === 'reubicacion' ? relocatedTo : tx.destination_wallet_name ?? null,
           // Cadena del lote consumido (#556): de dónde vienen sus unidades.
           lot: { chain: chainOf(c.lot_id) },

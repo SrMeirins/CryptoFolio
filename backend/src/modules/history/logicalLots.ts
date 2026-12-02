@@ -1,5 +1,5 @@
 import type { QueryResultRow } from 'pg';
-import { consumptionRole, type ConsumptionRole } from './consumptionRole';
+import { consumptionRole, feePaymentEffect, type ConsumptionRole, type FeePaymentEffect } from './consumptionRole';
 
 // Lote lógico del detalle (#556): lo que el usuario entiende por «lote» es lo
 // que adquirió una compra (o un rendimiento…). El motor FIFO, al traspasar,
@@ -73,6 +73,8 @@ export interface LotUseAgg {
   gain_loss_eur: number | null;
   fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE';
   role: ConsumptionRole;
+  /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
+  fee_payment: FeePaymentEffect | null;
   destination_name: string | null;
 }
 
@@ -180,8 +182,8 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
   for (const c of consumptions) {
     if (!byId.has(c.lot_id)) continue;
     if (c.fiscal_event_type === 'NONE' && takeChild(c)) continue;
-    let role = consumptionRole(c.operation_type, c.tx_asset, c.fiscal_event_type,
-      { consumedAsset: c.lot_asset, feeAsset: c.fee_asset, costAsset: c.cost_asset });
+    const fee = { consumedAsset: c.lot_asset, feeAsset: c.fee_asset, costAsset: c.cost_asset };
+    let role = consumptionRole(c.operation_type, c.tx_asset, c.fiscal_event_type, fee);
     // Comisión de red sumada al coste (#532): sale de un traspaso sin abrir lote.
     if (role === 'traslado' && c.fee_asset === c.lot_asset) role = 'comision_red';
     const key = `${c.tx_id}|${role}`;
@@ -195,6 +197,7 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
       transaction_id: c.tx_id, operation_type: c.operation_type, tx_asset: c.tx_asset, timestamp: c.timestamp,
       tx_wallet_name: c.tx_wallet_name, quantity: c.quantity, gain_loss_eur: c.gain_loss_eur,
       fiscal_event_type: c.fiscal_event_type, role, destination_name: c.destination_name,
+      fee_payment: role === 'comision' ? feePaymentEffect(c.operation_type, c.tx_asset, fee) : null,
     });
   }
   const useList = [...uses.values()].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());

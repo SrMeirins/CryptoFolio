@@ -37,7 +37,7 @@ function stepText(s: LogicalRouteStep): string {
 
 /** Papel de un uso sin repetir el nombre de la operación («Venta · venta»). */
 function roleOfUse(u: LogicalLotUse): string {
-  const role = roleText(u.role, u.destination_name, true, { operation_type: u.operation_type, asset: u.tx_asset })
+  const role = roleText(u.role, u.destination_name, true, u.fee_payment)
   return `${role}${u.fiscal_event_type === 'NONE' ? ', sin efecto fiscal' : ''}`
 }
 

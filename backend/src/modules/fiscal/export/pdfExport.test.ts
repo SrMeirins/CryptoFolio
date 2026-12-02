@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cant, eur, notaPagoComision, pdfBuffer } from './pdfExport';
+import PDFDocument from 'pdfkit';
+import { anchoCelda, cant, COLS_OPERACIONES, eur, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
@@ -41,6 +42,13 @@ describe('pdfExport', () => {
     expect(notaPagoComision(d)).toBe('Pago de comisión: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). '
       + 'En una compra, su valor ya se suma al coste; en una venta, se resta de lo obtenido. Su resultado ya está en el total.');
     expect(paginas(await pdfBuffer(d, ['operaciones'], '13/11/2026'))).toBe(1);
+  });
+
+  it('«Pago de comisión» cabe entero en la columna Tipo, sin puntos suspensivos (#669)', () => {
+    const doc = new PDFDocument();
+    doc.font('Helvetica').fontSize(7.5);
+    const tipo = COLS_OPERACIONES.findIndex(c => c.titulo === 'Tipo');
+    expect(doc.widthOfString('Pago de comisión')).toBeLessThanOrEqual(anchoCelda(COLS_OPERACIONES, tipo));
   });
 
   it('sin pagos de comisión no hay nota', () => {
