@@ -146,16 +146,11 @@ export function ImportsList({ imports, onDelete }: {
             </div>
 
             {/* Tags de resumen */}
-            {(txCount > 0 || resumen.repetidas > 0) && (
+            {txCount > 0 && (
               <div className="px-4 pb-3 flex items-center gap-2 flex-wrap">
                 <span className="text-xs px-2 py-0.5 rounded-lg bg-background-tertiary text-fg-muted flex items-center gap-1">
-                  <Hash size={10} className="text-fg-subtle" /> {resumen.nuevas} {resumen.nuevas === 1 ? 'operación nueva' : 'operaciones nuevas'}
+                  <Hash size={10} className="text-fg-subtle" /> {resumen.nuevas} {resumen.nuevas === 1 ? 'operación vigente' : 'operaciones vigentes'}
                 </span>
-                {resumen.repetidas > 0 && !esRetiradas && (
-                  <span className="text-xs px-2 py-0.5 rounded-lg bg-background-tertiary text-fg-muted">
-                    {resumen.repetidas} {resumen.repetidas === 1 ? 'repetida u omitida' : 'repetidas u omitidas'}
-                  </span>
-                )}
                 {tagCounts.map(t => (
                   <span key={t.label} className={`text-xs px-2 py-0.5 rounded-lg ${t.color}`}>
                     {t.label}

@@ -19,7 +19,7 @@ export function resumenImportacion(imp: ImportRecord): ResumenImportacion {
   if (imp.tipo !== 'retiradas' && repetidas > 0) {
     avisos.push(`${plural(repetidas, 'fila omitida', 'filas omitidas')} (repetidas de otra importación o sin operación)`)
   }
-  if (imp.tipo !== 'retiradas' && nuevas === 0) avisos.push('Sin operaciones vigentes: se borraron o el archivo ya estaba importado')
+  if (imp.tipo !== 'retiradas' && nuevas === 0) avisos.push('Sin operaciones vigentes de este archivo')
   return { nuevas, repetidas, avisos }
 }
 

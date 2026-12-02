@@ -28,8 +28,7 @@ test('el historial muestra nuevas, repetidas y avisos, y deshacer pide confirmac
   await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible()
   const lista = page.getByText('sintetico-binance.csv').first()
   await expect(lista).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('10 operaciones nuevas')).toBeVisible()
-  await expect(page.getByText('4 repetidas u omitidas')).toBeVisible()
+  await expect(page.getByText('10 operaciones vigentes')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Avisos de sintetico-binance.csv' })).toContainText('4 filas omitidas')
   await expect(page.getByRole('link', { name: 'Ver operaciones' })).toBeVisible()
 

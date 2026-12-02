@@ -54,6 +54,8 @@ describe('cobertura enriquecida (#549)', () => {
     const ahora = new Date('2026-12-02T10:00:00Z')
     expect(avisoReimportar('2026-10-01T10:00:00Z', ahora)).toBe('Hace 62 días que no importas: exporta de nuevo para ponerte al día.')
     expect(avisoReimportar('2026-11-20T10:00:00Z', ahora)).toBeNull()
+    expect(avisoReimportar('2026-11-02T10:00:00Z', ahora)).not.toBeNull()
+    expect(avisoReimportar('2026-11-03T10:00:00Z', ahora)).toBeNull()
     expect(avisoReimportar(null, ahora)).toBeNull()
   })
 
