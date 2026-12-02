@@ -8,7 +8,7 @@ const COLOR: Record<Tono, string> = { positivo: 'text-positive', negativo: 'text
 export function ResumenVivo({ resumen, calculando }: { resumen: Resumen; calculando: boolean }) {
   const { cartera, fiscal, avisos } = resumen
   return (
-    <aside aria-label="Resumen en vivo" aria-busy={calculando} className={`space-y-3 md:sticky md:top-0 transition-opacity ${calculando ? 'opacity-60' : ''}`}>
+    <aside aria-label="Resumen en vivo" aria-busy={calculando} className={`space-y-3 md:sticky md:top-0 md:self-start transition-opacity ${calculando ? 'opacity-60' : ''}`}>
       <section className="rounded-xl border border-border bg-background-tertiary/50 p-4 space-y-2">
         <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-subtle">
           <Wallet size={12} aria-hidden="true" /> En tu cartera

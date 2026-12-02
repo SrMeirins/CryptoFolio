@@ -53,4 +53,16 @@ describe('getOperationsByCategory', () => {
   it('devuelve array vacio si una categoria no tiene operaciones (no aplica aqui, pero no debe lanzar)', () => {
     expect(() => getOperationsByCategory('FEE')).not.toThrow();
   });
+
+  it('los textos visibles llevan sus tildes (#551)', () => {
+    const textos = [
+      ...Object.values(CATEGORY_META).flatMap((c) => [c.label, c.description]),
+      ...OPERATION_CATALOG.flatMap((op) => [
+        op.label, op.description, op.helper, op.fiscalHelper, op.example ?? '', op.badge,
+        ...op.fields.flatMap((f) => [f.label, f.hint ?? '', f.placeholder ?? '']),
+      ]),
+    ].join('\n');
+    const sinTilde = /\b(transaccion|automaticamente|historico|recepcion|perdida|descripcion|mineria|donacion|adquisicion|disposicion|comision|interes|envias|espana|calculo|ningun|titulo|economica)\b/i;
+    expect(textos.match(sinTilde)?.[0]).toBeUndefined();
+  });
 });

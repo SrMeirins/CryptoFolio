@@ -7,7 +7,7 @@ export const SPECIAL_OPERATIONS: OperationType[] = [
     label: 'Ignorar',
     description: 'Operación sin efecto fiscal ni en portfolio',
     helper: 'Para operaciones internas del exchange o ajustes de balance sin efecto real.',
-    fiscalHelper: 'Sin efecto fiscal. Queda registrada en el historial pero no genera ningun calculo.',
+    fiscalHelper: 'Sin efecto fiscal. Queda registrada en el historial pero no genera ningún cálculo.',
     fiscalTreatment: 'NO_TAXABLE_EVENT',
     fifoEffect: 'NO_EFFECT',
     badge: 'Sin efecto',
