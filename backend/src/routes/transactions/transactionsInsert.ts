@@ -69,3 +69,18 @@ export async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<s
   );
   return rows[0].id as string;
 }
+
+/** Actualiza la fila `id` con los datos nuevos (la edición, simulada); devuelve el mismo id. */
+export async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Promise<string> {
+  const { rows } = await q.query(
+    `UPDATE transactions SET
+       operation_type = $1::operation_type, timestamp = $2, asset = $3, amount = $4, amount_net = $5,
+       cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
+       wallet_id = $11, destination_wallet_id = $12, notes = $13
+     WHERE id = $14 RETURNING id`,
+    [f.operationType, f.timestamp, f.asset, f.amount, f.amountNet, f.costAsset, f.costAmount, f.pricePerUnit,
+      f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id],
+  );
+  if (rows.length === 0) throw new Error('La operación que se edita no existe');
+  return rows[0].id as string;
+}

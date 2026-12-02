@@ -94,7 +94,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
           <OperationWizard
             titleId={titleId}
             notice={importNotice}
-            initialValues={initialValues}
+            initialValues={wizardResult ? { operationTypeId: wizardResult.operationTypeId, fields: wizardResult.fields } : initialValues}
             original={transaction}
             onComplete={handleWizardComplete}
             onCancel={onClose}

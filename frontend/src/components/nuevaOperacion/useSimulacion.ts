@@ -43,11 +43,15 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
     retry: false,
   })
 
+  const devuelto = original && salida?.asset === 'asset' && original.wallet_id === wallet
+    && original.asset.toUpperCase() === activo && tipo?.id !== 'BUY_CRYPTO' ? Number(original.amount) || 0 : 0
+
   const obsoleta = clave !== (payload ? JSON.stringify(payload) : null)
   return {
     preview: payload && !simulacion.isError ? simulacion.data ?? null : null,
     calculando: !!payload && (obsoleta || simulacion.isFetching),
-    saldo: saldoQ.data?.current ?? null,
+    // Al editar, la operación original ya está en el saldo: se devuelve para no avisar de falta de saldo de más.
+    saldo: saldoQ.data ? saldoQ.data.current + devuelto : null,
     activoSaldo: activo,
   }
 }

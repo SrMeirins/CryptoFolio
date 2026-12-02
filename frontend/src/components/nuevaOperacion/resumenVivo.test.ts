@@ -68,4 +68,9 @@ describe('construirResumen: efecto fiscal', () => {
     const p = preview({ efecto: { gananciaPerdidaEur: 0, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [], faltantes: [{ asset: 'BTC', cantidad: 0.25 }], errores: [] } })
     expect(construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null }).avisos[0]).toContain('0,25 BTC')
   })
+  it('si el motor no pudo simular no enseña la aproximación', () => {
+    const r = construirResumen({ tipo: VENTA, campos: {}, preview: preview({ estimatedGainLoss: 111, efecto: null }), calculando: false, saldo: null })
+    expect(r.fiscal.valor).toBeNull()
+    expect(r.fiscal.detalle).toContain('No se pudo calcular')
+  })
 })

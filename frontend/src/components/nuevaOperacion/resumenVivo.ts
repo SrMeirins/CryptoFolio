@@ -101,6 +101,8 @@ function efectoFiscal(t: OperationType, preview: ManualTxPreview | null, calcula
   }
 
   const efecto = preview.efecto
+  // Sin la simulación del motor no se muestra la aproximación: no coincidiría con lo que se guarda.
+  if (efecto === null) return { titulo, valor: null, tono: 'neutro', detalle: 'No se pudo calcular con el FIFO global ahora mismo. Se calculará al guardar.' }
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
     const g = efecto?.gananciaPerdidaEur ?? preview.estimatedGainLoss
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: t.badge }

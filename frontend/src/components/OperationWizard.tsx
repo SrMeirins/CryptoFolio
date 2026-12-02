@@ -135,12 +135,11 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     tipo: selectedType, campos: fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
   })
 
-  // Atajos del diálogo (#551): Ctrl+Intro guarda y Alt+Flecha izquierda vuelve al paso anterior.
+  // Atajo del diálogo (#551): Ctrl+Intro revisa y guarda.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (step !== 'fields') return
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleComplete() }
-      if (e.key === 'ArrowLeft' && e.altKey && !initialType) { e.preventDefault(); goToStep('type') }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

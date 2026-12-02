@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema } from './transactionsShared';
-import { resolverFilaManual, insertarFilaManual } from './transactionsInsert';
+import { resolverFilaManual, insertarFilaManual, actualizarFilaManual } from './transactionsInsert';
 import { simularEfecto, type EfectoSimulado } from '../../modules/fifo/simulacion';
 
 const router = Router();
@@ -21,7 +21,9 @@ async function simularOperacion(body: unknown, editId: string | null): Promise<E
   try {
     const fila = await resolverFilaManual(datos.data, datos.data.wallet_id);
     return await simularEfecto(async client => {
-      if (editId) await client.query('DELETE FROM transactions WHERE id = $1', [editId]);
+      // Al editar se actualiza la fila (como hace el PUT) y no se borra y reinserta:
+      // conserva su id, sus comisiones enlazadas y el resto de columnas importadas.
+      if (editId) return actualizarFilaManual(client, editId, fila);
       return insertarFilaManual(client, fila);
     });
   } catch (err) {

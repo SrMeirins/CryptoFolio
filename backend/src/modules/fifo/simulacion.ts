@@ -46,6 +46,10 @@ class Deshacer extends Error {
 export async function simularEfecto(preparar: (client: PoolClient) => Promise<string>): Promise<EfectoSimulado> {
   try {
     await db.transaction(async client => {
+      // Una simulación no debe encolarse detrás de una importación ni retener la conexión: si el motor
+      // está ocupado o tarda demasiado, falla y el resumen avisa de que no pudo calcularlo.
+      await client.query(`SET LOCAL lock_timeout = '3s'`);
+      await client.query(`SET LOCAL statement_timeout = '20s'`);
       const id = await preparar(client);
       const resultado = await ejecutarMotor(client);
       const consumos = await client.query(
