@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cant, eur, pdfBuffer } from './pdfExport';
+import { cant, eur, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
 // PDF imprimible (#547): formato de importes y paginación de un ejercicio largo. Datos sintéticos.
 const ev = (i: number): EventoFiscal => ({
-  fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'Venta', activoTransmitido: 'AAA', activoRecibido: null,
+  fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'SELL', activoTransmitido: 'AAA', activoRecibido: 'EUR',
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 0, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 50,
   wallet: 'Uno', txId: `t${i}`, fechaAdquisicion: '2024-01-01', eventId: `e${i}`, comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
 });
 const paginas = (pdf: Buffer) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
 
@@ -31,5 +31,20 @@ describe('pdfExport', () => {
     // ~30 filas por página: 120 operaciones y el resumen caben en 5 páginas como mucho.
     expect(p2).toBeGreaterThanOrEqual(4);
     expect(p2).toBeLessThanOrEqual(6);
+  });
+
+  it('una comisión en BNB sale como «Pago de comisión» con la nota del detalle (#669)', async () => {
+    const venta = { ...ev(0), activoTransmitido: 'XRP' };
+    const bnb = { ...ev(0), eventId: 'b0', activoTransmitido: 'BNB', activoRecibido: null, gananciaPerdidaEur: 2, pagoComision: 'obtenido' as const };
+    const d = construirExport({ year: 2025, eventos: [venta, bnb], rendimientos: [], anios: [{ year: 2025, netoGP: 52, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    expect(d.operaciones.map(o => o.tipo)).toEqual(['Venta', 'Pago de comisión']);
+    expect(notaPagoComision(d)).toBe('Pago de comisión: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). '
+      + 'En una compra, su valor ya se suma al coste; en una venta, se resta de lo obtenido. Su resultado ya está en el total.');
+    expect(paginas(await pdfBuffer(d, ['operaciones'], '13/11/2026'))).toBe(1);
+  });
+
+  it('sin pagos de comisión no hay nota', () => {
+    const d = construirExport({ year: 2025, eventos: [ev(0)], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    expect(notaPagoComision(d)).toBeNull();
   });
 });

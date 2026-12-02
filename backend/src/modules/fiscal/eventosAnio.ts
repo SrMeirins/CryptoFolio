@@ -2,6 +2,7 @@ import { db } from '../../db/client';
 import { localDate } from '../time/localTime';
 import { getAppTimezone } from '../time/appTimezone';
 import { activoRecibido as recibidoDe, getContraprestacion } from './contrapartida';
+import { feePaymentEffect, type FeePaymentEffect } from '../history/consumptionRole';
 import { hayRecompra, type Adquisicion } from './antiRecompra';
 import { getPrecioMomentoEur } from '../prices/momento';
 import { OPS_RENTA_ESPECIE, baseDeRenta, type BaseIrpf } from './clasificacionRentas';
@@ -79,6 +80,12 @@ export interface EventoFiscal {
   valorRecibidoEur: number | null;
   /** Canal de la operación (#543): orden de mercado, Convert, saldos pequeños a BNB o liquidación. */
   canal: CanalOperacion | null;
+  /**
+   * Pago de comisión en un tercer activo (BNB) dentro de una compra o venta
+   * (#669): qué pasa con su valor, con la misma regla que el detalle del
+   * Historial; null en el resto de filas. Solo cambia el rótulo, no el cálculo.
+   */
+  pagoComision: FeePaymentEffect | null;
   permutaWrapStaking: boolean;
   lostSinMotivo: boolean;
   posiblePerdidaDiferida: boolean;
@@ -279,6 +286,7 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         valoracion:               (row.valoracion as CriterioValor | null) ?? null,
         valorEntregadoEur:        row.valoracion === 'mayor' ? parseFloat(row.valor_entregado_eur as string) : null,
         valorRecibidoEur:         row.valoracion === 'mayor' ? parseFloat(row.valor_recibido_eur as string) : null,
+        pagoComision:             feePaymentEffect(opType, txAsset, { consumedAsset: asset, feeAsset: consumo.feeAsset, costAsset }),
         canal:                    canalDe(row.canal as string | null, row.tx_notes as string | null),
         // Binance Convert: la comisión va dentro del tipo de cambio y no se desglosa.
         esConvert:                canalDe(row.canal as string | null, row.tx_notes as string | null) === 'convert',

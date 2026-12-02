@@ -82,6 +82,14 @@ describe('gastos con comisiones en otra moneda (#543)', () => {
     expect(bnb.every(e => e.gastosTransmisionEur === 0)).toBe(true);
   });
 
+  it('el BNB de la comisión en la fila de la venta es un pago de comisión que se resta de lo obtenido (#669)', () => {
+    const venta = eventos.filter(e => e.tipo === 'SELL');
+    expect(venta.find(e => e.activoTransmitido === 'ABC')!.pagoComision).toBeNull();
+    expect(venta.find(e => e.activoTransmitido === 'BNB')!.pagoComision).toBe('obtenido');
+    // La comisión enlazada es su propia operación de comisión, no un pago dentro de la venta.
+    expect(eventos.find(e => e.tipo === 'FEE_EXCHANGE')!.pagoComision).toBeNull();
+  });
+
   it('la compra informa de su comisión al coste en el activo entregado, no en el BNB', async () => {
     const { getEventosAnio } = await import('./eventosAnio');
     const ev2024 = (await getEventosAnio(2024)).fiscalEvents;

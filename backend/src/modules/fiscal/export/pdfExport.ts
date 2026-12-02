@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
 import { fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
+import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
 // blanco, márgenes de impresión, cabecera con el ejercicio y «Página N de M»
@@ -30,6 +31,16 @@ export const cant = (n: number) => miles(n, 8, 0);
 type Alin = 'left' | 'right';
 interface ColPdf { titulo: string; ancho: number; alin?: Alin }
 type Celda = { texto: string; color?: string; negrita?: boolean };
+
+/**
+ * Nota bajo la tabla de Operaciones si alguna fila es un pago de comisión
+ * (#669), con el mismo texto que el detalle del Historial; null si no hay.
+ */
+export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | null {
+  if (!d.operaciones.some(o => o.pagoComision)) return null;
+  return `${ROTULO_PAGO_COMISION}: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). `
+    + `En una compra, ${NOTA_PAGO_COMISION.coste}; en una venta, ${NOTA_PAGO_COMISION.obtenido}. Su resultado ya está en el total.`;
+}
 
 export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generado: string): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: M, bufferPages: true, info: { Title: `Informe fiscal ${d.year}`, Creator: 'CryptoFolio' } });
@@ -131,6 +142,12 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
         { texto: o.revisar ? 'Revisar' : o.clave, color: o.revisar ? C_NEG : undefined }, { texto: o.descripcion },
         { texto: eur(o.valorTransmision) }, { texto: eur(o.gastosTransmision) }, { texto: eur(o.valorAdquisicion) }, { texto: eur(o.gastosAdquisicion) }, imp(o.resultado),
       ]), [{ texto: 'Total' }, ...Array(11).fill({ texto: '' }), imp(r.neto)]);
+      const nota = notaPagoComision(d);
+      if (nota) {
+        espacio(ROW * 2);
+        doc.font('Helvetica').fontSize(7.5).fillColor(C_MUTED).text(nota, M, y, { width: W });
+        y = doc.y + 8;
+      }
     } else if (s === 'rendimientos') {
       tabla([
         { titulo: 'Fecha', ancho: 0.8 }, { titulo: 'Tipo', ancho: 1.2 }, { titulo: 'Base', ancho: 0.7 }, { titulo: 'Activo', ancho: 0.8 },

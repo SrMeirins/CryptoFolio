@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumptionRole } from './consumptionRole';
+import { consumptionRole, feePaymentEffect } from './consumptionRole';
 
 // Papel de cada consumo FIFO (#405).
 describe('consumptionRole (#405)', () => {
@@ -48,5 +48,24 @@ describe('consumptionRole (#405)', () => {
     expect(consumptionRole('BUY', 'XRP', 'GAIN', { consumedAsset: 'USDT', feeAsset: 'USDT', costAsset: 'USDT' })).toBe('permuta');
     // Sin efecto fiscal sigue siendo reubicación.
     expect(consumptionRole('SELL', 'XRP', 'NONE', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('reubicacion');
+  });
+});
+
+// Efecto del pago de comisión (#669): la misma regla para el detalle, Fiscal y el PDF.
+describe('feePaymentEffect (#669)', () => {
+  it('compra: se suma al coste; venta y compra de fiat: se resta de lo obtenido', () => {
+    expect(feePaymentEffect('BUY', 'XRP', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'USDT' })).toBe('coste');
+    expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'EUR' })).toBe('obtenido');
+    expect(feePaymentEffect('BUY', 'EUR', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: 'XRP' })).toBe('obtenido');
+  });
+
+  it('sin pago de comisión aparte: null', () => {
+    // Lo que entrega el par.
+    expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'XRP', feeAsset: 'BNB', costAsset: 'EUR' })).toBeNull();
+    expect(feePaymentEffect('BUY', 'XRP', { consumedAsset: 'USDT', feeAsset: 'BNB', costAsset: 'USDT' })).toBeNull();
+    // Comisión en el propio activo del par, sin comisión o en otra operación.
+    expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'XRP', feeAsset: 'XRP', costAsset: 'EUR' })).toBeNull();
+    expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'BNB', feeAsset: null, costAsset: 'EUR' })).toBeNull();
+    expect(feePaymentEffect('FEE_EXCHANGE', 'BNB', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: null })).toBeNull();
   });
 });
