@@ -5,11 +5,11 @@ import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 // Datos de exportación (#547). Eventos sintéticos; tipos por defecto.
 const TIPOS = [19, 21, 23, 27, 30];
 const ev = (p: Partial<EventoFiscal>): EventoFiscal => ({
-  fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'Venta', activoTransmitido: 'AAA', activoRecibido: null,
+  fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'SELL', activoTransmitido: 'AAA', activoRecibido: 'EUR',
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 1, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 49,
   wallet: 'Uno', txId: 't1', fechaAdquisicion: '2024-01-01', eventId: 'e1', comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
   ...p,
 });
 const rend = (p: Partial<Rendimiento>): Rendimiento => ({
@@ -48,6 +48,22 @@ describe('construirExport', () => {
     const c = datos.compensacion[0];
     expect(c.aplicadaEnEjercicio + c.pendiente).toBeCloseTo(100, 2);
     expect(datos.resumen.cuota).toBeCloseTo(datos.resumen.baseAhorro * 0.19, 2);
+  });
+
+  it('el BNB de la comisión es su propia fila «Pago de comisión», con los mismos totales (#669)', () => {
+    // Venta de XRP por EUR con la comisión en BNB: dos consumos de la misma transacción.
+    const venta = [
+      ev({ eventId: 'x1', txId: 'v1', activoTransmitido: 'XRP', cantidadTransmitida: 100, gananciaPerdidaEur: 30 }),
+      ev({ eventId: 'x2', txId: 'v1', activoTransmitido: 'BNB', activoRecibido: null, cantidadTransmitida: 0.01,
+        valorTransmisionEur: 6, gastosTransmisionEur: 0, valorAdquisicionEur: 4, gananciaPerdidaEur: 2, pagoComision: 'obtenido' }),
+    ];
+    const d = construirExport({ year: 2025, eventos: venta, tipos: TIPOS, rendimientos: [], anios: [{ year: 2025, netoGP: 32, rendimientos: 0 }] });
+    expect(d.operaciones.map(o => [o.activo, o.tipo, o.cantidad, o.pagoComision])).toEqual([
+      ['XRP', 'Venta', 100, null], ['BNB', 'Pago de comisión', 0.01, 'obtenido'],
+    ]);
+    // Las cifras son las de los lotes: agrupar por activo no cambia ganancias ni neto.
+    expect(d.resumen).toMatchObject({ ganancias: 32, perdidas: 0, neto: 32 });
+    expect(d.activos.map(a => [a.activo, a.neto])).toEqual([['XRP', 30], ['BNB', 2]]);
   });
 
   it('fechas en DD/MM/AAAA', () => {

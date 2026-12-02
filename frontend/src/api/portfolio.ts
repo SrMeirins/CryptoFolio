@@ -466,6 +466,9 @@ export interface OriginalRows {
 }
 
 /** Papel de un consumo FIFO (#405), espejo de modules/history/consumptionRole.ts. */
+/** Qué pasa con el valor de un pago de comisión (#669), calculado en modules/history/consumptionRole.ts. */
+export type FeePaymentEffect = 'coste' | 'obtenido'
+
 export type ConsumptionRole =
   | 'traslado' | 'comision_red' | 'venta' | 'permuta' | 'comision' | 'perdida' | 'donacion'
   | 'devolucion_margen' | 'intereses_margen' | 'reubicacion' | 'otro'
@@ -481,6 +484,8 @@ export interface TransactionDetail {
       fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
       /** Papel del consumo en esta operación y destino de un traslado (#405). */
       role: ConsumptionRole; destination_name: string | null
+      /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
+      fee_payment?: FeePaymentEffect | null
       /** Vida del lote consumido (#556): cantidad y todas las operaciones que lo usaron, esta incluida. */
       lot: LotLife
     }[]
@@ -524,6 +529,8 @@ export interface LogicalLotUse {
   transaction_id: string; operation_type: string; tx_asset: string | null; timestamp: string
   tx_wallet_name: string | null; quantity: number; gain_loss_eur: number | null
   fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+  /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
+  fee_payment?: FeePaymentEffect | null
 }
 
 /** Lote lógico (#556): lo que adquirió una operación, esté donde esté. */

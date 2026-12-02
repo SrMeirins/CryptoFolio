@@ -2,12 +2,14 @@ import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 import { baseAhorro, compensarPerdidas, type AnioFiscal } from '../compensacion';
 import { calcularIrpfAhorro } from '../irpf';
 import type { Escala } from '../escalasAhorro';
+import type { FeePaymentEffect } from '../../history/consumptionRole';
+import { rotuloTipoFiscal } from '../tipoFiscal';
 
 // Datos de una exportación fiscal (#547), comunes a CSV, Renta Web, Excel y
 // PDF: así los totales de cada formato son los mismos y coinciden con la
-// pantalla. Función pura. Las operaciones se agrupan por transacción como en
-// la tabla de Operaciones (una venta que consume varios lotes es una fila);
-// el detalle por lote va en «Lotes FIFO».
+// pantalla. Función pura. Las operaciones se agrupan por transacción y activo
+// como en la tabla de Operaciones (una venta que consume varios lotes es una
+// fila, y el BNB de su comisión, otra, #669); el detalle por lote va en «Lotes FIFO».
 
 export const SECCIONES = ['resumen', 'compensacion', 'activos', 'operaciones', 'rendimientos', 'lotes'] as const;
 export type Seccion = typeof SECCIONES[number];
@@ -31,7 +33,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface OperacionExport {
   fecha: string;
+  /** Rótulo en castellano, el mismo que la pantalla (#669). */
   tipo: string;
+  /** Pago de comisión en un tercer activo: qué pasa con su valor (#669); null en el resto. */
+  pagoComision: FeePaymentEffect | null;
   activo: string;
   cantidad: number;
   wallet: string;
@@ -108,10 +113,11 @@ export function construirExport(e: {
   anios: readonly AnioFiscal[];
   tipos: readonly number[] | Escala;
 }): DatosExport {
-  // Operaciones: una fila por transacción, sumando sus lotes.
-  const porTx = new Map<string, OperacionExport>();
+  // Operaciones: una fila por transacción y activo, sumando sus lotes.
+  const porTxActivo = new Map<string, OperacionExport>();
   for (const ev of e.eventos) {
-    const op = porTx.get(ev.txId);
+    const clave = `${ev.txId}|${ev.activoTransmitido}`;
+    const op = porTxActivo.get(clave);
     if (op) {
       op.cantidad += ev.cantidadTransmitida;
       op.valorTransmision += ev.valorTransmisionEur;
@@ -122,8 +128,8 @@ export function construirExport(e: {
       op.lotes += 1;
       op.revisar ||= ev.contrapartidaRevisar;
     } else {
-      porTx.set(ev.txId, {
-        fecha: ev.fecha, tipo: ev.tipo, activo: ev.activoTransmitido, cantidad: ev.cantidadTransmitida, wallet: ev.wallet,
+      porTxActivo.set(clave, {
+        fecha: ev.fecha, tipo: rotuloTipoFiscal(ev), pagoComision: ev.pagoComision, activo: ev.activoTransmitido, cantidad: ev.cantidadTransmitida, wallet: ev.wallet,
         canal: ev.canal ? CANAL[ev.canal] ?? '' : '', clave: ev.contrapartidaClave, descripcion: ev.contrapartidaDescripcion,
         revisar: ev.contrapartidaRevisar,
         valorTransmision: ev.valorTransmisionEur, gastosTransmision: ev.gastosTransmisionEur,
@@ -132,7 +138,7 @@ export function construirExport(e: {
       });
     }
   }
-  const operaciones = [...porTx.values()].map(o => ({
+  const operaciones = [...porTxActivo.values()].map(o => ({
     ...o,
     valorTransmision: round2(o.valorTransmision), gastosTransmision: round2(o.gastosTransmision),
     valorAdquisicion: round2(o.valorAdquisicion), gastosAdquisicion: round2(o.gastosAdquisicion), resultado: round2(o.resultado),

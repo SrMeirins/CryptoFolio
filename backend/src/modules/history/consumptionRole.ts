@@ -36,13 +36,30 @@ function isThirdAssetFee(operationType: string, asset: string | null, fee: FeeCo
   return false;
 }
 
+/** Qué pasa con el valor de un pago de comisión en un tercer activo (#669). */
+export type FeePaymentEffect = 'coste' | 'obtenido';
+
+/**
+ * Efecto de un pago de comisión, como lo aplica el FIFO: en una adquisición de
+ * cripto (comprar cripto, o vender fiat por cripto) se suma al coste de lo
+ * recibido; en una transmisión por dinero o por otra cripto (vender cripto, o
+ * comprar fiat entregando cripto), se resta de lo obtenido. null si el
+ * consumo no es un pago de comisión. Es la misma regla que el papel
+ * «comision» del detalle, para que el detalle, Fiscal y el PDF digan lo mismo.
+ */
+export function feePaymentEffect(operationType: string, asset: string | null, fee: FeeContext): FeePaymentEffect | null {
+  if (!isThirdAssetFee(operationType, asset, fee)) return null;
+  const fiat = !!asset && has(FIAT_ASSETS, asset);
+  return has(BUY_TYPES, operationType) !== fiat ? 'coste' : 'obtenido';
+}
+
 export function consumptionRole(operationType: string, asset: string | null, fiscalEvent: string, fee?: FeeContext): ConsumptionRole {
   const fiscal = fiscalEvent !== 'NONE';
   if (MOVES.has(operationType)) return fiscal ? 'comision_red' : 'traslado';
   if (operationType === 'MARGIN_REPAY') return fiscal ? 'intereses_margen' : 'devolucion_margen';
   // Sin efecto fiscal sigue siendo una reubicación, también en el activo de la comisión.
   if (!fiscal && DISPOSALS(operationType)) return 'reubicacion';
-  if (fee && isThirdAssetFee(operationType, asset, fee)) return 'comision';
+  if (fee && feePaymentEffect(operationType, asset, fee)) return 'comision';
   if (has(SELL_TYPES, operationType)) return 'venta';
   // Comprar fiat entregando cripto es una venta; comprar cripto con cripto, una permuta.
   if (has(BUY_TYPES, operationType)) return asset && has(FIAT_ASSETS, asset) ? 'venta' : 'permuta';

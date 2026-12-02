@@ -25,7 +25,7 @@ export function TarjetaOperacion({ fila }: { fila: FilaTabla }) {
   return (
     <li className="px-4 py-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-xs text-fg-muted"><FechaCell e={o} /><TypeBadge tipo={o.tipo} recibido={o.activoRecibido} /></span>
+        <span className="flex items-center gap-2 text-xs text-fg-muted"><FechaCell e={o} /><TypeBadge e={o} /></span>
         <span className="inline-flex items-center gap-1 mono text-sm font-semibold"><EventWarnings e={o} /><Resultado gp={o.gananciaPerdidaEur ?? 0} /></span>
       </div>
       <div className="flex items-center justify-between gap-2">

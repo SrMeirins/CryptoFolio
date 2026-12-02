@@ -63,7 +63,7 @@ export function FilaMicro({ grupo, columnas, densidad }: {
             <ul id={`${uid}-ops`} className="divide-y divide-border/60 rounded-lg border border-border text-xs">
               {grupo.operaciones.map(o => (
                 <li key={o.txId} className="flex items-center gap-3 px-3 py-1.5">
-                  <TypeBadge tipo={o.tipo} recibido={o.activoRecibido} />
+                  <TypeBadge e={o} />
                   <span className="flex-1 text-fg-muted">{parTexto(o)}</span>
                   <span className="mono text-fg-muted">{formatEur(o.valorTransmisionEur)}</span>
                   <span className="mono font-medium w-20 text-right"><Resultado gp={o.gananciaPerdidaEur ?? 0} /></span>

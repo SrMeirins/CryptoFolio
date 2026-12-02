@@ -45,6 +45,9 @@ beforeAll(async () => {
   const venta = await tx('SELL', '2025-03-01T00:00:00Z', 'ABC', 9.9,
     { cost_asset: 'USDT', cost_amount: 1500, fee_asset: 'BNB', fee_amount: 0.02 });
   await tx('FEE_EXCHANGE', '2025-03-01T00:00:00Z', 'BNB', 0.01, { linked_tx_id: venta });
+  // 2026 (#669): compra de DEF con USDT y vender EUR por DEF, las dos con la comisión en BNB.
+  await tx('BUY', '2026-01-10T00:00:00Z', 'DEF', 5, { cost_asset: 'USDT', cost_amount: 100, fee_asset: 'BNB', fee_amount: 0.01 });
+  await tx('SELL', '2026-01-11T00:00:00Z', 'EUR', 50, { cost_asset: 'DEF', cost_amount: 2, fee_asset: 'BNB', fee_amount: 0.01 });
 
   const { runFifoEngine } = await import('../fifo/engine');
   expect((await runFifoEngine()).errors).toEqual([]);
@@ -80,6 +83,23 @@ describe('gastos con comisiones en otra moneda (#543)', () => {
     const bnb = eventos.filter(e => e.activoTransmitido === 'BNB');
     expect(bnb.map(e => e.valorTransmisionEur).sort((a, b) => a - b)).toEqual([5, 10]);
     expect(bnb.every(e => e.gastosTransmisionEur === 0)).toBe(true);
+  });
+
+  it('el BNB de la comisión en la fila de la venta es un pago de comisión que se resta de lo obtenido (#669)', () => {
+    const venta = eventos.filter(e => e.tipo === 'SELL');
+    expect(venta.find(e => e.activoTransmitido === 'ABC')!.pagoComision).toBeNull();
+    expect(venta.find(e => e.activoTransmitido === 'BNB')!.pagoComision).toBe('obtenido');
+    // La comisión enlazada es su propia operación de comisión, no un pago dentro de la venta.
+    expect(eventos.find(e => e.tipo === 'FEE_EXCHANGE')!.pagoComision).toBeNull();
+  });
+
+  it('el BNB de la comisión de una compra, y de vender euros por cripto, se suma al coste (#669)', async () => {
+    const { getEventosAnio } = await import('./eventosAnio');
+    const ev2026 = (await getEventosAnio(2026)).fiscalEvents;
+    const bnb = ev2026.filter(e => e.activoTransmitido === 'BNB');
+    expect(bnb.map(e => [e.tipo, e.pagoComision])).toEqual([['BUY', 'coste'], ['SELL', 'coste']]);
+    // Lo que entrega la compra (USDT) no es un pago de comisión.
+    expect(ev2026.filter(e => e.activoTransmitido === 'USDT').every(e => e.pagoComision === null)).toBe(true);
   });
 
   it('la compra informa de su comisión al coste en el activo entregado, no en el BNB', async () => {

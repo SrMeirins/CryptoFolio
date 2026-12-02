@@ -34,8 +34,8 @@ const TONE_CLASS: Record<FiscalTone, string> = {
   other:  'bg-background-tertiary text-fg-muted',
 }
 
-export function TypeBadge({ tipo, recibido }: { tipo: string; recibido: string | null }) {
-  const type = fiscalTypeLabel(tipo, recibido)
+export function TypeBadge({ e }: { e: Pick<FiscalEvent, 'tipo' | 'activoRecibido' | 'pagoComision'> }) {
+  const type = fiscalTypeLabel(e.tipo, e.activoRecibido, e.pagoComision)
   return <span className={`text-[11px] px-1.5 py-0.5 rounded-lg whitespace-nowrap ${TONE_CLASS[type.tone]}`}>{type.label}</span>
 }
 
@@ -44,7 +44,7 @@ export function FechaCell({ e }: { e: Pick<FiscalEvent, 'fecha' | 'fechaHora'> }
 }
 
 /** Par «BTC por EUR» con el icono del activo transmitido (#543). */
-export function ParCell({ e }: { e: Pick<FiscalEvent, 'activoTransmitido' | 'activoRecibido' | 'tipo'> }) {
+export function ParCell({ e }: { e: Pick<FiscalEvent, 'activoTransmitido' | 'activoRecibido' | 'tipo' | 'pagoComision'> }) {
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap min-w-0">
       <CryptoIcon symbol={e.activoTransmitido} size={16} />

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
 import { fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
+import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
 // blanco, márgenes de impresión, cabecera con el ejercicio y «Página N de M»
@@ -31,6 +32,27 @@ type Alin = 'left' | 'right';
 interface ColPdf { titulo: string; ancho: number; alin?: Alin }
 type Celda = { texto: string; color?: string; negrita?: boolean };
 
+/** Ancho útil de una celda: el de la tabla repartido por pesos, menos el relleno. */
+export const anchoCelda = (cols: readonly ColPdf[], i: number) => cols[i].ancho * W / cols.reduce((s, c) => s + c.ancho, 0) - 6;
+
+// Tipo con sitio para «Pago de comisión» entero (#669), a costa de la contraprestación.
+export const COLS_OPERACIONES: readonly ColPdf[] = [
+  { titulo: 'Fecha', ancho: 0.8 }, { titulo: 'Tipo', ancho: 1.1 }, { titulo: 'Activo', ancho: 0.7 }, { titulo: 'Cantidad', ancho: 1, alin: 'right' },
+  { titulo: 'Wallet', ancho: 1.2 }, { titulo: 'Canal', ancho: 0.8 }, { titulo: 'Clave', ancho: 0.6 }, { titulo: 'Contraprestación', ancho: 1.1 },
+  { titulo: 'V. transmisión', ancho: 1, alin: 'right' }, { titulo: 'G. transm.', ancho: 0.8, alin: 'right' },
+  { titulo: 'V. adquisición', ancho: 1, alin: 'right' }, { titulo: 'G. adq.', ancho: 0.8, alin: 'right' }, { titulo: 'Resultado', ancho: 1, alin: 'right' },
+];
+
+/**
+ * Nota bajo la tabla de Operaciones si alguna fila es un pago de comisión
+ * (#669), con el mismo texto que el detalle del Historial; null si no hay.
+ */
+export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | null {
+  if (!d.operaciones.some(o => o.pagoComision)) return null;
+  return `${ROTULO_PAGO_COMISION}: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). `
+    + `En una compra, ${NOTA_PAGO_COMISION.coste}; en una venta, ${NOTA_PAGO_COMISION.obtenido}. Su resultado ya está en el total.`;
+}
+
 export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generado: string): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: M, bufferPages: true, info: { Title: `Informe fiscal ${d.year}`, Creator: 'CryptoFolio' } });
   const trozos: Buffer[] = [];
@@ -51,7 +73,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     y += 6;
   };
 
-  const tabla = (cols: ColPdf[], filas: Celda[][], total?: Celda[]) => {
+  const tabla = (cols: readonly ColPdf[], filas: Celda[][], total?: Celda[]) => {
     const escala = W / cols.reduce((s, c) => s + c.ancho, 0);
     const anchos = cols.map(c => c.ancho * escala);
     const cabecera = () => {
@@ -121,16 +143,17 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
       ], d.activos.map(a => [{ texto: a.activo }, { texto: String(a.operaciones) }, imp(a.ganancias), imp(a.perdidas), imp(a.neto)]),
       [{ texto: 'Total' }, { texto: String(r.operaciones) }, imp(r.ganancias), imp(r.perdidas), imp(r.neto)]);
     } else if (s === 'operaciones') {
-      tabla([
-        { titulo: 'Fecha', ancho: 0.8 }, { titulo: 'Tipo', ancho: 0.9 }, { titulo: 'Activo', ancho: 0.7 }, { titulo: 'Cantidad', ancho: 1, alin: 'right' },
-        { titulo: 'Wallet', ancho: 1.2 }, { titulo: 'Canal', ancho: 0.8 }, { titulo: 'Clave', ancho: 0.6 }, { titulo: 'Contraprestación', ancho: 1.3 },
-        { titulo: 'V. transmisión', ancho: 1, alin: 'right' }, { titulo: 'G. transm.', ancho: 0.8, alin: 'right' },
-        { titulo: 'V. adquisición', ancho: 1, alin: 'right' }, { titulo: 'G. adq.', ancho: 0.8, alin: 'right' }, { titulo: 'Resultado', ancho: 1, alin: 'right' },
-      ], d.operaciones.map(o => [
+      tabla(COLS_OPERACIONES, d.operaciones.map(o => [
         { texto: fechaEs(o.fecha) }, { texto: o.tipo }, { texto: o.activo }, { texto: cant(o.cantidad) }, { texto: o.wallet }, { texto: o.canal },
         { texto: o.revisar ? 'Revisar' : o.clave, color: o.revisar ? C_NEG : undefined }, { texto: o.descripcion },
         { texto: eur(o.valorTransmision) }, { texto: eur(o.gastosTransmision) }, { texto: eur(o.valorAdquisicion) }, { texto: eur(o.gastosAdquisicion) }, imp(o.resultado),
       ]), [{ texto: 'Total' }, ...Array(11).fill({ texto: '' }), imp(r.neto)]);
+      const nota = notaPagoComision(d);
+      if (nota) {
+        espacio(ROW * 2);
+        doc.font('Helvetica').fontSize(7.5).fillColor(C_MUTED).text(nota, M, y, { width: W });
+        y = doc.y + 8;
+      }
     } else if (s === 'rendimientos') {
       tabla([
         { titulo: 'Fecha', ancho: 0.8 }, { titulo: 'Tipo', ancho: 1.2 }, { titulo: 'Base', ancho: 0.7 }, { titulo: 'Activo', ancho: 0.8 },

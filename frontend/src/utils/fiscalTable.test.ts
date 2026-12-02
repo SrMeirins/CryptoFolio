@@ -20,6 +20,12 @@ describe('fiscalTypeLabel', () => {
     expect(fiscalTypeLabel('BUY', 'BBB')).toEqual({ label: 'Permuta', tone: 'swap' })
     expect(fiscalTypeLabel('FEE_EXCHANGE', null)).toEqual({ label: 'Comisión', tone: 'fee' })
   })
+  it('el BNB que paga la comisión de una compra o una venta es un pago de comisión (#669)', () => {
+    expect(fiscalTypeLabel('SELL', null, 'obtenido')).toEqual({ label: 'Pago de comisión', tone: 'fee' })
+    expect(fiscalTypeLabel('BUY', null, 'coste')).toEqual({ label: 'Pago de comisión', tone: 'fee' })
+    // Sin la marca del backend, la fila sigue con su tipo.
+    expect(fiscalTypeLabel('SELL', null, null)).toEqual({ label: 'Venta', tone: 'sale' })
+  })
 })
 
 describe('fechas', () => {

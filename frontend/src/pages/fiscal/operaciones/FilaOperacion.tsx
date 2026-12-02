@@ -43,13 +43,13 @@ export function FilaOperacion({ op, columnas, densidad }: {
         <td className={`px-2.5 ${p} min-w-[10rem]`}>
           {/* Cómoda: el tipo en la segunda línea, con la wallet y los lotes; compacta: delante del par. */}
           <span className="flex items-center gap-1.5 min-w-0">
-            {ver('tipo') && densidad === 'compacta' && <TypeBadge tipo={op.tipo} recibido={op.activoRecibido} />}
+            {ver('tipo') && densidad === 'compacta' && <TypeBadge e={op} />}
             <ParCell e={op} />
             {densidad === 'compacta' && <IconoNota op={op} />}
           </span>
           {densidad === 'comoda' && (
             <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-1 text-[11px] text-fg-subtle">
-              {ver('tipo') && <TypeBadge tipo={op.tipo} recibido={op.activoRecibido} />}
+              {ver('tipo') && <TypeBadge e={op} />}
               <span className="whitespace-nowrap">{op.wallet}{op.lotes.length > 1 && ` · ${op.lotes.length} lotes`}</span>
               <ChipCanal op={op} />
               <ChipComision op={op} />
