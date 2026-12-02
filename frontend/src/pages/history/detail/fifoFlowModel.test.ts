@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDetail } from '../../../api/portfolio'
-import { flowDestinations, flowSummary, lotOrigin } from './fifoFlow'
+import { flowDestinations, flowSummary, lotOrigin } from './fifoFlowModel'
 
 // Modelo del diagrama FIFO (#556), con datos sintéticos.
 type Fifo = TransactionDetail['fifo']

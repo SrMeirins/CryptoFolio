@@ -5,11 +5,11 @@ import { Notice, Tooltip } from '../../../components/ui'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
 import { fmtDate } from '../helpers'
-import { lotAnchor } from './fifoFlow'
+import { lotAnchor } from './fifoFlowModel'
 import { roleText, signedEur } from './fifoText'
 import { feeGroupText, lotLifeTitle, lotSegments, splitLotLines, thisOperationText, usageText, usedPercentText, type LotSegment, type RouteLine } from './lotLifeText'
 import { OpLink } from './OpLink'
-import { segmentShares } from './unitBar'
+import { segmentShares } from './unitBarModel'
 
 // Vida del lote (#556): una tarjeta por compra original (lote lógico). Los
 // lotes que el motor FIFO abre al traspasar o reubicar se funden en ella. La

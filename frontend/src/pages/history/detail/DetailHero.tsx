@@ -7,7 +7,7 @@ import { accountLabel, explainOperation } from './explainOperation'
 import { operationFigures, type Figure } from './operationFigures'
 import { operationSummary, type Verdict } from './operationSummary'
 import { UnitBar } from './UnitBar'
-import { unitBars } from './unitBar'
+import { unitBars } from './unitBarModel'
 
 // Cabecera del detalle (#556): la ruta de wallets en chips, una cifra
 // protagonista según el tipo (veredicto), la frase que explica qué pasó, las

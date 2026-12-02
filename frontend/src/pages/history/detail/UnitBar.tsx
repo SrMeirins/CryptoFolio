@@ -1,6 +1,6 @@
 import { formatAmount } from '../../../utils/format'
 import { FATE_FILL, FATE_LABEL } from './fate'
-import { segmentShares, type UnitBarModel } from './unitBar'
+import { segmentShares, type UnitBarModel } from './unitBarModel'
 
 // Barra de unidades (#556): un tramo por destino con su leyenda. La barra es
 // una imagen con su descripción; la leyenda repite cada cifra en texto.

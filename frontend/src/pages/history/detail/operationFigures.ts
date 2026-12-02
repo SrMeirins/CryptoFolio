@@ -3,7 +3,7 @@ import { opMetaOf } from '../../../constants/operations'
 import { formatAmount } from '../../../utils/format'
 import { quantity } from './explainOperation'
 import { preciseEur, signedEur } from './fifoText'
-import { fiscalTotals, transmittedAsset } from './fiscalBreakdown'
+import { fiscalTotals, transmittedAsset } from './fiscalBreakdownModel'
 
 // Cifras de la cabecera del detalle (#556): qué representa cada una en ese
 // tipo de operación, con su ayuda, y la línea que las relaciona. Donde un

@@ -4,7 +4,7 @@ import { Notice } from '../../../components/ui'
 import { formatAmount } from '../../../utils/format'
 import { fmtDate } from '../helpers'
 import { preciseEur, signedEur } from './fifoText'
-import { blockTitle, breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, type FiscalTotals } from './fiscalBreakdown'
+import { blockTitle, breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, type FiscalTotals } from './fiscalBreakdownModel'
 import { waterfall } from './waterfall'
 
 // Cálculo fiscal desglosado del detalle (#556), como lo pide la Renta y en

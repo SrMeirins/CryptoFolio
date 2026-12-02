@@ -1,7 +1,7 @@
 import type { ConsumptionRole, TransactionDetail } from '../../../api/portfolio'
 import { formatAmount } from '../../../utils/format'
 import { fateOf, type Fate } from './fate'
-import { flowDestinationIndex, type FlowDestination } from './fifoFlow'
+import { flowDestinationIndex, type FlowDestination } from './fifoFlowModel'
 
 // Enlaces del diagrama de flujo FIFO (#556): una tarjeta por lote del que salen
 // unidades, con lo que va a cada destino. Cada enlace es una cinta del

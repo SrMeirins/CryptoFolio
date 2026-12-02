@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FiscalBreakdownRow } from '../../../api/portfolio'
-import { blockTitle, breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, transmittedAsset } from './fiscalBreakdown'
+import { blockTitle, breakdownMatches, byAssetGroups, fiscalTotals, roundingDiffers, transmittedAsset } from './fiscalBreakdownModel'
 
 // Desglose fiscal del detalle (#556), con datos sintéticos.
 const row = (o: Partial<FiscalBreakdownRow>): FiscalBreakdownRow => ({

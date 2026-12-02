@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDetail } from '../../../api/portfolio'
-import { flowDestinations } from './fifoFlow'
+import { flowDestinations } from './fifoFlowModel'
 import { destFate, flowSources } from './flowLinks'
 
 // Tarjetas y enlaces del diagrama de flujo FIFO (#556), con datos sintéticos.

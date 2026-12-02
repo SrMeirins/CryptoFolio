@@ -1,4 +1,4 @@
-import type { FiscalTotals } from './fiscalBreakdown'
+import type { FiscalTotals } from './fiscalBreakdownModel'
 
 // Cascada del cálculo fiscal (#556): el valor de transmisión y lo que se le
 // resta hasta llegar al resultado, como barras sobre una misma escala. Una

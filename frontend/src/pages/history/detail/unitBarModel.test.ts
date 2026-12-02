@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TransactionDetail } from '../../../api/portfolio'
-import { segmentShares, unitBars } from './unitBar'
+import { segmentShares, unitBars } from './unitBarModel'
 
 // Barra de unidades de la cabecera (#556), con datos sintéticos.
 type Fifo = TransactionDetail['fifo']
