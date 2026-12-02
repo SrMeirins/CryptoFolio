@@ -10,6 +10,15 @@ export const ROLE_LABELS: Record<ConsumptionRole, string> = {
   reubicacion: 'Reubicación sin efecto fiscal', otro: 'Otro',
 }
 
+/** Qué pasa con el valor de un pago de comisión (#556), espejo de modules/history/consumptionRole.ts. */
+export type FeePaymentEffect = 'coste' | 'obtenido'
+
+/** Texto de cada efecto, común al detalle, a Fiscal y al PDF (#669). */
+export const FEE_PAYMENT_NOTES: Record<FeePaymentEffect, string> = {
+  coste: 'su valor ya se suma al coste',
+  obtenido: 'se resta de lo obtenido',
+}
+
 const BUYS = new Set(['BUY', 'BUY_FIAT', 'BUY_CRYPTO'])
 const SELLS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO'])
 
@@ -19,8 +28,8 @@ const SELLS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO'])
  * cripto) se resta de lo obtenido; en una compra, se suma al coste.
  */
 export function feePaymentNote(operationType: string, asset?: string | null): string | null {
-  if (SELLS.has(operationType)) return 'se resta de lo obtenido'
-  if (BUYS.has(operationType)) return asset && FIAT_CURRENCIES.has(asset.toUpperCase()) ? 'se resta de lo obtenido' : 'su valor ya se suma al coste'
+  if (SELLS.has(operationType)) return FEE_PAYMENT_NOTES.obtenido
+  if (BUYS.has(operationType)) return FEE_PAYMENT_NOTES[asset && FIAT_CURRENCIES.has(asset.toUpperCase()) ? 'obtenido' : 'coste']
   return null
 }
 

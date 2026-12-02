@@ -57,9 +57,9 @@ export function sinEfecto(o: Pick<FiscalEvent, 'gananciaPerdidaEur' | 'valorTran
 }
 
 /** «BTC por EUR», «ETH por USDC»; sin contrapartida, el destino según el tipo («BNB en comisión»). */
-export function parTexto(o: Pick<FiscalEvent, 'activoTransmitido' | 'activoRecibido' | 'tipo'>): string {
+export function parTexto(o: Pick<FiscalEvent, 'activoTransmitido' | 'activoRecibido' | 'tipo' | 'pagoComision'>): string {
   if (o.activoRecibido) return `${o.activoTransmitido} por ${o.activoRecibido}`
-  const tone = fiscalTypeLabel(o.tipo, o.activoRecibido).tone
+  const tone = fiscalTypeLabel(o.tipo, o.activoRecibido, o.pagoComision).tone
   return tone === 'fee' ? `${o.activoTransmitido} en comisión` : tone === 'margin' ? `${o.activoTransmitido} en margen` : o.activoTransmitido
 }
 

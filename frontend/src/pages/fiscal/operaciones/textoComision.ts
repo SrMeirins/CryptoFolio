@@ -1,5 +1,6 @@
 import { formatEur, formatNumber } from '../../../utils/format'
-import { fiscalTypeLabel } from '../../../utils/fiscalTable'
+import { fiscalTypeLabel, PAGO_COMISION_LABEL } from '../../../utils/fiscalTable'
+import { FEE_PAYMENT_NOTES } from '../../history/detail/fifoText'
 import type { CanalOperacion, FiscalEvent } from '../types'
 
 // Canal y comisión de una permuta (#543). El canal explica por qué dos
@@ -7,7 +8,7 @@ import type { CanalOperacion, FiscalEvent } from '../types'
 // explícita; Convert y saldos pequeños la llevan dentro del cambio. La
 // comisión de una compra va al coste de lo recibido y no es gasto de su fila.
 
-export type ConComision = Pick<FiscalEvent, 'comisionCompraEur' | 'esConvert' | 'activoRecibido' | 'canal' | 'tipo'>
+export type ConComision = Pick<FiscalEvent, 'comisionCompraEur' | 'esConvert' | 'activoRecibido' | 'canal' | 'tipo' | 'pagoComision'>
 
 export const EPS_COMISION = 0.005
 
@@ -50,10 +51,19 @@ export function textoComision(op: ConComision): string | null {
   return `Comisión de la compra: ${formatEur(c)}. Se suma al coste del ${op.activoRecibido ?? 'activo'} recibido y se deduce como gasto de adquisición cuando lo vendas; no es gasto de esta fila.`
 }
 
+/**
+ * BNB entregado para pagar la comisión de una compra o una venta (#669), con
+ * la misma nota que el detalle del Historial: qué pasa con su valor.
+ */
+export function textoPagoComision(op: Pick<FiscalEvent, 'pagoComision'>): string | null {
+  if (!op.pagoComision) return null
+  return `${PAGO_COMISION_LABEL}: ${FEE_PAYMENT_NOTES[op.pagoComision]}. Es lo entregado para pagar la comisión de la orden y su resultado cuenta como una transmisión más.`
+}
+
 /** Canal y comisión juntos, para el detalle, la tarjeta y el icono de la densidad compacta. */
 export function textoNota(op: ConComision): string | null {
   const canal = canalDePermuta(op)
-  const partes = [canal ? CANALES[canal].texto : null, textoComision(op)].filter((t): t is string => !!t)
+  const partes = [textoPagoComision(op), canal ? CANALES[canal].texto : null, textoComision(op)].filter((t): t is string => !!t)
   return partes.length > 0 ? partes.join(' ') : null
 }
 

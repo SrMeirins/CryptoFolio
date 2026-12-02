@@ -1,3 +1,5 @@
+import type { FeePaymentEffect } from '../history/detail/fifoText'
+
 export interface FiscalSummary {
   year: number
   esAnioEnCurso: boolean
@@ -59,6 +61,8 @@ export interface FiscalEvent {
   /** Valores de los dos lados de la permuta en el momento, solo con «el mayor» (#599). */
   valorEntregadoEur?: number | null
   valorRecibidoEur?: number | null
+  /** Pago de comisión en un tercer activo (BNB) dentro de una compra o venta (#669): qué pasa con su valor. */
+  pagoComision?: FeePaymentEffect | null
   /** Recompra en ±2 meses de la venta con pérdida — art. 33.5 LIRPF, aplicación a cripto no pacífica. */
   posiblePerdidaDiferida?: boolean
   /** Pérdida 100% deducible computada sin motivo anotado (estafa, exchange insolvente...) — deducibilidad real por validar. */

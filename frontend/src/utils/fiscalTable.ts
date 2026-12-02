@@ -1,6 +1,7 @@
 import { HIDDEN_AMOUNT, amountsAreHidden, formatNumber } from './format'
 import { zonedFormat } from './zonedFormat'
 import { FIAT_CURRENCIES } from '../constants/operations'
+import { ROLE_LABELS, type FeePaymentEffect } from '../pages/history/detail/fifoText'
 
 // Tabla de operaciones de Fiscal (#295): tipos en castellano, fechas en hora
 // de Madrid y cantidades sin notación científica. Funciones puras.
@@ -21,12 +22,18 @@ const TYPE_LABELS: Record<string, { label: string; tone: FiscalTone }> = {
 
 const TRADES = new Set(['BUY', 'BUY_FIAT', 'BUY_CRYPTO', 'SELL', 'SELL_FIAT', 'SELL_CRYPTO'])
 
+/** El mismo rótulo que el papel del consumo en el detalle del Historial (#556). */
+export const PAGO_COMISION_LABEL = ROLE_LABELS.comision
+
 /**
  * Tipo de operación fiscal en castellano con su tono de color. En compras y
  * ventas manda lo que se recibe (#488): dinero de curso legal es una venta;
- * otra moneda virtual, stablecoins incluidas, una permuta.
+ * otra moneda virtual, stablecoins incluidas, una permuta. El BNB que paga la
+ * comisión de una compra o una venta es un pago de comisión, como en el
+ * detalle del Historial (#669): lo marca el backend con la misma regla.
  */
-export function fiscalTypeLabel(tipo: string, activoRecibido?: string | null): { label: string; tone: FiscalTone } {
+export function fiscalTypeLabel(tipo: string, activoRecibido?: string | null, pagoComision?: FeePaymentEffect | null): { label: string; tone: FiscalTone } {
+  if (pagoComision) return { label: PAGO_COMISION_LABEL, tone: 'fee' }
   if (TRADES.has(tipo) && activoRecibido) {
     return FIAT_CURRENCIES.has(activoRecibido.toUpperCase()) ? { label: 'Venta', tone: 'sale' } : { label: 'Permuta', tone: 'swap' }
   }

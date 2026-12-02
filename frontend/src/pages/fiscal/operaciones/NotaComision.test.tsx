@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ChipCanal, ChipComision, IconoNota } from './NotaComision'
-import { canalDePermuta, textoComision, textoNota, textoValoracion } from './textoComision'
+import { canalDePermuta, textoComision, textoNota, textoPagoComision, textoValoracion } from './textoComision'
 
 // Canal y comisión informativos de la tabla de Operaciones (#543). Datos sintéticos.
 const permuta = { tipo: 'BUY', activoRecibido: 'FTT' }
@@ -52,5 +52,19 @@ describe('textoValoracion (#599)', () => {
   it('precio del momento sin más, o sin dato: nada', () => {
     expect(textoValoracion({ valoracion: 'momento' })).toBeNull()
     expect(textoValoracion({})).toBeNull()
+  })
+})
+
+// Pago de comisión en BNB (#669): la misma nota que el detalle del Historial.
+describe('pago de comisión', () => {
+  it('en una venta se resta de lo obtenido; en una compra se suma al coste', () => {
+    expect(textoPagoComision({ pagoComision: 'obtenido' })).toMatch(/^Pago de comisión: se resta de lo obtenido\. /)
+    expect(textoPagoComision({ pagoComision: 'coste' })).toMatch(/^Pago de comisión: su valor ya se suma al coste\. /)
+    expect(textoPagoComision({ pagoComision: null })).toBeNull()
+  })
+  it('va en la nota de la fila y en el icono de la densidad compacta', () => {
+    const op = { tipo: 'SELL', activoRecibido: null, canal: 'orden' as const, pagoComision: 'obtenido' as const }
+    expect(textoNota(op)).toMatch(/^Pago de comisión: se resta de lo obtenido/)
+    expect(renderToStaticMarkup(<IconoNota op={op} />)).toContain('aria-label="Pago de comisión: se resta de lo obtenido')
   })
 })

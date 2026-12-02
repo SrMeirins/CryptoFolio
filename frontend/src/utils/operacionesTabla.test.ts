@@ -46,6 +46,7 @@ describe('sinEfecto y par', () => {
   it('«AAA por EUR»; sin contrapartida, el destino', () => {
     expect(parTexto({ activoTransmitido: 'BTC', activoRecibido: 'EUR', tipo: 'SELL' })).toBe('BTC por EUR')
     expect(parTexto({ activoTransmitido: 'BNB', activoRecibido: null, tipo: 'FEE_EXCHANGE' })).toBe('BNB en comisión')
+    expect(parTexto({ activoTransmitido: 'BNB', activoRecibido: null, tipo: 'SELL', pagoComision: 'obtenido' })).toBe('BNB en comisión')
     expect(parTexto({ activoTransmitido: 'USDT', activoRecibido: null, tipo: 'MARGIN_REPAY' })).toBe('USDT en margen')
   })
 })
