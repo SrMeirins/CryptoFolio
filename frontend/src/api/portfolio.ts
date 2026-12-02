@@ -801,7 +801,12 @@ export interface CoberturaExchange {
   meses: { mes: string; n: number }[]
   /** Retiradas complementarias de Binance (#548); null si no hay retiros que cubrir. */
   retiradas?: CoberturaRetiradas | null
+  /** Actividad por cuenta del exchange (#549). */
+  cuentas?: CuentaCobertura[]
+  /** Instante de la última importación de transacciones (#549). */
+  ultimaImportacion?: string | null
 }
+export interface CuentaCobertura { cuenta: string; desde: string; hasta: string; transacciones: number; meses: { mes: string; n: number }[] }
 export interface CoberturaRetiradas {
   estado: 'completa' | 'parcial' | 'falta'
   retiros: number

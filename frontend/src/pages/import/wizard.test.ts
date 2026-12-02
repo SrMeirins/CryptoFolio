@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firmaArchivo, pasoDeStage, puedeIrA, textoPendiente } from './wizard'
+import { firmaArchivo, pasoDeStage, tituloPaso, puedeIrA, textoPendiente } from './wizard'
 
 // Asistente de importación (#318). Datos sintéticos.
 describe('pasos', () => {
@@ -31,5 +31,13 @@ describe('textoPendiente', () => {
     expect(textoPendiente({ retiros: 1, depositos: 0, operaciones: 0 })).toBe('Falta 1 retiro por asignar')
     expect(textoPendiente({ retiros: 2, depositos: 1, operaciones: 1 })).toBe('Faltan 2 retiros por asignar, 1 depósito por valorar y 1 operación desconocida por catalogar')
     expect(textoPendiente({ retiros: 0, depositos: 0, operaciones: 0 })).toBeNull()
+  })
+})
+
+describe('tituloPaso (#549)', () => {
+  it('da un título por paso', () => {
+    expect(tituloPaso('upload')).toBe('Importar')
+    expect(tituloPaso('preview')).toBe('Revisar importación')
+    expect(tituloPaso('done')).toBe('Importación lista')
   })
 })

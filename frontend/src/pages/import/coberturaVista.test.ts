@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fechasParaCopiar, marcasAnio, rangoExportar, segmento, textoEncaje, textoRetiradas } from './coberturaVista'
+import { avisoReimportar, fechasParaCopiar, marcasAnio, mesesSinActividad, rangoExportar, segmento, textoEncaje, textoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
 
 // Cobertura temporal (#328). Datos sintéticos.
 describe('coberturaVista', () => {
@@ -34,5 +34,31 @@ describe('coberturaVista', () => {
     expect(textoRetiradas({ estado: 'completa', retiros: 1, sinCubrir: 0, importaciones: [] })).toMatchObject({ ok: true })
     expect(textoRetiradas({ estado: 'falta', retiros: 3, sinCubrir: 3, importaciones: [] })).toMatchObject({ ok: false, texto: expect.stringContaining('Faltan las retiradas de Binance') })
     expect(textoRetiradas({ estado: 'parcial', retiros: 4, sinCubrir: 1, importaciones: [] })?.texto).toContain('1 de 4 retiros')
+  })
+})
+
+describe('cobertura enriquecida (#549)', () => {
+  it('detecta los meses sin actividad entre el primero y el último', () => {
+    expect(mesesSinActividad([{ mes: '2025-11' }, { mes: '2026-02' }])).toEqual(['2025-12', '2026-01'])
+    expect(mesesSinActividad([{ mes: '2026-01' }, { mes: '2026-02' }])).toEqual([])
+    expect(mesesSinActividad([{ mes: '2026-01' }])).toEqual([])
+    expect(mesesSinActividad([])).toEqual([])
+  })
+
+  it('resume los meses con sus huecos', () => {
+    expect(textoMeses([{ mes: '2026-01' }, { mes: '2026-04' }])).toBe('2 meses con actividad, 2 sin ella: feb 2026, mar 2026')
+    expect(textoMeses([{ mes: '2026-01' }])).toBe('1 mes con actividad')
+  })
+
+  it('avisa de reimportar solo pasados 30 días', () => {
+    const ahora = new Date('2026-12-02T10:00:00Z')
+    expect(avisoReimportar('2026-10-01T10:00:00Z', ahora)).toBe('Hace 62 días que no importas: exporta de nuevo para ponerte al día.')
+    expect(avisoReimportar('2026-11-20T10:00:00Z', ahora)).toBeNull()
+    expect(avisoReimportar(null, ahora)).toBeNull()
+  })
+
+  it('muestra la fecha de la última importación', () => {
+    expect(textoUltimaImportacion('2026-10-03T08:00:00Z')).toContain('2026')
+    expect(textoUltimaImportacion(undefined)).toBeNull()
   })
 })

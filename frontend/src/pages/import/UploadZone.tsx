@@ -1,44 +1,15 @@
 import { useState } from 'react'
-import { Upload, FileText, RefreshCw, AlertCircle, ChevronDown, MapPin } from 'lucide-react'
-import { cardClasses, SegmentedControl } from '../../components/ui'
+import { Upload, FileText, RefreshCw, AlertCircle, ChevronDown } from 'lucide-react'
+import { cardClasses } from '../../components/ui'
 import { validateFile } from './wizard'
 import { CoberturaPanel } from './CoberturaPanel'
 import { ArchivosSeleccion } from './ArchivosSeleccion'
 import { ExchangeBadge } from './ExchangeBadge'
 import type { ArchivoSel } from './lote'
+import { GuiaExportacion } from './GuiaExportacion'
+import type { ExchangeGuia } from './guiaDatos'
 
-type ExchangeId = 'binance' | 'bitvavo'
-
-const EXCHANGE_HELP: Record<ExchangeId, { steps: string[]; note: string; retiradas?: string[] }> = {
-  binance: {
-    steps: [
-      'Ve a Binance > Orders > Transaction History',
-      'Pulsa el icono de exportar en la esquina superior derecha',
-      'Selecciona Export Transaction Records',
-      'Elige el rango de fechas y formato CSV',
-      'Espera a que se genere y descárgalo',
-    ],
-    note: 'Admite exportaciones en inglés y español.',
-    // Opcional (#320): aporta la dirección de cada retiro para reconocer tus wallets.
-    retiradas: [
-      'Ve a Binance > Orders > Assets History',
-      'Pulsa Export Withdrawal History',
-      'Elige Customize dates con el mismo rango',
-      'Formato CSV y descárgalo',
-    ],
-  },
-  bitvavo: {
-    steps: [
-      'Ve a Bitvavo > Account > Order History / Transaction History',
-      'Pulsa el icono de exportar / descargar CSV',
-      'Selecciona el historial completo',
-      'Espera a que se genere y descárgalo',
-    ],
-    note: 'Formato de exportación estándar de Bitvavo (Timezone, Type, Currency…).',
-  },
-}
-
-
+type ExchangeId = ExchangeGuia
 
 // Paso Subir (#318): zona de arrastre con detección automática del exchange,
 // guía de exportación plegable y hasta dónde llega lo ya importado.
@@ -58,7 +29,6 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
   const [validationError, setValidationError] = useState<string | null>(null)
   const [guiaAbierta, setGuiaAbierta] = useState(false)
   const [guia, setGuia] = useState<ExchangeId>('binance')
-  const help = EXCHANGE_HELP[guia]
 
   function handleFiles(list: FileList | null | undefined) {
     const files = [...(list ?? [])]
@@ -142,25 +112,7 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
           ¿Cómo exporto mi historial?
           <ChevronDown size={15} className={`transition-transform ${guiaAbierta ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
-        {guiaAbierta && (
-          <div id="guia-exportar" className="px-4 pb-4 space-y-3 border-t border-border pt-3">
-            <SegmentedControl label="Exchange de la guía" value={guia} onChange={setGuia}
-              options={[{ value: 'binance', label: 'Binance' }, { value: 'bitvavo', label: 'Bitvavo' }]} />
-            <ol className="text-xs text-fg-muted space-y-1 list-decimal list-inside">
-              {help.steps.map(step => <li key={step}>{step}</li>)}
-            </ol>
-            <p className="text-xs text-fg-subtle">{help.note}</p>
-            {help.retiradas && (
-              <div className="rounded-lg border border-border px-3 py-2.5 space-y-1.5">
-                <p className="text-xs font-medium text-fg flex items-center gap-1.5"><MapPin size={12} className="text-brand" aria-hidden="true" /> Opcional: historial de retiradas</p>
-                <p className="text-[11px] text-fg-subtle">Trae la dirección de cada retiro para reconocer tus wallets. Suéltalo junto al de transacciones.</p>
-                <ol className="text-xs text-fg-muted space-y-1 list-decimal list-inside">
-                  {help.retiradas.map(step => <li key={step}>{step}</li>)}
-                </ol>
-              </div>
-            )}
-          </div>
-        )}
+        {guiaAbierta && <GuiaExportacion guia={guia} onCambiar={setGuia} />}
       </div>
     </div>
   )

@@ -56,3 +56,14 @@ export function validateFile(file: File): string | null {
   if (file.size > MAX_FILE_SIZE) return `El archivo supera el máximo de 10 MB (${formatNumber(file.size / 1024 / 1024, 1, 1)} MB)`
   return null
 }
+
+/** Título de la cabecera según el paso del asistente (#549). */
+export function tituloPaso(stage: Stage): string {
+  switch (stage) {
+    case 'upload': return 'Importar'
+    case 'preview': return 'Revisar importación'
+    case 'catalog': return 'Catalogar operación'
+    case 'progress': return 'Importando'
+    case 'done': return 'Importación lista'
+  }
+}

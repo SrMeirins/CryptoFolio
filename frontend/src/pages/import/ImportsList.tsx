@@ -9,6 +9,7 @@ import { iconButtonClasses, Hint } from '../../components/ui'
 import { CorregirZonaDialog } from './CorregirZonaDialog'
 import { etiquetaDesfase } from './zonaHoraria'
 import { textoRetiradas } from './coberturaVista'
+import { etiquetaDeshacer, mensajeDeshacer, resumenImportacion } from './historialVista'
 
 export function ImportsList({ imports, onDelete }: {
   imports: ImportRecord[]
@@ -37,7 +38,7 @@ export function ImportsList({ imports, onDelete }: {
     try {
       await onDelete(id)
     } catch (e) {
-      setDeleteError(e instanceof Error ? e.message : 'No se pudo borrar la importación')
+      setDeleteError(e instanceof Error ? e.message : 'No se pudo deshacer la importación')
     } finally {
       setDeletingId(null)
     }
@@ -68,6 +69,7 @@ export function ImportsList({ imports, onDelete }: {
         const dateTo        = imp.date_to   ? new Date(imp.date_to)   : null
         const isDeleting    = deletingId === imp.id
         const esRetiradas   = imp.tipo === 'retiradas'
+        const resumen       = resumenImportacion(imp)
 
         const fmtDate = (d: Date) => d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
         const fmtImported = new Date(imp.imported_at).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })
@@ -117,7 +119,7 @@ export function ImportsList({ imports, onDelete }: {
 
               {!esRetiradas && (
                 <Link to={`/history?import=${encodeURIComponent(imp.id)}`} className="text-xs text-brand hover:underline shrink-0">
-                  Ver transacciones
+                  Ver operaciones
                 </Link>
               )}
 
@@ -130,12 +132,12 @@ export function ImportsList({ imports, onDelete }: {
                 </Hint>
               )}
 
-              <Hint label="Borrar importación">
+              <Hint label="Deshacer importación">
                 <button
                   type="button"
                   onClick={() => setConfirmId(imp.id)}
                   className={iconButtonClasses('md', false, '', 'danger')}
-  aria-label={isDeleting ? 'Borrando la importación' : 'Borrar importación'}
+  aria-label={isDeleting ? 'Deshaciendo la importación' : `Deshacer la importación de ${imp.filename}`}
                   aria-busy={isDeleting || undefined} disabled={isDeleting}
                 >
                   {isDeleting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
@@ -144,17 +146,31 @@ export function ImportsList({ imports, onDelete }: {
             </div>
 
             {/* Tags de resumen */}
-            {txCount > 0 && (
+            {(txCount > 0 || resumen.repetidas > 0) && (
               <div className="px-4 pb-3 flex items-center gap-2 flex-wrap">
                 <span className="text-xs px-2 py-0.5 rounded-lg bg-background-tertiary text-fg-muted flex items-center gap-1">
-                  <Hash size={10} className="text-fg-subtle" /> {txCount} transacciones
+                  <Hash size={10} className="text-fg-subtle" /> {resumen.nuevas} {resumen.nuevas === 1 ? 'operación nueva' : 'operaciones nuevas'}
                 </span>
+                {resumen.repetidas > 0 && !esRetiradas && (
+                  <span className="text-xs px-2 py-0.5 rounded-lg bg-background-tertiary text-fg-muted">
+                    {resumen.repetidas} {resumen.repetidas === 1 ? 'repetida u omitida' : 'repetidas u omitidas'}
+                  </span>
+                )}
                 {tagCounts.map(t => (
                   <span key={t.label} className={`text-xs px-2 py-0.5 rounded-lg ${t.color}`}>
                     {t.label}
                   </span>
                 ))}
               </div>
+            )}
+            {resumen.avisos.length > 0 && (
+              <ul aria-label={`Avisos de ${imp.filename}`} className="px-4 pb-3 space-y-0.5">
+                {resumen.avisos.map(a => (
+                  <li key={a} className="flex items-start gap-1.5 text-xs text-warning-ink">
+                    <AlertTriangle size={12} className="shrink-0 mt-0.5" aria-hidden="true" /> {a}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )
@@ -164,11 +180,9 @@ export function ImportsList({ imports, onDelete }: {
 
       {confirmImport && (
         <ConfirmDialog
-          title="Borrar importación"
-          message={confirmImport.tipo === 'retiradas'
-            ? `Se quitará el registro de «${confirmImport.filename}». Las direcciones, redes y hashes que ya completó en tus retiros se conservan; la cobertura de retiradas volverá a avisar de que falta.`
-            : `Se borrarán las ${parseInt(confirmImport.transaction_count)} operaciones de «${confirmImport.filename}» y se recalculará el FIFO, con efecto en tus ganancias y pérdidas. No se puede deshacer.`}
-          confirmLabel={confirmImport.tipo === 'retiradas' ? 'Quitar registro' : `Borrar ${parseInt(confirmImport.transaction_count)} ${parseInt(confirmImport.transaction_count) === 1 ? 'operación' : 'operaciones'}`}
+          title="Deshacer importación"
+          message={mensajeDeshacer(confirmImport)}
+          confirmLabel={etiquetaDeshacer(confirmImport)}
           danger
           onConfirm={() => handleConfirmDelete(confirmImport.id)}
           onCancel={() => setConfirmId(null)}

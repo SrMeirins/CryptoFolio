@@ -71,3 +71,50 @@ export function textoRetiradas(r: CoberturaRetiradas | null | undefined): { ok: 
     case 'falta': return { ok: false, texto: `Faltan las retiradas de Binance: sin su historial, a tus ${retiros} pueden faltarles dirección, red y hash. Impórtalo en este paso.` }
   }
 }
+
+/** Meses «YYYY-MM» sin operaciones entre el primero y el último con actividad (#549). */
+export function mesesSinActividad(meses: readonly { mes: string }[]): string[] {
+  if (meses.length < 2) return []
+  const con = new Set(meses.map(m => m.mes))
+  const orden = [...con].sort()
+  const out: string[] = []
+  let [a, m] = orden[0].split('-').map(Number)
+  const fin = orden[orden.length - 1]
+  for (;;) {
+    const clave = `${a}-${String(m).padStart(2, '0')}`
+    if (clave > fin) break
+    if (!con.has(clave)) out.push(clave)
+    if (++m > 12) { m = 1; a++ }
+  }
+  return out
+}
+
+/** «mar 2026» para un mes «2026-03». */
+export function etiquetaMes(mes: string): string {
+  const [a, m] = mes.split('-').map(Number)
+  const corto = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '')
+  return `${corto} ${a}`
+}
+
+/** Resumen de meses: «14 meses con actividad, 2 sin: mar 2026, abr 2026». */
+export function textoMeses(meses: readonly { mes: string }[]): string {
+  const sin = mesesSinActividad(meses)
+  const con = `${meses.length} ${meses.length === 1 ? 'mes con actividad' : 'meses con actividad'}`
+  return sin.length === 0 ? con : `${con}, ${sin.length} sin ella: ${sin.map(etiquetaMes).join(', ')}`
+}
+
+/** Días tras los cuales se aconseja volver a importar (#549). */
+export const DIAS_REIMPORTAR = 30
+
+/** Aviso de reimportar si la última importación es antigua; null si es reciente o no consta. */
+export function avisoReimportar(ultima: string | null | undefined, ahora: Date = new Date()): string | null {
+  if (!ultima) return null
+  const dias = Math.floor((ahora.getTime() - Date.parse(ultima)) / DIA)
+  if (!(dias >= DIAS_REIMPORTAR)) return null
+  return `Hace ${dias} días que no importas: exporta de nuevo para ponerte al día.`
+}
+
+/** «Última importación: 3 oct 2026», o null si no consta. */
+export function textoUltimaImportacion(ultima: string | null | undefined): string | null {
+  return ultima ? `Última importación: ${f(ultima.slice(0, 10))}` : null
+}

@@ -17,7 +17,7 @@ import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
 import { cardClasses, buttonClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
-import { pasoDeStage, type Paso } from './import/wizard'
+import { pasoDeStage, tituloPaso, type Paso } from './import/wizard'
 import { navIcon } from '../constants/navigation'
 import { anadirASeleccion, clasificarArchivo, firmaLote, indicesAConfirmar, type ArchivoSel } from './import/lote'
 import { desfaseDetectado, type DeteccionZona } from './import/zonaHoraria'
@@ -332,7 +332,7 @@ export function ImportPage() {
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
       <PageHeader
         icon={navIcon('/import')}
-        title="Importar"
+        title={tituloPaso(stage)}
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
         actions={<>
           <button

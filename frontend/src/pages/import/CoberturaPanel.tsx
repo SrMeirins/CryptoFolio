@@ -7,7 +7,7 @@ import { formatNumber } from '../../utils/format'
 import { formatFiscalDate } from '../../utils/fiscalTable'
 import { LineaTiempo } from './LineaTiempo'
 import { ExchangeBadge } from './ExchangeBadge'
-import { fechasParaCopiar, rangoExportar, textoRetiradas } from './coberturaVista'
+import { avisoReimportar, fechasParaCopiar, rangoExportar, textoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
 import type { CoberturaExchange, HuecoCobertura } from './types'
 
 const NOMBRE = { binance: 'Binance', bitvavo: 'Bitvavo' } as const
@@ -91,6 +91,9 @@ export function CoberturaPanel({ onVerGuia }: { onVerGuia: (ex: 'binance' | 'bit
         const total = c.tramos.reduce((s, t) => s + t.transacciones, 0)
         const items = [...c.huecos.map(h => ({ h, tipo: 'hueco' as const })), ...(c.pendiente ? [{ h: c.pendiente, tipo: 'pendiente' as const }] : [])]
         const retiradas = textoRetiradas(c.retiradas)
+        const ultima = textoUltimaImportacion(c.ultimaImportacion)
+        const reimportar = avisoReimportar(c.ultimaImportacion)
+        const cuentas = c.cuentas ?? []
         return (
           <div key={c.exchange} className="space-y-2 border-t border-border pt-3">
             <p className="flex items-center gap-2 text-sm">
@@ -99,6 +102,24 @@ export function CoberturaPanel({ onVerGuia }: { onVerGuia: (ex: 'binance' | 'bit
               <span className="text-xs text-fg-subtle">{formatFiscalDate(c.desde)} – {formatFiscalDate(c.hasta)} · {formatNumber(total, 0)} transacciones</span>
               {items.length === 0 && <span className="ml-auto inline-flex items-center gap-1 text-xs text-positive"><Check size={12} aria-hidden="true" /> Al día</span>}
             </p>
+            {(ultima || reimportar) && (
+              <p className="text-xs text-fg-subtle flex items-start gap-2">
+                {reimportar
+                  ? <AlertTriangle size={13} className="shrink-0 mt-0.5 text-warning" aria-hidden="true" />
+                  : <CalendarClock size={13} className="shrink-0 mt-0.5" aria-hidden="true" />}
+                <span>{ultima}{reimportar && <> · <span className="text-fg-muted">{reimportar}</span></>}</span>
+              </p>
+            )}
+            {cuentas.length > 0 && (
+              <ul aria-label={`Cuentas de ${NOMBRE[c.exchange]}`} className="space-y-1 text-xs text-fg-muted">
+                {cuentas.map(cu => (
+                  <li key={cu.cuenta} className="flex items-start gap-2">
+                    <span className="font-medium text-fg shrink-0">{cu.cuenta}</span>
+                    <span className="text-fg-subtle">{formatNumber(cu.transacciones, 0)} transacciones · {textoMeses(cu.meses)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {retiradas && (
               <p className={`flex items-start gap-2 text-xs ${retiradas.ok ? 'text-fg-subtle' : 'text-fg-muted'}`}>
                 {retiradas.ok
