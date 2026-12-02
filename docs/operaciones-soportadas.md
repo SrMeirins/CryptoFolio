@@ -158,7 +158,7 @@ Se **consumen lotes FIFO** del activo vendido en orden cronológico (primero el 
 
 - `ganancia = valor_venta_eur - comisiones - cost_basis_eur`
 
-Las comisiones de la venta, en cualquier activo (del par, BNB en la propia fila o enlazada), son gasto de transmisión: se restan de lo obtenido. El BNB entregado como comisión es además su propia transmisión, con su ganancia o pérdida.
+Las comisiones de la venta, en cualquier activo (del par, BNB en la propia fila o enlazada), son gasto de transmisión: se restan de lo obtenido. El BNB entregado como comisión es además su propia transmisión, con su ganancia o pérdida. En el detalle del Historial, en Fiscal y en las exportaciones esa fila se rotula «Pago de comisión», tanto en una venta como en una compra.
 
 La ganancia neta acumulada está visible en el panel de FIFO del portfolio.
 
