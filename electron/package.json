@@ -12,6 +12,9 @@
     "type": "git",
     "url": "https://github.com/SrMeirins/CryptoFolio.git"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "main": "compiled/main.js",
   "private": true,
   "scripts": {
