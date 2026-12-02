@@ -1,10 +1,7 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
 import { PenLine, Upload } from 'lucide-react'
 import { Button, buttonClasses, EmptyState } from './ui'
-import { ManualTxModal } from './ManualTxModal'
-import { invalidateTransactionQueries } from '../utils/queryInvalidation'
+import { useNuevaOperacionStore } from '../store/nuevaOperacionStore'
 
 // Vacío de primer uso (#496): uno por página cuando no hay ninguna operación.
 // Dice qué falta y ofrece importar o añadir una operación a mano (el mismo
@@ -17,8 +14,7 @@ export function FirstUseEmpty({ what, onAdd, guideHref }: {
   onAdd?: () => void
   guideHref?: string
 }) {
-  const [adding, setAdding] = useState(false)
-  const queryClient = useQueryClient()
+  const abrirNuevaOperacion = useNuevaOperacionStore(s => s.setOpen)
   return (
     <>
       <EmptyState className="border border-dashed border-border rounded-xl"
@@ -28,18 +24,10 @@ export function FirstUseEmpty({ what, onAdd, guideHref }: {
         action={
           <div data-empty="primer-uso" className="flex items-center justify-center gap-2 flex-wrap">
             <Link to="/import" className={buttonClasses('primary', 'sm')}><Upload size={13} aria-hidden="true" /> Importar</Link>
-            <Button size="sm" icon={<PenLine size={13} aria-hidden="true" />} onClick={onAdd ?? (() => setAdding(true))}>Añadir a mano</Button>
+            <Button size="sm" icon={<PenLine size={13} aria-hidden="true" />} onClick={onAdd ?? (() => abrirNuevaOperacion(true))}>Añadir a mano</Button>
             {guideHref && <Link to={guideHref} className="text-xs text-brand-ink hover:underline">Guía de primer uso</Link>}
           </div>
         } />
-      {adding && (
-        <ManualTxModal onClose={() => setAdding(false)}
-          onSuccess={() => {
-            setAdding(false)
-            invalidateTransactionQueries(queryClient)
-            void queryClient.invalidateQueries({ queryKey: ['settings-stats'] })
-          }} />
-      )}
     </>
   )
 }

@@ -1,4 +1,5 @@
 import type { Transaction } from '../api/portfolio'
+import { OP_META } from '../constants/operations'
 
 /**
  * Neto a enviar (#378): si se edita sin cambiar la cantidad, se conserva el
@@ -31,4 +32,52 @@ export function editFormType(tx: Pick<Transaction, 'operation_type' | 'cost_asse
  */
 export function savedOperationType(chosen: string, original?: Pick<Transaction, 'operation_type' | 'cost_asset'>): string {
   return original && editFormType(original) === chosen ? original.operation_type : chosen
+}
+
+function isFeeOperation(operationTypeId: string): boolean {
+  return OP_META[operationTypeId]?.group === 'fee'
+}
+
+export function txToInitialValues(tx: Transaction): { operationTypeId: string; fields: Record<string, unknown> } {
+  const isFeeOp = isFeeOperation(tx.operation_type)
+  return {
+    operationTypeId: editFormType(tx),
+    fields: {
+      timestamp:   tx.timestamp,
+      asset:       isFeeOp ? undefined : tx.asset,
+      amount:      isFeeOp ? undefined : tx.amount,
+      cost_asset:  tx.cost_asset  ?? undefined,
+      cost_amount: tx.cost_amount ?? undefined,
+      price_eur:   tx.price_per_unit ?? undefined,
+      fee_asset:   tx.fee_asset   ?? undefined,
+      fee_amount:  tx.fee_amount  ?? undefined,
+      from_wallet: tx.wallet_id,
+      to_wallet:   tx.destination_wallet_id ?? undefined,
+      notes:       tx.notes ?? undefined,
+    },
+  }
+}
+
+export function buildTxData(result: { operationTypeId: string; fields: Record<string, unknown> }, original?: Transaction): Record<string, unknown> {
+  const op = savedOperationType(result.operationTypeId, original)
+  const isFeeOp = isFeeOperation(op)
+
+  const asset  = isFeeOp ? result.fields.fee_asset  : result.fields.asset
+  const amount = isFeeOp ? result.fields.fee_amount : result.fields.amount
+
+  return {
+    operationType:        op,
+    asset:                asset  ?? null,
+    amount:               amount ?? null,
+    amountNet:            isFeeOp ? (amount ?? null) : amountNetFor(amount, original),
+    costAsset:            result.fields.cost_asset  ?? null,
+    costAmount:           result.fields.cost_amount ?? null,
+    pricePerUnit:         result.fields.price_eur   ?? null,
+    feeAsset:             result.fields.fee_asset   ?? null,
+    feeAmount:            result.fields.fee_amount  ?? null,
+    wallet_id:            result.fields.from_wallet ?? null,
+    destinationWalletId:  result.fields.to_wallet   ?? null,
+    timestamp:            result.fields.timestamp,
+    notes:                result.fields.notes ?? null,
+  }
 }

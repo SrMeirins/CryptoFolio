@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useMemo } from 'react'
 import type { Transaction } from '../api/portfolio'
 import { ManualTxModal } from '../components/ManualTxModal'
+import { useNuevaOperacionStore } from '../store/nuevaOperacionStore'
 import { useCurrency } from '../hooks/useDisplayCurrency'
 import { useHistoryStats } from './history/stats/useHistoryStats'
 import { useWalletsQuery } from '../hooks/useWallets'
@@ -37,7 +38,8 @@ export function History() {
   const searchRef = useRef<HTMLInputElement>(null)
   const paginationRef = useRef<HTMLElement>(null)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
-  const [showNewTx, setShowNewTx] = useState(false)
+  const showNewTx = useNuevaOperacionStore(s => s.open)
+  const abrirNuevaOperacion = useNuevaOperacionStore(s => s.setOpen)
   const openShortcuts = useShortcutsStore(s => s.setOpen)
   const { densidad } = useHistorialDensidad()
   const { columnas } = useHistorialColumnas()
@@ -123,7 +125,7 @@ export function History() {
       <div className="shrink-0 px-6 pt-6 pb-4 space-y-4 border-b border-border">
         <HistoryHeader loaded={!!d.data} total={total} filtered={f.hasActiveFilters} flows={flows} currency={currency}
           menu={<MenuMas onCopiarEnlace={() => { void copyLink() }} onAtajos={() => openShortcuts(true)} />}
-          onExport={exportCsv} onNew={() => setShowNewTx(true)}
+          onExport={exportCsv} onNew={() => abrirNuevaOperacion(true)}
           currentBalance={balance?.data ? { amount: balance.data.current, asset: balance.asset, wallet: balance.walletFiltered } : null} />
         <PestanasVistas filters={f.filters} sort={f.sort} applyState={f.applyState} clearFilters={f.clearFilters}
           hayFiltros={f.hasActiveFilters} startedEmpty={f.startedEmpty} />
@@ -168,7 +170,7 @@ export function History() {
             // Vacíos (#496): por filtros, con su resumen y «Quitar filtros»; sin filtros, primer uso.
             f.hasActiveFilters
               ? <FilteredEmpty summary={`Filtros: ${chips.map(c => c.label).join('; ')}.`} onClear={f.clearFilters} />
-              : <FirstUseEmpty what="aquí todas tus operaciones" onAdd={() => setShowNewTx(true)} />
+              : <FirstUseEmpty what="aquí todas tus operaciones" onAdd={() => abrirNuevaOperacion(true)} />
           ) : (
             <HistoryTable transactions={d.transactions} sort={f.sort} onSort={f.toggleSort} currency={currency}
               searchTerm={f.filters.search} selectedId={f.focusTx} deletingId={d.deletingId}
@@ -190,11 +192,11 @@ export function History() {
       )}
 
 
-      {(showNewTx || editingTx) && (
+      {editingTx && (
         <ManualTxModal
-          onClose={() => { setShowNewTx(false); setEditingTx(null) }}
-          onSuccess={() => { d.refresh(); setEditingTx(null); setShowNewTx(false) }}
-          transaction={editingTx ?? undefined}
+          onClose={() => setEditingTx(null)}
+          onSuccess={() => { d.refresh(); setEditingTx(null) }}
+          transaction={editingTx}
         />
       )}
     </div>

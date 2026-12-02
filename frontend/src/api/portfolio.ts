@@ -373,6 +373,19 @@ export interface ManualTxPreview {
     moved: number
     pricePerUnit: number
   }[]
+  /** Efecto que da el motor FIFO real con la operación dentro (#551); null con el formulario a medias. */
+  efecto?: EfectoSimulado | null
+}
+
+/** Lo que genera la operación en el motor FIFO, simulado sin guardar (#551). */
+export interface EfectoSimulado {
+  gananciaPerdidaEur: number | null
+  ingresosEur: number
+  costeEur: number
+  consumos: { loteAbiertoEn: string; cantidad: number; costeEur: number; ingresosEur: number; gananciaPerdidaEur: number; tipoFiscal: string }[]
+  lotesNuevos: { asset: string; cantidad: number; costeBaseEur: number; precioUnidadEur: number }[]
+  faltantes: { asset: string; cantidad: number }[]
+  errores: string[]
 }
 
 /** Campos de una importada tal como se importaron (#378), en el formato de la API. */

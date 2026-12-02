@@ -2,66 +2,17 @@ import { useState, useId } from 'react'
 import { X, AlertTriangle, CheckCircle } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
 import { portfolioApi, type ManualTxPreview, type Transaction, type FifoRunResult } from '../api/portfolio'
-import { OP_META } from '../constants/operations'
 import { useToast } from '../hooks/useToast'
 import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
 import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
-import { amountNetFor, editFormType, savedOperationType } from './manualTxData'
+import { buildTxData, txToInitialValues } from './manualTxData'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
 interface ManualTxModalProps {
   onClose: () => void
   onSuccess: () => void
   transaction?: Transaction
-}
-
-function isFeeOperation(operationTypeId: string): boolean {
-  return OP_META[operationTypeId]?.group === 'fee'
-}
-
-function txToInitialValues(tx: Transaction): { operationTypeId: string; fields: Record<string, unknown> } {
-  const isFeeOp = isFeeOperation(tx.operation_type)
-  return {
-    operationTypeId: editFormType(tx),
-    fields: {
-      timestamp:   tx.timestamp,
-      asset:       isFeeOp ? undefined : tx.asset,
-      amount:      isFeeOp ? undefined : tx.amount,
-      cost_asset:  tx.cost_asset  ?? undefined,
-      cost_amount: tx.cost_amount ?? undefined,
-      price_eur:   tx.price_per_unit ?? undefined,
-      fee_asset:   tx.fee_asset   ?? undefined,
-      fee_amount:  tx.fee_amount  ?? undefined,
-      from_wallet: tx.wallet_id,
-      to_wallet:   tx.destination_wallet_id ?? undefined,
-      notes:       tx.notes ?? undefined,
-    },
-  }
-}
-
-function buildTxData(result: WizardResult, original?: Transaction): Record<string, unknown> {
-  const op = savedOperationType(result.operationTypeId, original)
-  const isFeeOp = isFeeOperation(op)
-
-  const asset  = isFeeOp ? result.fields.fee_asset  : result.fields.asset
-  const amount = isFeeOp ? result.fields.fee_amount : result.fields.amount
-
-  return {
-    operationType:        op,
-    asset:                asset  ?? null,
-    amount:               amount ?? null,
-    amountNet:            isFeeOp ? (amount ?? null) : amountNetFor(amount, original),
-    costAsset:            result.fields.cost_asset  ?? null,
-    costAmount:           result.fields.cost_amount ?? null,
-    pricePerUnit:         result.fields.price_eur   ?? null,
-    feeAsset:             result.fields.fee_asset   ?? null,
-    feeAmount:            result.fields.fee_amount  ?? null,
-    wallet_id:            result.fields.from_wallet ?? null,
-    destinationWalletId:  result.fields.to_wallet   ?? null,
-    timestamp:            result.fields.timestamp,
-    notes:                result.fields.notes ?? null,
-  }
 }
 
 type Step = 'wizard' | 'preview' | 'saving' | 'done'
@@ -137,13 +88,14 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   }
 
   return (
-    <Modal onClose={onClose} labelledBy={titleId} size="lg" closeOnOverlay={false}>
+    <Modal onClose={onClose} labelledBy={titleId} size="xl" closeOnOverlay={false}>
 
         {step === 'wizard' && (
           <OperationWizard
             titleId={titleId}
             notice={importNotice}
             initialValues={initialValues}
+            original={transaction}
             onComplete={handleWizardComplete}
             onCancel={onClose}
           />
@@ -153,7 +105,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
           <>
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <div>
-                <h2 id={titleId} className="font-semibold text-lg">{isEditMode ? 'Confirmar edición' : 'Confirmar transacción'}</h2>
+                <h2 id={titleId} className="font-semibold text-lg">{isEditMode ? 'Confirmar edición' : 'Confirmar operación'}</h2>
                 {importNotice}
               </div>
               <button type="button" onClick={onClose} aria-label="Cerrar" className={iconButtonClasses('sm')}>
@@ -186,7 +138,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
                 onClick={() => setStep('wizard')}
                 className="text-sm text-fg-muted hover:text-fg transition-colors"
               >
-                ← {isEditMode ? 'Volver a editar' : 'Volver al wizard'}
+                ← {isEditMode ? 'Volver a editar' : 'Volver al formulario'}
               </button>
               <Button variant="success" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
                 icon={<CheckCircle size={14} aria-hidden="true" />}>

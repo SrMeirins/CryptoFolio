@@ -2,7 +2,7 @@ import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { OperationWizard } from '../components/OperationWizard'
-import { ManualTxModal } from '../components/ManualTxModal'
+import { useNuevaOperacionStore } from '../store/nuevaOperacionStore'
 import { useNavigate } from 'react-router-dom'
 import { UploadZone } from './import/UploadZone'
 import { PreviewStage } from './import/PreviewStage'
@@ -59,7 +59,7 @@ export function ImportPage() {
   const [inicioImport, setInicioImport] = useState(0)
   const [showTxTable, setShowTxTable] = useState(false)
   const [txPage, setTxPage]           = useState(0)
-  const [showManualTx, setShowManualTx] = useState(false)
+  const abrirNuevaOperacion = useNuevaOperacionStore(s => s.setOpen)
   // Detección de la zona horaria de los CSV de Binance en curso (#599).
   const [comprobandoZona, setComprobandoZona] = useState(false)
   const TX_PAGE_SIZE = 20
@@ -337,7 +337,7 @@ export function ImportPage() {
         actions={<>
           <button
             type="button"
-            onClick={() => setShowManualTx(true)}
+            onClick={() => abrirNuevaOperacion(true)}
             className={buttonClasses('secondary', 'md', 'flex')}
           >
             <Plus size={14} />
@@ -345,7 +345,7 @@ export function ImportPage() {
       {/* Importaciones previas y depósitos pendientes (#498). */}
       {falloImport && <QueryError what="tus importaciones y depósitos pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
-            Nueva transacción
+            Nueva operación
           </button>
           {stage !== 'upload' && stage !== 'progress' && (
             <button type="button" onClick={handleReset} className="text-xs text-fg-subtle hover:text-fg transition-colors">
@@ -454,15 +454,6 @@ export function ImportPage() {
 
       {stage === 'upload' && <AdvancedSection />}
 
-      {showManualTx && (
-        <ManualTxModal
-          onClose={() => setShowManualTx(false)}
-          onSuccess={() => {
-            setShowManualTx(false)
-            invalidateTransactionQueries(queryClient)
-          }}
-        />
-      )}
       {/* Salir a medias (#497): diálogo común en lugar de window.confirm. */}
       {avisoSalida.destino && (
         <ConfirmDialog title="¿Salir de la importación?"

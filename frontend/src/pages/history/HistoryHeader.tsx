@@ -53,8 +53,9 @@ export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, 
             <Download size={13} aria-hidden="true" /><span className="max-sm:sr-only">Exportar</span>{total > 0 && <span className="mono text-fg-subtle max-sm:hidden">({formatNumber(total, 0)})</span>}
           </button>
         </Hint>
-        <button type="button" onClick={onNew} className={buttonClasses('primary', 'sm', 'flex gap-1.5 max-sm:flex-1')}>
+        <button type="button" onClick={onNew} aria-keyshortcuts="N" className={buttonClasses('primary', 'sm', 'flex gap-1.5 max-sm:flex-1')}>
           <Plus size={14} aria-hidden="true" /> Nueva operación
+          <kbd aria-hidden="true" className="max-sm:hidden rounded border border-on-brand/40 px-1 text-[10px] mono leading-4">N</kbd>
         </button>
         {menu}
       </>}

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { Zap } from 'lucide-react'
 import { type FieldDefinition } from '../api/portfolio'
 import { WalletPicker } from './WalletPicker'
@@ -10,8 +10,10 @@ import { fromZonedInput, toZonedInput } from '../utils/zonedDateTime'
 const baseInput = fieldClasses()
 
 /** Renderiza el input adecuado (número, texto, fecha, wallet, select...) según `field.type`. */
-export function DynamicField({ field, value, onChange }: {
+export function DynamicField({ field, value, onChange, extra }: {
   field: FieldDefinition; value: unknown; onChange: (val: unknown) => void
+  /** Contenido bajo el campo, p. ej. el saldo y «Máx.» (#551). */
+  extra?: ReactNode
 }) {
   const { wallets, fallo: falloWallets } = useWalletsResult()
   // Etiqueta asociada a su campo (#378): antes no lo estaba y el lector de
@@ -23,7 +25,7 @@ export function DynamicField({ field, value, onChange }: {
       <label htmlFor={id} className="flex items-center gap-1.5 text-xs font-medium text-fg-muted">
         {field.label}
         {field.required
-          ? <span className="text-negative text-xs">requerido</span>
+          ? <span className="text-negative text-xs"><span aria-hidden="true">*</span> obligatorio</span>
           : field.auto
           ? <span className="flex items-center gap-0.5 text-brand-ink bg-brand/10 px-1.5 py-0.5 rounded-lg text-xs">
               <Zap size={8} aria-hidden="true" /> auto
@@ -35,7 +37,7 @@ export function DynamicField({ field, value, onChange }: {
       {field.type === 'number' && (
         <input
           id={id}
-          type="number" step="any"
+          type="number" step="any" min="0" required={field.required}
           placeholder={field.placeholder ?? '0'}
           value={(value as number) ?? ''}
           onChange={e => onChange(e.target.value ? parseFloat(e.target.value) : '')}
@@ -46,7 +48,7 @@ export function DynamicField({ field, value, onChange }: {
       {field.type === 'text' && (
         <input
           id={id}
-          type="text"
+          type="text" required={field.required}
           placeholder={field.placeholder ?? ''}
           value={(value as string) ?? ''}
           onChange={e => onChange(e.target.value)}
@@ -58,7 +60,7 @@ export function DynamicField({ field, value, onChange }: {
         // Hora local de la app, no UTC ni la del navegador; con segundos (#378).
         <input
           id={id}
-          type="datetime-local"
+          type="datetime-local" required={field.required}
           step={1}
           value={value ? toZonedInput(value as string, getAppTimezone()) : ''}
           onChange={e => onChange(e.target.value ? fromZonedInput(e.target.value, getAppTimezone()) : '')}
@@ -69,7 +71,7 @@ export function DynamicField({ field, value, onChange }: {
       {field.type === 'asset' && (
         <input
           id={id}
-          type="text"
+          type="text" required={field.required}
           placeholder={field.placeholder ?? 'BTC, ETH, XRP...'}
           value={(value as string) ?? ''}
           onChange={e => onChange(e.target.value.toUpperCase())}
@@ -87,6 +89,8 @@ export function DynamicField({ field, value, onChange }: {
         <Dropdown id={id} label={field.label} value={(value as string) ?? ''} onChange={onChange} className="w-full"
           options={[{ value: '', label: 'Seleccionar...' }, ...field.options.map(opt => ({ value: opt.value, label: opt.label }))]} />
       )}
+
+      {extra}
 
       {field.hint && <p className="text-xs text-fg-subtle leading-tight">{field.hint}</p>}
     </div>
