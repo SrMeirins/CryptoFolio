@@ -129,6 +129,11 @@ describe('camposDelTipo (#676)', () => {
     expect(camposDelTipo(traspaso, { from_wallet: 'a', to_wallet: 'b' })).toEqual({ from_wallet: 'a', to_wallet: 'b' })
   })
 
+  it('sin nada que quitar devuelve los mismos campos (quien los use para enviar debe copiarlos)', () => {
+    const campos = { from_wallet: 'a' }
+    expect(camposDelTipo(traspaso, campos)).toBe(campos)
+  })
+
   it('al editar solo quita el destino: lo demás puede venir del importador', () => {
     expect(camposDelTipo(compra, { to_wallet: 'b', price_eur: 3, fee_amount: 1 }, true)).toEqual({ price_eur: 3, fee_amount: 1 })
   })

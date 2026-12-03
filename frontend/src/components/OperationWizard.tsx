@@ -192,7 +192,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
    * escribió el importe (el servidor lo calcula con él).
    */
   function camposFinales(tipo: OperationType): Record<string, unknown> {
-    const finalFields = camposDelTipo(tipo, fieldValues, !!original)
+    // Copia: camposDelTipo puede devolver el mismo objeto del estado, que no se debe tocar.
+    const finalFields = { ...camposDelTipo(tipo, fieldValues, !!original) }
     const conImporte = finalFields.cost_amount !== undefined && finalFields.cost_amount !== ''
     if (precio.tipo === 'obtenido' && !finalFields.price_eur && !(FIAT_CON_IMPORTE.has(tipo.id) && conImporte)) finalFields.price_eur = precio.precio
     return finalFields
