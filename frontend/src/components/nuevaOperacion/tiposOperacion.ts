@@ -2,7 +2,8 @@ import type { OperationType } from '../../api/portfolio'
 import { OP_META } from '../../constants/operations'
 
 // Paso 1 de «Nueva operación» (#551): grupos de tipos, buscador, recientes y
-// nombre fiscal unificado (#488).
+// nombre fiscal unificado (#488). La transferencia entre wallets propias se llama
+// «Transferencia», como en el catálogo de nombres; «Traspaso» es solo el retiro a una wallet propia.
 
 export type GrupoTipo = 'compras' | 'ventas' | 'movimientos' | 'ingresos'
 
@@ -31,7 +32,6 @@ export function grupoDe(op: Pick<OperationType, 'id' | 'category'>): GrupoTipo {
 /** Nombre fiscal del tipo, el mismo que en Historial y Fiscal (#488): lo que es, no cómo se registra. */
 export function nombreFiscal(op: Pick<OperationType, 'id' | 'label'>): string {
   if (op.id === 'BUY_CRYPTO' || op.id === 'SELL_CRYPTO') return 'Permuta'
-  if (op.id === 'TRANSFER_INTERNAL') return 'Traspaso'
   return OP_META[op.id]?.label ?? op.label
 }
 

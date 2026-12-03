@@ -54,6 +54,7 @@ export function txToInitialValues(tx: Transaction): { operationTypeId: string; f
       from_wallet: tx.wallet_id,
       to_wallet:   tx.destination_wallet_id ?? undefined,
       notes:       tx.notes ?? undefined,
+      tx_hash:     tx.tx_hash ?? undefined,
     },
   }
 }
@@ -79,5 +80,7 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
     destinationWalletId:  result.fields.to_wallet   ?? null,
     timestamp:            result.fields.timestamp,
     notes:                result.fields.notes ?? null,
+    // Sin campo de hash en el formulario no se envía: al editar se conserva el que tenía.
+    txHash:               result.fields.tx_hash === undefined ? undefined : (result.fields.tx_hash || null),
   }
 }

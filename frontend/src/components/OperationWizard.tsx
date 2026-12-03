@@ -7,7 +7,11 @@ import { buttonClasses, iconButtonClasses, Skeleton, SkeletonGroup, QueryError }
 import { TypeStep } from './nuevaOperacion/TypeStep'
 import { FieldsStep } from './nuevaOperacion/FieldsStep'
 import { useSimulacion } from './nuevaOperacion/useSimulacion'
-import { guardarReciente } from './nuevaOperacion/tiposOperacion'
+import { guardarReciente, campoDeSalida } from './nuevaOperacion/tiposOperacion'
+import { hashValido } from './nuevaOperacion/activos'
+import { nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
+import { getAppTimezone } from '../constants/timezone'
+import { toZonedInput } from '../utils/zonedDateTime'
 
 interface OperationWizardProps {
   unknownOperation?: {
@@ -62,8 +66,17 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     () => buildInitialFields(initialValues?.fields ?? {}, unknownOperation),
   )
   const [applyToAll, setApplyToAll]     = useState(false)
-  const [autoPrice, setAutoPrice]       = useState<number | null>(null)
-  const [autoPriceLoading, setAutoPriceLoading] = useState(false)
+  // Resultado de la última consulta de precio, con la clave (activo y día) a la que responde.
+  const [consulta, setConsulta]         = useState<{ clave: string; estado: EstadoPrecio } | null>(null)
+
+  // Activos que conoce la app y saldos por wallet: una sola carga al abrir el diálogo (#551).
+  const activosQ = useQuery({
+    queryKey: ['nueva-operacion-activos'],
+    queryFn: async () => ({ conocidos: await portfolioApi.getAssets(), saldos: await portfolioApi.getSaldosWallet() }),
+    staleTime: Infinity, gcTime: 0, retry: false,
+  })
+  const conocidos = activosQ.data?.conocidos ?? []
+  const saldos = activosQ.data?.saldos ?? []
 
   // Al cambiar de paso, si el usuario vació la fecha, vuelve a "ahora"
   // (salvo que la operación venga de un CSV, que ya trae su propia fecha).
@@ -74,41 +87,41 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     }
   }
 
-  // Auto-precio en tiempo real. Deps sin fieldValues.price_eur a propósito:
-  // el guard `if (fieldValues.price_eur) return` ya cubre no pisar un precio
-  // que el usuario haya escrito a mano, sin necesidad de re-disparar el
-  // efecto cada vez que ese campo cambia.
+  // Precio del día del activo elegido (#551): solo cuando hay un activo elegido (no al teclear),
+  // en la fecha de la operación según la zona de la app. Un precio escrito a mano no se pisa.
+  const conPrecioAuto = !!selectedType?.fields.some(f => f.name === 'price_eur' && f.auto)
+  const activoElegido = typeof fieldValues.asset === 'string' ? fieldValues.asset : ''
+  const marca = typeof fieldValues.timestamp === 'string' ? fieldValues.timestamp : ''
+  const aMano = fieldValues.price_eur !== undefined && fieldValues.price_eur !== ''
+  const diaPrecio = marca ? toZonedInput(marca, getAppTimezone()).slice(0, 10) : ''
+  const clavePrecio = `${activoElegido}|${diaPrecio}`
+  const consultar = conPrecioAuto && !aMano && !!activoElegido && !!diaPrecio
   useEffect(() => {
-    if (!selectedType) return
-    const asset     = fieldValues.asset as string
-    const timestamp = fieldValues.timestamp as string
-    if (!asset || !timestamp) return
-
-    const hasPriceAuto = selectedType.fields.some(f => f.name === 'price_eur' && f.auto)
-    if (!hasPriceAuto) return
-    if (fieldValues.price_eur) return
-
-    const debounce = setTimeout(async () => {
-      setAutoPriceLoading(true)
+    if (!consultar) return
+    let vigente = true
+    const espera = setTimeout(async () => {
+      let estado: EstadoPrecio
       try {
-        const dateStr = new Date(timestamp).toISOString().slice(0, 10)
-        const { price_eur } = await portfolioApi.getHistoricalPrice(asset, dateStr)
-        setAutoPrice(price_eur > 0 ? price_eur : null)
-      } catch { setAutoPrice(null) }
-      finally { setAutoPriceLoading(false) }
-    }, 800)
-    return () => clearTimeout(debounce)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fieldValues.asset, fieldValues.timestamp, selectedType])
+        const r = await portfolioApi.getHistoricalPrice(activoElegido, diaPrecio)
+        estado = r.price_eur && r.price_eur > 0
+          ? { tipo: 'obtenido', precio: r.price_eur, fuente: nombreFuente(r.source), fecha: r.date }
+          : { tipo: 'sin_precio' }
+      } catch { estado = { tipo: 'sin_precio' } }
+      if (vigente) setConsulta({ clave: clavePrecio, estado })
+    }, 500)
+    return () => { vigente = false; clearTimeout(espera) }
+  }, [consultar, activoElegido, diaPrecio, clavePrecio])
+  const precio: EstadoPrecio = aMano ? { tipo: 'a_mano' }
+    : !consultar ? { tipo: 'pendiente' }
+      : consulta?.clave === clavePrecio ? consulta.estado : { tipo: 'consultando' }
 
   function handleFieldChange(name: string, value: unknown) {
-    setFieldValues(prev => ({ ...prev, [name]: value }))
-    if (name === 'price_eur') setAutoPrice(null)
+    // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
+    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
   }
 
   function handleSelectType(op: OperationType) {
     setSelectedType(op)
-    setAutoPrice(null)
     guardarReciente(op.id)
     goToStep('fields')
   }
@@ -120,20 +133,40 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       return val !== undefined && val !== null && val !== ''
     })
   }
-  const valid = isFormValid()
+  // Errores que bloquean el paso siguiente: cantidades que no sean mayores que cero y hash con caracteres no válidos.
+  const errores: string[] = []
+  for (const f of selectedType?.fields ?? []) {
+    const v = fieldValues[f.name]
+    if (f.type === 'number' && typeof v === 'number' && f.name !== 'price_eur' && f.name !== 'fee_amount' && f.name !== 'cost_amount' && v <= 0) errores.push(`«${f.label}» debe ser mayor que cero.`)
+    if (f.type === 'number' && typeof v === 'number' && v < 0) errores.push(`«${f.label}» no puede ser negativo.`)
+    if (f.name === 'tx_hash' && !hashValido(String(v ?? ''))) errores.push('El hash de la transacción tiene caracteres no válidos.')
+  }
+  const valid = isFormValid() && errores.length === 0
 
   function handleComplete() {
     if (!selectedType || !valid) return
     const finalFields = { ...fieldValues }
-    if (autoPrice && !finalFields.price_eur) finalFields.price_eur = autoPrice
+    if (precio.tipo === 'obtenido' && !finalFields.price_eur) finalFields.price_eur = precio.precio
     onComplete({ operationTypeId: selectedType.id, fields: finalFields, applyToAll })
   }
 
   // Al catalogar una operación de un CSV no hay nada que simular: el efecto
   // se ve al importar. En el resto, el motor FIFO calcula el efecto en vivo.
-  const { preview, calculando, saldo } = useSimulacion({
+  const { preview, calculando } = useSimulacion({
     tipo: selectedType, campos: fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
   })
+
+  // Saldo del activo que sale, en la wallet de origen (de la carga inicial). Al editar, lo que la
+  // operación original ya consumía vuelve al saldo.
+  const salida = selectedType ? campoDeSalida(selectedType) : null
+  const activoSalida = salida && typeof fieldValues[salida.asset] === 'string' ? (fieldValues[salida.asset] as string).toUpperCase() : ''
+  const walletSalida = typeof fieldValues.from_wallet === 'string' ? fieldValues.from_wallet : ''
+  const devuelto = original && original.wallet_id && original.asset
+    ? { asset: original.asset, walletId: original.wallet_id, cantidad: Number(original.amount) || 0 } : null
+  const saldo = activoSalida && walletSalida && activoSalida !== 'EUR' && activosQ.data
+    ? saldos.filter(s => s.asset.toUpperCase() === activoSalida && s.wallet_id === walletSalida).reduce((t, s) => t + s.saldo, 0)
+      + (devuelto && salida?.asset === 'asset' && devuelto.walletId === walletSalida && devuelto.asset.toUpperCase() === activoSalida ? devuelto.cantidad : 0)
+    : null
 
   // Atajo del diálogo (#551): Ctrl+Intro revisa y guarda.
   useEffect(() => {
@@ -200,7 +233,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
             preview={preview} calculando={calculando} saldo={saldo}
-            autoPrice={autoPrice} autoPriceLoading={autoPriceLoading}
+            estadoPrecio={precio} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
             aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined} />
         )}
       </div>

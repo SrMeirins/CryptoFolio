@@ -15,7 +15,7 @@ const TIPOS = [
   op('LOST', 'DISPOSITION', 'Pérdida / Robo'),
   op('STAKING_REWARD', 'INCOME', 'Recompensa de Staking'),
   op('TRANSFER_INTERNAL', 'MOVEMENT', 'Transferencia entre wallets'),
-  op('FEE_NETWORK', 'FEE', 'Fee de red'),
+  op('FEE_NETWORK', 'FEE', 'Comisión de red'),
   op('BUY', 'ACQUISITION', 'Compra importada', { editOnly: true }),
 ]
 
@@ -26,10 +26,10 @@ describe('grupoDe', () => {
 })
 
 describe('nombreFiscal (#488)', () => {
-  it('llama permuta a la compra o venta con cripto y traspaso a la transferencia propia', () => {
+  it('llama permuta a la compra o venta con cripto y deja la transferencia propia como «Transferencia»', () => {
     expect(nombreFiscal(TIPOS[1])).toBe('Permuta')
     expect(nombreFiscal(op('SELL_CRYPTO', 'DISPOSITION', 'Venta a criptoactivo'))).toBe('Permuta')
-    expect(nombreFiscal(TIPOS[6])).toBe('Traspaso')
+    expect(nombreFiscal(TIPOS[6])).toBe('Transferencia')
   })
   it('usa el nombre común del resto de pantallas', () => {
     expect(nombreFiscal(TIPOS[0])).toBe('Compra EUR')

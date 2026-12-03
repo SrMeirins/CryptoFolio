@@ -911,8 +911,11 @@ export const portfolioApi = {
   getFiscalSummary: () => api.get<FiscalYear[]>('/fifo/summary'),
   runFifo: () => api.post<{ success: boolean } & FifoRunResult>('/fifo/run'),
   getLivePrices: () => api.get<Record<string, number>>('/prices/live'),
+  /** Precio del día; `price_eur` es null si ninguna fuente lo tiene (nunca 0). */
   getHistoricalPrice: (asset: string, date: string) =>
-    api.get<{ asset: string; date: string; price_eur: number }>(`/prices/historical?asset=${asset}&date=${date}`),
+    api.get<{ asset: string; date: string; price_eur: number | null; source: string | null }>(`/prices/historical?asset=${asset}&date=${date}`),
+  /** Saldo por activo y wallet, de una vez (#551). */
+  getSaldosWallet: () => api.get<{ asset: string; wallet_id: string; saldo: number }[]>('/v1/saldos-wallet'),
   getImports: () => api.get<ImportRecord[]>('/imports'),
   deleteImport: (id: string) => api.delete<{ success: boolean }>(`/imports/${id}`),
   // Zona horaria de una importación de Binance (#599).

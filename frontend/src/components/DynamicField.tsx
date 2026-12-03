@@ -4,16 +4,20 @@ import { type FieldDefinition } from '../api/portfolio'
 import { WalletPicker } from './WalletPicker'
 import { useWalletsResult } from '../hooks/useWallets'
 import { fieldClasses, Dropdown, QueryError } from './ui'
+import { AssetCombobox } from './nuevaOperacion/AssetCombobox'
+import type { OpcionActivo } from './nuevaOperacion/activos'
 import { getAppTimezone } from '../constants/timezone'
 import { fromZonedInput, toZonedInput } from '../utils/zonedDateTime'
 
 const baseInput = fieldClasses()
 
 /** Renderiza el input adecuado (número, texto, fecha, wallet, select...) según `field.type`. */
-export function DynamicField({ field, value, onChange, extra }: {
+export function DynamicField({ field, value, onChange, extra, activos }: {
   field: FieldDefinition; value: unknown; onChange: (val: unknown) => void
   /** Contenido bajo el campo, p. ej. el saldo y «Máx.» (#551). */
   extra?: ReactNode
+  /** Opciones del selector de activo (#551); sin ellas, un campo de texto. `extra` reserva su hueco aunque sea null. */
+  activos?: { opciones: readonly OpcionActivo[]; libre: boolean; vacio?: string }
 }) {
   const { wallets, fallo: falloWallets } = useWalletsResult()
   // Etiqueta asociada a su campo (#378): antes no lo estaba y el lector de
@@ -38,7 +42,7 @@ export function DynamicField({ field, value, onChange, extra }: {
         <input
           id={id}
           type="number" step="any" min="0" required={field.required}
-          placeholder={field.placeholder ?? '0'}
+          placeholder={field.placeholder ?? ''}
           value={(value as number) ?? ''}
           onChange={e => onChange(e.target.value ? parseFloat(e.target.value) : '')}
           className={baseInput}
@@ -68,7 +72,11 @@ export function DynamicField({ field, value, onChange, extra }: {
         />
       )}
 
-      {field.type === 'asset' && (
+      {field.type === 'asset' && activos && (
+        <AssetCombobox id={id} label={field.label} value={(value as string) ?? ''} onChange={onChange} opciones={activos.opciones} libre={activos.libre} vacio={activos.vacio} />
+      )}
+
+      {field.type === 'asset' && !activos && (
         <input
           id={id}
           type="text" required={field.required}
@@ -90,7 +98,7 @@ export function DynamicField({ field, value, onChange, extra }: {
           options={[{ value: '', label: 'Seleccionar...' }, ...field.options.map(opt => ({ value: opt.value, label: opt.label }))]} />
       )}
 
-      {extra}
+      {extra !== undefined && <div className="min-h-5">{extra}</div>}
 
       {field.hint && <p className="text-xs text-fg-subtle leading-tight">{field.hint}</p>}
     </div>
