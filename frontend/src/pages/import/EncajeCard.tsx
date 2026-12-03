@@ -26,7 +26,7 @@ export function EncajeCard({ cobertura, cambios }: { cobertura: CoberturaExchang
         <div key={c.exchange} className="space-y-2">
           <p className="flex items-center gap-2 text-sm font-medium text-fg">
             <ExchangeBadge exchange={c.exchange} size={20} /> {c.exchange === 'binance' ? 'Binance' : 'Bitvavo'}
-            <span className="font-normal text-fg-muted">· {estadoExchange(c).texto}</span>
+            {estadoExchange(c).tipo === 'faltan' && <span className="font-normal text-fg-muted">· {estadoExchange(c).texto}</span>}
           </p>
           <RejillaMeses filas={rejillaMeses(c)} etiqueta={`Cobertura de ${c.exchange === 'binance' ? 'Binance' : 'Bitvavo'} por mes con los archivos nuevos`} />
         </div>

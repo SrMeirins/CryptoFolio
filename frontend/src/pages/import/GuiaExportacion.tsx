@@ -32,7 +32,7 @@ export function GuiaExportacion({ abierta, onCambiar }: { abierta: ExchangeGuia 
         return (
           <div key={ex} className="border-t border-border first-of-type:border-t-0">
             <h3>
-              <button type="button" aria-expanded={abierto} aria-controls={`guia-${ex}`} onClick={() => onCambiar(abierto ? null : ex)}
+              <button type="button" aria-expanded={abierto} aria-controls={abierto ? `guia-${ex}` : undefined} onClick={() => onCambiar(abierto ? null : ex)}
                 className="w-full flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
                 <ExchangeBadge exchange={ex} size={20} />
                 <span className="font-medium">{NOMBRE[ex]}</span>

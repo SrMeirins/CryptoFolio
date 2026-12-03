@@ -69,7 +69,6 @@ export function ImportsList({ imports, onDelete }: {
           return (
             <li key={imp.id} className={`transition-opacity ${isDeleting ? 'opacity-40 pointer-events-none' : ''}`}>
               <button type="button" onClick={() => setAbierto(abiertaFila ? null : imp.id)} aria-expanded={abiertaFila} aria-controls={detalle}
-                aria-label={`${imp.filename}, importado el ${fmtFecha(imp.imported_at)}`}
                 className="w-full grid grid-cols-[1fr_auto] sm:grid-cols-[7rem_1fr_5rem_5.5rem_2rem] items-center gap-x-3 gap-y-0.5 px-4 py-3 text-left text-sm hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
                 <span className="hidden sm:block text-fg-muted">{fmtFecha(imp.imported_at)}</span>
                 <span className="font-medium text-fg truncate flex items-center gap-2 min-w-0">

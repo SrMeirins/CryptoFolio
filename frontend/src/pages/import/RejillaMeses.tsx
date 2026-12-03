@@ -31,7 +31,7 @@ export function RejillaMeses({ filas, etiqueta }: { filas: FilaAnio[]; etiqueta:
     <table aria-label={etiqueta} className="w-full table-fixed border-separate [border-spacing:3px] text-xs text-fg-muted">
       <thead>
         <tr>
-          <td className="w-10" />
+          <th scope="col" className="w-10"><span className="sr-only">Año</span></th>
           {INICIALES.map((l, i) => <th key={i} scope="col" className="font-medium text-center" aria-label={etiquetaMes(`2000-${String(i + 1).padStart(2, '0')}`).split(' ')[0]}>{l}</th>)}
         </tr>
       </thead>
@@ -62,7 +62,9 @@ export function LeyendaMeses({ estados }: { estados: readonly EstadoMes[] }) {
       {(['actividad', 'cubierto', 'falta', 'nuevo'] as const).filter(e => estados.includes(e)).map(e => (
         <li key={e} className="inline-flex items-center gap-1.5">
           <span className={`relative inline-grid place-items-center w-5 h-3.5 rounded-sm ${CLASE[e]}`} aria-hidden="true"
-            style={e === 'falta' ? { backgroundImage: RAYADO } : undefined} />
+            style={e === 'falta' ? { backgroundImage: RAYADO } : undefined}>
+            {e === 'nuevo' && <span className="text-on-positive text-xs font-bold leading-none">+</span>}
+          </span>
           {textos[e]}
         </li>
       ))}

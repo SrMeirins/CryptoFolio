@@ -36,6 +36,16 @@ describe('rejillaMeses (#549)', () => {
 })
 
 describe('estadoExchange (#549)', () => {
+  it('cuenta como falta un hueco que solo toca parte de un mes con operaciones', () => {
+    const c = { ...base, huecos: [], pendiente: { desde: '2026-03-21', hasta: '2026-03-25', dias: 5, revisionId: null } }
+    expect(estadoExchange(c, new Date('2026-03-25T10:00:00Z'))).toMatchObject({ tipo: 'faltan', mesesFalta: 1 })
+  })
+  it('un mes con archivos antiguos y nuevos no se marca como nuevo', () => {
+    const imps = [{ importId: 'a', archivo: 'a.csv', nuevo: false, desde: '2026-02-01', hasta: '2026-02-28' }, { importId: null, archivo: 'n.csv', nuevo: true, desde: '2026-02-10', hasta: '2026-03-20' }]
+    const c = { ...base, tramos: [{ ...base.tramos[0], importaciones: imps }] }
+    expect(estados(c)).toContain('2026-02:actividad')
+    expect(estados(c)).toContain('2026-03:nuevo')
+  })
   const ahora = new Date('2026-03-25T10:00:00Z')
   it('faltan meses', () => expect(estadoExchange(base, ahora)).toMatchObject({ tipo: 'faltan', texto: 'Faltan 1 mes', mesesFalta: 1 }))
   it('al día si no falta nada y la importación es reciente', () => {

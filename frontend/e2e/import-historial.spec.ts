@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 test('el historial lista fecha, fichero, nuevas y repetidas; el detalle trae avisos y deshacer pide confirmación con recuentos', async ({ page }) => {
   await page.goto('/import')
   await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible()
-  const fila = page.getByRole('button', { name: /^sintetico-binance\.csv, importado el / })
+  const fila = page.getByRole('button', { name: /^10 ene 2026 sintetico-binance\.csv/ })
   await expect(fila).toBeVisible({ timeout: 15_000 })
   await expect(fila).toContainText('10')
   await expect(fila).toContainText('4')
