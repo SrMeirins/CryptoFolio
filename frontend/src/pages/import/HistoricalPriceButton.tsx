@@ -29,7 +29,7 @@ export function HistoricalPriceButton({ asset, timestamp, onPrice, label = 'Prec
       <button
         type="button"
         onClick={() => setState('idle')}
-        className="text-xs px-2 py-1 rounded-lg border border-negative/40 text-negative bg-negative/5 transition-colors"
+        className="text-sm px-2 py-1 rounded-lg border border-negative/40 text-negative bg-negative/5 transition-colors"
       >
         Sin precio en Binance ✕
       </button>
@@ -40,7 +40,7 @@ export function HistoricalPriceButton({ asset, timestamp, onPrice, label = 'Prec
     <Button variant="ghost" size="sm" loading={state === 'loading'} icon={<Zap size={9} aria-hidden="true" />}
       onClick={fetch_}
       title="Precio de mercado en esa fecha: puede no coincidir con lo que pagaste realmente en el exchange de origen. Corrígelo si sabes tu coste real."
-      className="text-xs px-2 py-1 rounded-lg border border-brand/30 text-brand-ink hover:text-brand-ink bg-brand/5 hover:bg-brand/15 gap-1"
+      className="text-sm px-2 py-1 rounded-lg border border-brand/30 text-brand-ink hover:text-brand-ink bg-brand/5 hover:bg-brand/15 gap-1"
     >
       {label}
     </Button>

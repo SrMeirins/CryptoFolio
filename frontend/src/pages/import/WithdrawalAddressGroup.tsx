@@ -48,12 +48,12 @@ export function WithdrawalAddressGroup({ id, grupo, red, destinations, coldWalle
         <span className={`w-2 h-2 rounded-full shrink-0 ${asignados === grupo.txs.length ? 'bg-positive' : asignados > 0 ? 'bg-warning' : 'bg-fg-subtle/50'}`} aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded-md bg-overlay/5 text-fg-muted">
+            <span className="inline-flex items-center gap-1 text-sm px-1.5 py-0.5 rounded-md bg-overlay/5 text-fg-muted">
               <NetworkIcon size={10} aria-hidden="true" />{grupo.network ?? 'Red desconocida'}
             </span>
             <DireccionTag address={grupo.address} explorerUrl={urlExplorador(red?.explorer_url, '{address}', grupo.address)} />
           </div>
-          <p className="text-xs text-fg-subtle">
+          <p className="text-sm text-fg-subtle">
             {grupo.txs.length} retiro{grupo.txs.length !== 1 ? 's' : ''} · {activos.join(', ')} · desde {fecha(grupo.txs[0].timestamp)}
             {dests.length > 1 && <span className="text-warning"> · destinos distintos</span>}
           </p>
@@ -71,7 +71,7 @@ export function WithdrawalAddressGroup({ id, grupo, red, destinations, coldWalle
       {(reconocida || puedeGuardar) && (
         <div className="px-4 py-2 border-t border-border">
           {reconocida ? (
-            <span className="inline-flex items-center gap-1.5 text-xs text-positive">
+            <span className="inline-flex items-center gap-1.5 text-sm text-positive">
               <BadgeCheck size={13} aria-hidden="true" /> Reconocida ·
               <span className="inline-flex items-center gap-1 font-medium" style={{ color: ink(reconocida.color) }}>
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: reconocida.color }} aria-hidden="true" />{reconocida.name}
@@ -84,7 +84,7 @@ export function WithdrawalAddressGroup({ id, grupo, red, destinations, coldWalle
             </Notice>
           ) : (
             <button type="button" onClick={onGuardar}
-              className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
+              className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
               <Wallet size={12} aria-hidden="true" /> ¿Es tuya? Guardar en mi wallet
             </button>
           )}
@@ -96,7 +96,7 @@ export function WithdrawalAddressGroup({ id, grupo, red, destinations, coldWalle
           {grupo.txs.map(tx => {
             const txUrl = urlExplorador(red?.explorer_tx_url, '{tx_hash}', tx.destino?.txHash)
             return (
-              <li key={txKey(tx)} className="flex items-center gap-3 px-4 py-2 text-xs">
+              <li key={txKey(tx)} className="flex items-center gap-3 px-4 py-2 text-sm">
                 <span className="mono text-fg-muted w-20 shrink-0">{fecha(tx.timestamp)}</span>
                 <CryptoIcon symbol={tx.asset} size={16} />
                 <span className="mono font-semibold text-negative">−{fmtAmt(tx.amountNet)} <span className="text-fg-subtle font-normal">{tx.asset}</span></span>

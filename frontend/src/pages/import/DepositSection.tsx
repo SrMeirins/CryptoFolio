@@ -28,11 +28,11 @@ export function DepositSection({ deposits, depositCosts, onSetCost, allReviewed,
             <h3 className={`text-sm font-semibold ${allReviewed ? 'text-positive' : 'text-warning'}`}>
               {allReviewed ? 'Depósitos revisados' : 'Depósitos externos — coste de adquisición'}
             </h3>
-            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium mono ${allReviewed ? 'bg-positive/20 text-positive-ink' : 'bg-warning/20 text-warning-ink'}`}>
+            <span className={`text-sm px-1.5 py-0.5 rounded-full font-medium mono ${allReviewed ? 'bg-positive/20 text-positive-ink' : 'bg-warning/20 text-warning-ink'}`}>
               {reviewedCount}/{deposits.length}
             </span>
           </div>
-          <p className="text-xs text-fg-subtle mt-0.5">Activos recibidos desde fuera del exchange. El precio de mercado es una estimación: indica tu coste real si lo conoces.</p>
+          <p className="text-sm text-fg-subtle mt-0.5">Activos recibidos desde fuera del exchange. El precio de mercado es una estimación: indica tu coste real si lo conoces.</p>
         </div>
         {numRelleno > 0 && (
           <button type="button" onClick={() => Object.entries(relleno).forEach(([k, p]) => onSetCost(k, p))} className={buttonClasses('secondary', 'sm')}>

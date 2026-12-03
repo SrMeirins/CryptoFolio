@@ -14,6 +14,8 @@ import { LoteCard } from './LoteCard'
 import { ZonaHorariaCard, type ZonaArchivo } from './ZonaHorariaCard'
 import { EncajeCard } from './EncajeCard'
 import { RetirosExistentes } from './RetirosExistentes'
+import { periodoArchivo, textoNadaNuevo } from './revisionTextos'
+import { formatNumber } from '../../utils/format'
 
 export function PreviewStage({
   preview, showTxTable, setShowTxTable, txPage, setTxPage, txPageSize,
@@ -78,7 +80,7 @@ export function PreviewStage({
   const esLote = archivos.length > 1
   const hayBinance = esLote ? archivos.some(a => a.exchange === 'binance' && a.estado !== 'no_reconocido') : exchange === 'binance'
   const chip = (
-    <div className="flex items-center gap-2 flex-wrap text-xs">
+    <div className="flex items-center gap-2 flex-wrap text-sm">
       <span className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2 py-1 text-fg-muted">
         <ExchangeBadge exchange={exchange} size={16} />
         {deteccion?.reconocido === false ? 'Leído como' : 'Detectado:'} <span className="text-fg font-medium">{EXCHANGE_LABEL[exchange]}</span>
@@ -105,7 +107,7 @@ export function PreviewStage({
           <div className="space-y-1">
             <h2 className="font-semibold text-fg">No reconocemos el formato de este archivo</h2>
             <p className="text-sm text-fg-muted">Revisa que sea la exportación del historial de transacciones. Las cabeceras esperadas son:</p>
-            <ul className="text-xs text-fg-muted space-y-1 mt-2">
+            <ul className="text-sm text-fg-muted space-y-1 mt-2">
               <li><span className="font-medium text-fg">Binance:</span> {deteccion.esperadas.binance}</li>
               <li><span className="font-medium text-fg">Bitvavo:</span> {deteccion.esperadas.bitvavo}</li>
             </ul>
@@ -153,7 +155,7 @@ export function PreviewStage({
     return (
       <div className="space-y-4">
         {archivos.length > 0 && (
-          <p className="text-xs text-fg-muted" role="status">No hay transacciones nuevas que importar; sí puedes completar retiros que ya estaban importados.</p>
+          <p className="text-sm text-fg-muted" role="status">No hay transacciones nuevas que importar; sí puedes completar retiros que ya estaban importados.</p>
         )}
         {recuentoRetiradas}
         {existentesCard}
@@ -186,7 +188,7 @@ export function PreviewStage({
             {!esLote && <div className="flex justify-center mb-2">{chip}</div>}
             <h2 className="text-lg font-semibold text-fg">Ya está todo importado</h2>
             <p className="text-sm text-fg-muted">
-              Las {preview.duplicateCount} transacciones de {esLote ? 'estos archivos' : 'este archivo'}{range ? ` (${range.from} – ${range.to})` : ''} ya estaban en tu historial. No hay nada nuevo que importar.
+              {textoNadaNuevo(preview.duplicateCount, esLote, periodoArchivo(range))}
             </p>
           </div>
           {faltan > 0 && (
@@ -219,29 +221,18 @@ export function PreviewStage({
           <h2 className="font-medium text-sm">{esLote ? `Resumen del lote · ${archivos.length} archivos` : 'Resumen del archivo'}</h2>
           {!esLote && chip}
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           <div className="bg-background-tertiary rounded-lg p-3 text-center">
-            <div className="text-2xl font-bold mono text-positive">{preview.newCount}</div>
-            <div className="text-xs text-fg-subtle mt-1">Transacciones nuevas</div>
+            <div className="text-2xl font-bold mono text-positive">{formatNumber(preview.newCount, 0)}</div>
+            <div className="text-sm text-fg-muted mt-1">{preview.newCount === 1 ? 'Operación nueva' : 'Operaciones nuevas'}</div>
           </div>
           <div className="bg-background-tertiary rounded-lg p-3 text-center">
-            <div className="text-2xl font-bold mono text-fg-subtle">{preview.duplicateCount}</div>
-            <div className="text-xs text-fg-subtle mt-1">Duplicadas</div>
+            <div className="text-2xl font-bold mono text-fg-muted">{formatNumber(preview.duplicateCount, 0)}</div>
+            <div className="text-sm text-fg-muted mt-1">Repetidas (ya importadas)</div>
           </div>
-          <div className="bg-background-tertiary rounded-lg p-3 text-center">
-            <div className="text-lg font-bold mono text-fg">
-              {LANG_LABELS[preview.validation.detectedLanguage] ?? preview.validation.detectedLanguage}
-            </div>
-            <div className="text-xs text-fg-subtle mt-1">Idioma detectado</div>
-          </div>
-          <div className="bg-background-tertiary rounded-lg p-3 text-center">
-            <div className="text-sm font-medium mono text-fg">
-              {preview.validation.dateRange
-                ? `${preview.validation.dateRange.from} / ${preview.validation.dateRange.to}`
-                : '—'
-              }
-            </div>
-            <div className="text-xs text-fg-subtle mt-1">Rango de fechas</div>
+          <div className="col-span-2 md:col-span-1 bg-background-tertiary rounded-lg p-3 text-center">
+            <div className="text-base font-medium text-fg">{periodoArchivo(preview.validation.dateRange) ?? 'Sin fechas'}</div>
+            <div className="text-sm text-fg-muted mt-1">Periodo del archivo</div>
           </div>
         </div>
 
@@ -303,17 +294,17 @@ export function PreviewStage({
 
       {/* Barra fija con lo que falta y la acción (#318) */}
       <div className="sticky bottom-0 z-20 -mx-1 px-4 py-3 rounded-xl border border-border bg-background-card/95 backdrop-blur flex items-center justify-between gap-3 flex-wrap shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.5)]">
-        <p className={`text-xs ${faltan ? 'text-warning' : 'text-fg-subtle'}`} aria-live="polite">
+        <p className={`text-sm ${faltan ? 'text-warning-ink' : 'text-fg-muted'}`} aria-live="polite">
           {faltan
             ?? (!hasAnythingToDo
-              ? 'No hay transacciones nuevas ni depósitos que actualizar'
+              ? 'No hay operaciones nuevas ni depósitos que actualizar'
               : preview.newCount === 0
-                ? 'Se actualizarán los costes de los depósitos y se recalculará el FIFO'
-                : `Se importarán ${preview.newCount} transacciones y se recalculará el FIFO`)}
+                ? 'Se actualizarán los costes de los depósitos y se recalcularán tus ganancias y pérdidas'
+                : `Se importarán ${formatNumber(preview.newCount, 0)} ${preview.newCount === 1 ? 'operación' : 'operaciones'} y se recalcularán tus ganancias y pérdidas`)}
         </p>
         <button type="button" onClick={onConfirm} disabled={isBlocked} className={buttonClasses('primary', 'md', 'flex')}>
           <Play size={14} aria-hidden="true" />
-          {preview.newCount === 0 && depositsForPanel.length > 0 ? 'Guardar costes y recalcular FIFO' : 'Confirmar e importar'}
+          {preview.newCount === 0 && depositsForPanel.length > 0 ? 'Guardar costes y recalcular' : 'Confirmar e importar'}
         </button>
       </div>
     </div>

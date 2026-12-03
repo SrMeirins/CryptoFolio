@@ -37,7 +37,7 @@ export function DepositAssetGroup({ asset, deposits, depositCosts, onSetCost, re
         }`} />
         <CryptoIcon symbol={asset} size={20} />
         <span className="font-bold mono text-sm">{asset}</span>
-        <span className="text-xs text-fg-subtle">
+        <span className="text-sm text-fg-subtle">
           {hasMany
             ? `${deposits.length} entradas · ${formatNumber(totalAmt, 6)}`
             : `${formatNumber(totalAmt, 6)} · ${
@@ -51,21 +51,21 @@ export function DepositAssetGroup({ asset, deposits, depositCosts, onSetCost, re
           <div className="flex items-center gap-1.5">
             {conPrecio.length > 0
               ? <button type="button" onClick={mercadoATodos}
-                  className="text-xs px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors">
+                  className="text-sm px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors">
                   Mercado a todos
                 </button>
               : <HistoricalPriceButton asset={asset} timestamp={deposits[0].timestamp} onPrice={applyAll} label="Mercado (est.) a todos" />}
             <button
               type="button"
               onClick={() => applyAll(0)}
-              className="text-xs px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors"
+              className="text-sm px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors"
             >
               Gratis a todos
             </button>
             <button
               type="button"
               onClick={() => applyAll(null)}
-              className="text-xs px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors"
+              className="text-sm px-2 py-1 rounded-lg border border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card transition-colors"
             >
               No sé a todos
             </button>
@@ -85,7 +85,7 @@ export function DepositAssetGroup({ asset, deposits, depositCosts, onSetCost, re
         )}
 
         {allReviewed && (
-          <span className="text-xs text-positive flex items-center gap-0.5">
+          <span className="text-sm text-positive flex items-center gap-0.5">
             <Check size={9} /> listo
           </span>
         )}

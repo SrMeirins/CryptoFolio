@@ -153,7 +153,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
             <h2 id="revision-titulo" className={`text-sm font-semibold ${allDone ? 'text-positive' : 'text-warning'}`}>
               {allDone ? 'Revisión completada' : 'Revisión obligatoria antes de importar'}
             </h2>
-            <span className={`text-xs px-2 py-0.5 rounded-full font-medium mono ${allDone ? 'bg-positive/20 text-positive-ink' : 'bg-warning/20 text-warning-ink'}`}>
+            <span className={`text-sm px-2 py-0.5 rounded-full font-medium mono ${allDone ? 'bg-positive/20 text-positive-ink' : 'bg-warning/20 text-warning-ink'}`}>
               {doneItems}/{totalItems}
             </span>
           </div>
@@ -168,7 +168,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
                 <ArrowDownToLine size={12} aria-hidden="true" /> Ir al siguiente pendiente
               </button>
             )}
-            {allDone && <span className="inline-flex items-center gap-1 text-xs text-positive"><Check size={13} aria-hidden="true" /> Todo listo</span>}
+            {allDone && <span className="inline-flex items-center gap-1 text-sm text-positive"><Check size={13} aria-hidden="true" /> Todo listo</span>}
           </div>
         </div>
         <div className="mt-2 h-1.5 bg-background-tertiary rounded-full overflow-hidden" role="progressbar" aria-label="Elementos revisados"
@@ -178,7 +178,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
       </div>
 
       <div className="p-5 space-y-4 bg-background-card rounded-b-[10px]">
-        <p className="text-xs text-fg-subtle">Asigna el destino de cada retiro y el coste de cada depósito externo.</p>
+        <p className="text-sm text-fg-subtle">Asigna el destino de cada retiro y el coste de cada depósito externo.</p>
         {falloDestinos && <QueryError what="tus wallets y redes" error={falloDestinos.error} onRetry={falloDestinos.retry} className="rounded-xl border border-border" />}
 
         {coldWallets.length === 0 && withdrawals.length > 0 && (
@@ -198,7 +198,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
         {grupos.length + assets.length > 1 && (
           <div className="flex justify-end">
             <button type="button" onClick={() => setShowOnlyPending(v => !v)} aria-pressed={showOnlyPending}
-              className={`flex items-center gap-1.5 text-xs transition-colors ${showOnlyPending ? 'text-warning' : 'text-fg-subtle hover:text-fg'}`}>
+              className={`flex items-center gap-1.5 text-sm transition-colors ${showOnlyPending ? 'text-warning' : 'text-fg-subtle hover:text-fg'}`}>
               {showOnlyPending ? <Eye size={12} aria-hidden="true" /> : <EyeOff size={12} aria-hidden="true" />}
               {showOnlyPending ? `Solo pendientes${ocultos > 0 ? ` (${ocultos} revisados ocultos)` : ''}` : 'Solo pendientes'}
             </button>
@@ -208,7 +208,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
         {/* Retiros por dirección de destino (#320) */}
         {gruposVisibles.length > 0 && (
           <div role="group" aria-labelledby="retiros-direccion" className="space-y-1.5">
-            <h3 id="retiros-direccion" className="flex items-center gap-1.5 px-1 pb-1 text-xs text-fg-subtle">
+            <h3 id="retiros-direccion" className="flex items-center gap-1.5 px-1 pb-1 text-sm text-fg-subtle">
               <MapPin size={12} aria-hidden="true" /> {grupos.length} {grupos.length === 1 ? 'dirección' : 'direcciones'} de destino
               {reconocidas.size > 0 && <span className="text-positive">· {grupos.length - pendientesDeGuardar.length} reconocida{grupos.length - pendientesDeGuardar.length !== 1 ? 's' : ''}</span>}
             </h3>
@@ -227,7 +227,7 @@ export function WithdrawalDestinations({ withdrawals, destinations, onAssign, de
         {/* Retiros sin dirección, por activo */}
         {assetsVisibles.length > 0 && (
           <div role="group" aria-label="Retiros por activo" className="space-y-1.5">
-            {grupos.length > 0 && <h3 className="px-1 pt-2 text-xs text-fg-subtle">Sin dirección en el archivo</h3>}
+            {grupos.length > 0 && <h3 className="px-1 pt-2 text-sm text-fg-subtle">Sin dirección en el archivo</h3>}
             {assetsVisibles.map(asset => {
               const txs = byAsset.get(asset)!
               const id = idActivo(asset)

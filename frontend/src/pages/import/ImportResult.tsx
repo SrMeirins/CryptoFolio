@@ -44,13 +44,13 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
           <CheckCircle2 size={28} className="text-positive shrink-0" aria-hidden="true" />
           <div>
             <h2 className="text-lg font-semibold text-fg" role="status">Importación completada</h2>
-            <p className="text-xs text-fg-subtle">
+            <p className="text-sm text-fg-subtle">
               {porArchivo ? <>{porArchivo.length} archivos · </> : resumen ? <>{resumen.archivo} · </> : null}en {formatoDuracion(duracion)}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap rounded-xl border border-border px-3 py-2 text-xs" role="status" aria-live="polite">
+        <div className="flex items-center gap-3 flex-wrap rounded-xl border border-border px-3 py-2 text-sm" role="status" aria-live="polite">
           {preparacion.listo ? (
             <span className="text-positive">Dashboard listo: históricos completos.</span>
           ) : (
@@ -66,23 +66,23 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
         {resumen ? (
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="bg-background-tertiary rounded-xl p-3">
-              <dt className="text-xs text-fg-subtle">Transacciones nuevas</dt>
+              <dt className="text-sm text-fg-muted">Operaciones nuevas</dt>
               <dd className="text-2xl font-bold mono text-positive">{fmt.format(resumen.nuevas)}</dd>
             </div>
             <div className="bg-background-tertiary rounded-xl p-3">
-              <dt className="text-xs text-fg-subtle">Ya estaban (ignoradas)</dt>
+              <dt className="text-sm text-fg-muted">Repetidas (ya importadas)</dt>
               <dd className="text-2xl font-bold mono text-fg-muted">{fmt.format(resumen.duplicadas)}</dd>
             </div>
             <div className="bg-background-tertiary rounded-xl p-3">
-              <dt className="text-xs text-fg-subtle">Precios históricos</dt>
+              <dt className="text-sm text-fg-muted">Precios históricos</dt>
               <dd className="text-2xl font-bold mono text-fg">
-                {resumen.precios.necesarios === 0 ? 'En caché' : `${fmt.format(resumen.precios.obtenidos)} de ${fmt.format(resumen.precios.necesarios)}`}
+                {resumen.precios.necesarios === 0 ? 'Ya descargados' : `${fmt.format(resumen.precios.obtenidos)} de ${fmt.format(resumen.precios.necesarios)}`}
               </dd>
             </div>
           </dl>
         ) : null}
         {resumen && completadas > 0 && (
-          <p className="text-xs text-fg-muted">
+          <p className="text-sm text-fg-muted">
             {fmt.format(completadas)} {completadas === 1 ? 'fila' : 'filas'} de importaciones anteriores ya {completadas === 1 ? 'tiene' : 'tienen'} su fila original: el detalle de cada transacción las muestra.
           </p>
         )}
@@ -92,17 +92,17 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
 
         {porArchivo && (
           <section aria-labelledby="archivos-titulo" className="space-y-2">
-            <h3 id="archivos-titulo" className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">Por archivo</h3>
+            <h3 id="archivos-titulo" className="text-sm font-semibold text-fg">Por archivo</h3>
             <ul className="space-y-1.5">
               {porArchivo.map(a => (
                 <li key={a.importId} className="flex items-center gap-3 flex-wrap rounded-xl border border-border px-3 py-2 text-sm">
                   <ExchangeBadge exchange={a.exchange} size={18} />
                   <span className="min-w-0 flex-1 truncate text-fg">{a.archivo}</span>
-                  <span className="text-xs text-fg-subtle mono">{fmt.format(a.nuevas)} nueva{a.nuevas !== 1 ? 's' : ''} · {fmt.format(a.duplicadas)} ya estaba{a.duplicadas !== 1 ? 'n' : ''}
+                  <span className="text-sm text-fg-subtle mono">{fmt.format(a.nuevas)} nueva{a.nuevas !== 1 ? 's' : ''} · {fmt.format(a.duplicadas)} repetida{a.duplicadas !== 1 ? 's' : ''}
                     {!!a.editadas_respetadas && <> · {fmt.format(a.editadas_respetadas)} editada{a.editadas_respetadas !== 1 ? 's' : ''} a mano sin tocar</>}
                     {!!a.originales_completadas && <> · {fmt.format(a.originales_completadas)} fila{a.originales_completadas !== 1 ? 's' : ''} original{a.originales_completadas !== 1 ? 'es' : ''} completada{a.originales_completadas !== 1 ? 's' : ''}</>}</span>
                   {a.nuevas > 0 && (
-                    <button type="button" onClick={() => onVerHistorial(a.importId)} className="text-xs text-brand hover:underline">Ver en Historial</button>
+                    <button type="button" onClick={() => onVerHistorial(a.importId)} className="text-sm text-brand hover:underline">Ver en Historial</button>
                   )}
                 </li>
               ))}
@@ -113,20 +113,20 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
         {/* Impacto fiscal por ejercicio */}
         {resumen && (
           <section aria-labelledby="impacto-titulo" className="space-y-2">
-            <h3 id="impacto-titulo" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-subtle">
-              <Landmark size={12} aria-hidden="true" /> Impacto en tu fiscalidad
+            <h3 id="impacto-titulo" className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+              <Landmark size={15} aria-hidden="true" /> Impacto en tu fiscalidad
             </h3>
             {resumen.impacto.length === 0 ? (
-              <p className="text-xs text-fg-muted">No cambia la ganancia o pérdida de ningún ejercicio.</p>
+              <p className="text-sm text-fg-muted">No cambia la ganancia o pérdida de ningún ejercicio.</p>
             ) : (
               <ul className="space-y-1.5">
                 {resumen.impacto.map(i => (
                   <li key={i.year} className="flex items-center gap-3 flex-wrap rounded-xl border border-border px-3 py-2 text-sm">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-fg"><CalendarRange size={13} className="text-fg-subtle" aria-hidden="true" />{i.year}</span>
-                    <span className="mono text-xs text-fg-subtle">{signed(i.antes)} → <span className={pnlColor(i.despues)}>{signed(i.despues)}</span></span>
-                    <span className={`mono text-xs font-semibold ${pnlColor(i.despues - i.antes)}`}>({signed(i.despues - i.antes)})</span>
+                    <span className="text-sm text-fg-muted">de <span className="mono">{signed(i.antes)}</span> a <span className={`mono ${pnlColor(i.despues)}`}>{signed(i.despues)}</span></span>
+                    <span className={`mono text-sm font-semibold ${pnlColor(i.despues - i.antes)}`}>({signed(i.despues - i.antes)})</span>
                     <span className="flex-1" />
-                    <button type="button" onClick={() => onIrFiscal(i.year)} className="text-xs text-brand hover:underline">Ver {i.year} en Fiscal</button>
+                    <button type="button" onClick={() => onIrFiscal(i.year)} className="text-sm text-brand hover:underline">Ver {i.year} en Fiscal</button>
                   </li>
                 ))}
               </ul>
@@ -138,7 +138,7 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
         <div className="flex items-center gap-2 flex-wrap pt-1">
           {resumen && resumen.nuevas > 0 && !porArchivo && (
             <button type="button" onClick={() => onVerHistorial(resumen.importId)} className={buttonClasses('primary', 'md', 'flex gap-1.5')}>
-              <History size={14} aria-hidden="true" /> Ver estas transacciones en Historial
+              <History size={14} aria-hidden="true" /> Ver estas operaciones en Historial
             </button>
           )}
           <button type="button" onClick={() => onIrFiscal(resumen?.impacto[0]?.year)} className={buttonClasses('secondary', 'md', 'flex gap-1.5')}>
@@ -158,13 +158,13 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
         <Notice tipo="aviso" title="Conviene revisar" titleAs="h3">
           <ul className="space-y-2 mt-1">
             {avisos.map((a, i) => (
-              <li key={i} className="flex items-start gap-3 text-xs">
+              <li key={i} className="flex items-start gap-3 text-sm">
                 <span className="flex-1">{a.mensaje}{a.veces > 1 && <span className="text-fg-subtle"> ({a.veces} veces)</span>}</span>
                 {a.activo && <Link to={`/history?buscar=${encodeURIComponent(a.activo)}`} className="text-brand-ink hover:underline shrink-0">Ver {a.activo} en Historial</Link>}
               </li>
             ))}
             {faltanPrecios > 0 && (
-              <li className="flex items-start gap-3 text-xs">
+              <li className="flex items-start gap-3 text-sm">
                 <span className="flex-1">
                   {faltanPrecios === 1 ? 'No se encontró 1 precio histórico' : `No se encontraron ${fmt.format(faltanPrecios)} precios históricos`}
                   {sinPrecio.length > 0 && <>: {sinPrecio.slice(0, 6).map(p => `${p.activo} (${formatFiscalDate(p.fecha)})`).join(', ')}{faltanPrecios > 6 ? '…' : ''}</>}.
@@ -179,7 +179,7 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
 
       <div>
         <button type="button" onClick={() => setVerLog(v => !v)} aria-expanded={verLog}
-          className="text-xs text-fg-subtle hover:text-fg flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
+          className="text-sm text-fg-subtle hover:text-fg flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
           <ChevronDown size={12} className={`transition-transform ${verLog ? 'rotate-180' : ''}`} aria-hidden="true" />
           {verLog ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos'}
         </button>

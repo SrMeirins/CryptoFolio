@@ -28,7 +28,7 @@ export function TransactionsTable({ newCount, newTxs, showTxTable, setShowTxTabl
       >
         <div className="flex items-center gap-2">
           <Eye size={15} className="text-fg-subtle" />
-          <span className="font-medium text-sm">Ver {newCount} transacciones nuevas</span>
+          <span className="font-medium text-sm">Ver {newCount === 1 ? 'la operación nueva' : `las ${newCount} operaciones nuevas`}</span>
         </div>
         {showTxTable ? <ChevronUp size={14} className="text-fg-subtle" /> : <ChevronDown size={14} className="text-fg-subtle" />}
       </button>
@@ -36,7 +36,7 @@ export function TransactionsTable({ newCount, newTxs, showTxTable, setShowTxTabl
       {showTxTable && (
         <div className="border-t border-border">
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-sm">
               <thead>
                 <tr className={tableHeadRowClasses()}>
                   <th className="text-left px-4 py-2.5">Fecha</th>
@@ -79,16 +79,16 @@ export function TransactionsTable({ newCount, newTxs, showTxTable, setShowTxTabl
                 type="button"
                 onClick={() => setTxPage(Math.max(0, txPage - 1))}
                 disabled={txPage === 0}
-                className="text-xs text-fg-subtle hover:text-fg disabled:opacity-30 transition-colors"
+                className="text-sm text-fg-subtle hover:text-fg disabled:opacity-30 transition-colors"
               >
                 Anterior
               </button>
-              <span className="text-xs text-fg-subtle">{txPage + 1} / {totalPages}</span>
+              <span className="text-sm text-fg-subtle">{txPage + 1} / {totalPages}</span>
               <button
                 type="button"
                 onClick={() => setTxPage(Math.min(totalPages - 1, txPage + 1))}
                 disabled={txPage === totalPages - 1}
-                className="text-xs text-fg-subtle hover:text-fg disabled:opacity-30 transition-colors"
+                className="text-sm text-fg-subtle hover:text-fg disabled:opacity-30 transition-colors"
               >
                 Siguiente
               </button>

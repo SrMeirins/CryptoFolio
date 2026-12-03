@@ -1,6 +1,7 @@
 import { CalendarCheck, CalendarPlus, CalendarRange, CalendarX } from 'lucide-react'
 import { cardClasses } from '../../components/ui'
-import { LineaTiempo } from './LineaTiempo'
+import { LeyendaMeses, RejillaMeses } from './RejillaMeses'
+import { estadoExchange, rejillaMeses } from './rejillaCobertura'
 import { ExchangeBadge } from './ExchangeBadge'
 import { textoEncaje } from './coberturaVista'
 import type { CambioEncaje, CoberturaExchange, TipoEncaje } from './types'
@@ -20,23 +21,31 @@ export function EncajeCard({ cobertura, cambios }: { cobertura: CoberturaExchang
   if (cobertura.length === 0) return null
   return (
     <section aria-labelledby="encaje-titulo" className={cardClasses('md', 'space-y-4')}>
-      <h2 id="encaje-titulo" className="text-sm font-medium text-fg">Cómo encaja en tu historial</h2>
-      <LineaTiempo coberturas={cobertura} />
+      <h2 id="encaje-titulo" className="text-base font-medium text-fg">Cómo encaja en tu historial</h2>
+      {cobertura.map(c => (
+        <div key={c.exchange} className="space-y-2">
+          <p className="flex items-center gap-2 text-sm font-medium text-fg">
+            <ExchangeBadge exchange={c.exchange} size={20} /> {c.exchange === 'binance' ? 'Binance' : 'Bitvavo'}
+            {estadoExchange(c).tipo === 'faltan' && <span className="font-normal text-fg-muted">· {estadoExchange(c).texto}</span>}
+          </p>
+          <RejillaMeses filas={rejillaMeses(c)} etiqueta={`Cobertura de ${c.exchange === 'binance' ? 'Binance' : 'Bitvavo'} por mes con los archivos nuevos`} />
+        </div>
+      ))}
+      <LeyendaMeses estados={['actividad', 'cubierto', 'falta', 'nuevo']} />
       {cambios.length > 0 ? (
         <ul className="space-y-1.5">
           {cambios.map((x, i) => {
             const { icon: Icon, clase } = ICONO[x.tipo]
             return (
-              <li key={i} className="flex items-start gap-2 text-xs text-fg-muted">
-                <Icon size={13} className={`shrink-0 mt-0.5 ${clase}`} aria-hidden="true" />
-                <ExchangeBadge exchange={x.exchange} size={14} />
+              <li key={i} className="flex items-start gap-2 text-sm text-fg-muted">
+                <Icon size={15} className={`shrink-0 mt-0.5 ${clase}`} aria-hidden="true" />
                 <span>{textoEncaje(x)}</span>
               </li>
             )
           })}
         </ul>
       ) : (
-        <p className="text-xs text-fg-muted">Encaja sin dejar huecos nuevos.</p>
+        <p className="text-sm text-fg-muted">Encaja sin dejar huecos nuevos.</p>
       )}
     </section>
   )

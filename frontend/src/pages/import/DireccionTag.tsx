@@ -10,7 +10,7 @@ export function DireccionTag({ address, explorerUrl }: { address: string; explor
   const oculta = usePrivacyStore(s => s.hidden)
   const [copiada, setCopiada] = useState(false)
 
-  if (oculta) return <span className="mono text-xs text-fg-subtle" aria-label="Dirección oculta">••••••…••••</span>
+  if (oculta) return <span className="mono text-sm text-fg-subtle" aria-label="Dirección oculta">••••••…••••</span>
 
   async function copiar() {
     try {
@@ -22,7 +22,7 @@ export function DireccionTag({ address, explorerUrl }: { address: string; explor
 
   return (
     <span className="inline-flex items-center gap-1 min-w-0">
-      <span className="mono text-xs text-fg truncate"><TextTooltip label="Dirección completa" tip={address}>{abreviarDireccion(address)}</TextTooltip></span>
+      <span className="mono text-sm text-fg truncate"><TextTooltip label="Dirección completa" tip={address}>{abreviarDireccion(address)}</TextTooltip></span>
       <button type="button" onClick={() => { void copiar() }} aria-label={copiada ? 'Dirección copiada' : 'Copiar dirección'}
         className="p-1 rounded-md text-fg-subtle hover:text-fg hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60">
         {copiada ? <Check size={11} className="text-positive" aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}

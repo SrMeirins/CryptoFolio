@@ -71,7 +71,7 @@ export function GuardarDireccionModal({ grupo, wallets, redes, preseleccion, res
       <ModalBody className="space-y-5">
         {/* La dirección que se guarda */}
         <div className="rounded-xl border border-border bg-background-tertiary/50 px-4 py-3 space-y-2">
-          <div className="flex items-center gap-2 text-[11px] text-fg-subtle uppercase tracking-wider font-semibold">
+          <div className="flex items-center gap-2 text-sm text-fg-subtle font-semibold">
             <NetworkIcon size={11} aria-hidden="true" /> Dirección en {red?.name ?? grupo.network ?? 'red sin identificar'}
           </div>
           <p className="mono text-sm text-fg break-all">{oculta ? '••••••…••••' : grupo.address}</p>
@@ -85,7 +85,7 @@ export function GuardarDireccionModal({ grupo, wallets, redes, preseleccion, res
 
         {modo === 'existente' ? (
           <fieldset className="space-y-2">
-            <legend className="text-xs font-medium text-fg-muted mb-2">¿En qué wallet está?</legend>
+            <legend className="text-sm font-medium text-fg-muted mb-2">¿En qué wallet está?</legend>
             <div className="grid sm:grid-cols-2 gap-2">
               {wallets.map(w => {
                 const redes = [...new Set(w.addresses.map(a => a.network_name).filter(Boolean))] as string[]
@@ -100,8 +100,8 @@ export function GuardarDireccionModal({ grupo, wallets, redes, preseleccion, res
                       <span className="text-sm font-medium truncate" style={{ color: activa ? ink(w.color) : undefined }}>{w.name}</span>
                       {activa && <Check size={14} className="ml-auto text-brand shrink-0" aria-hidden="true" />}
                     </span>
-                    <span className="text-[11px] text-fg-subtle">{TIPO_LABEL[w.type] ?? w.type} · {redes.length === 0 ? 'sin direcciones' : redes.join(', ')}</span>
-                    {yaEnRed && <span className="text-[11px] text-warning">Ya tiene otra dirección en {red?.name}: se añadirá también</span>}
+                    <span className="text-sm text-fg-subtle">{TIPO_LABEL[w.type] ?? w.type} · {redes.length === 0 ? 'sin direcciones' : redes.join(', ')}</span>
+                    {yaEnRed && <span className="text-sm text-warning">Ya tiene otra dirección en {red?.name}: se añadirá también</span>}
                   </label>
                 )
               })}
@@ -114,33 +114,33 @@ export function GuardarDireccionModal({ grupo, wallets, redes, preseleccion, res
         ) : (
           <div className="space-y-4">
             {primera && (
-              <p className="text-xs text-fg-muted">
+              <p className="text-sm text-fg-muted">
                 Una wallet agrupa las direcciones de tu Ledger, Tangem, MetaMask… una por red. Empieza por esta y añade las demás cuando aparezcan.
               </p>
             )}
             <div className="grid sm:grid-cols-2 gap-4">
               <label className="space-y-1 block">
-                <span className="text-xs text-fg-subtle">Nombre *</span>
+                <span className="text-sm text-fg-subtle">Nombre *</span>
                 <input value={nombre} onChange={e => setNombre(e.target.value)} maxLength={100} autoFocus
                   placeholder="Mi Ledger, Tangem…" className={fieldClasses('md')} />
               </label>
               <div className="space-y-1">
-                <span className="text-xs text-fg-subtle block">Tipo</span>
+                <span className="text-sm text-fg-subtle block">Tipo</span>
                 <SegmentedControl label="Tipo de wallet" value={tipo} onChange={setTipo}
                   options={[{ value: 'hardware', label: 'Hardware' }, { value: 'software', label: 'Software' }]} />
               </div>
             </div>
             <div className="space-y-1">
-              <span className="text-xs text-fg-subtle block">Color</span>
+              <span className="text-sm text-fg-subtle block">Color</span>
               <ColorPicker value={color} onChange={setColor} />
             </div>
             <label className="space-y-1 block">
-              <span className="text-xs text-fg-subtle">Descripción (opcional)</span>
+              <span className="text-sm text-fg-subtle">Descripción (opcional)</span>
               <input value={notas} onChange={e => setNotas(e.target.value)} maxLength={500}
                 placeholder="Nano X de casa, cold storage…" className={fieldClasses('md')} />
             </label>
             {!primera && (
-              <button type="button" onClick={() => setModo('existente')} className="text-xs text-brand hover:underline">
+              <button type="button" onClick={() => setModo('existente')} className="text-sm text-brand hover:underline">
                 ← Elegir una wallet que ya tengo
               </button>
             )}
@@ -148,7 +148,7 @@ export function GuardarDireccionModal({ grupo, wallets, redes, preseleccion, res
         )}
 
         {error && (
-          <p role="alert" className="flex items-start gap-2 rounded-lg border border-negative/30 bg-negative/5 px-3 py-2 text-xs text-negative">
+          <p role="alert" className="flex items-start gap-2 rounded-lg border border-negative/30 bg-negative/5 px-3 py-2 text-sm text-negative">
             <AlertCircle size={13} className="shrink-0 mt-0.5" aria-hidden="true" /> {error}
           </p>
         )}

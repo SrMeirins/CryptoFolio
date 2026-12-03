@@ -10,7 +10,7 @@ export function retiradasQueCompleta(preview: Pick<PreviewResult, 'retiradas' | 
 export function RecuentoRetiradas({ preview }: { preview: Pick<PreviewResult, 'retiradas' | 'existentes'> }) {
   const n = retiradasQueCompleta(preview)
   return (
-    <p className="flex items-center gap-2 rounded-xl border border-positive/30 bg-positive/5 px-4 py-2.5 text-xs text-fg-muted" role="status">
+    <p className="flex items-center gap-2 rounded-xl border border-positive/30 bg-positive/5 px-4 py-2.5 text-sm text-fg-muted" role="status">
       <CheckCircle2 size={14} className="text-positive shrink-0" aria-hidden="true" />
       <span>
         Este lote completará <span className="text-fg font-medium">{n} {n === 1 ? 'retirada' : 'retiradas'}</span> con dirección, red y hash.

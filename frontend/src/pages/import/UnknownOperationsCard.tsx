@@ -15,7 +15,7 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
         <AlertCircle size={15} className="text-warning" />
         <h2 className="font-medium text-sm">Operaciones desconocidas</h2>
       </div>
-      <p className="text-xs text-fg-subtle">
+      <p className="text-sm text-fg-subtle">
         Cataloga cada operación para incluirla en el cálculo fiscal, o ignórala para excluirla del import.
       </p>
       <div className="space-y-2">
@@ -33,14 +33,14 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
                       ? <X size={14} className="text-fg-subtle shrink-0" />
                       : <CheckCircle size={14} className="text-positive shrink-0" />
                   }
-                  <span className="mono text-xs text-fg truncate">{op}</span>
+                  <span className="mono text-sm text-fg truncate">{op}</span>
                   {resolved && !isIgnored && (
-                    <span className="text-xs text-positive shrink-0">{resolved.operationTypeId}</span>
+                    <span className="text-sm text-positive shrink-0">{resolved.operationTypeId}</span>
                   )}
-                  {isIgnored && <span className="text-xs text-fg-subtle shrink-0">Ignorada</span>}
+                  {isIgnored && <span className="text-sm text-fg-subtle shrink-0">Ignorada</span>}
                 </div>
                 {sample && (
-                  <div className="text-xs text-fg-subtle ml-5">
+                  <div className="text-sm text-fg-subtle ml-5">
                     {new Date(sample.timestamp).toLocaleDateString('es-ES')}
                     {sample.asset && ` · ${sample.asset}`}
                     {sample.amount > 0 && ` · ${sample.amount}`}
@@ -51,7 +51,7 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
                 <button
                   type="button"
                   onClick={() => onIgnoreOp(op)}
-                  className={`text-xs px-3 py-1.5 rounded-lg transition-colors ${
+                  className={`text-sm px-3 py-1.5 rounded-lg transition-colors ${
                     isIgnored
                       ? 'bg-background-card border border-border text-fg-muted'
                       : 'text-fg-subtle hover:text-fg hover:bg-background-card'
@@ -62,7 +62,7 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
                 <button
                   type="button"
                   onClick={() => onCatalog(op)}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
+                  className={`text-sm px-3 py-1.5 rounded-lg font-medium transition-colors ${
                     resolved && !isIgnored
                       ? 'bg-background-card text-fg-muted hover:text-on-warning'
                       : isIgnored
