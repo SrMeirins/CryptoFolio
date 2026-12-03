@@ -84,3 +84,8 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
     txHash:               result.fields.tx_hash === undefined || (original && (result.fields.tx_hash || null) === (original.tx_hash ?? null)) ? undefined : (result.fields.tx_hash || null),
   }
 }
+
+/** Pérdida de la pantalla final con un solo signo: el motor la guarda en negativo y alguna vez en positivo (#551). */
+export function textoPerdida(totalLossEur: number, formato: (v: number) => string): string {
+  return formato(-Math.abs(totalLossEur))
+}

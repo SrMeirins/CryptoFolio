@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountNetFor, buildTxData, editFormType, savedOperationType } from './manualTxData'
+import { amountNetFor, buildTxData, textoPerdida, editFormType, savedOperationType } from './manualTxData'
 import type { Transaction } from '../api/portfolio'
 
 // Neto al editar (#378): editar sin cambiar la cantidad no altera el neto de
@@ -72,5 +72,13 @@ describe('hash de la transacción (#551)', () => {
     expect(buildTxData(campos('abc123'), original).txHash).toBeUndefined()
     expect(buildTxData(campos('nuevo'), original).txHash).toBe('nuevo')
     expect(buildTxData(campos(''), original).txHash).toBeNull()
+  })
+})
+
+describe('textoPerdida (#551)', () => {
+  const eur = (v: number) => `${v < 0 ? '-' : ''}${Math.abs(v)} €`
+  it('un solo signo, venga la pérdida en positivo o en negativo', () => {
+    expect(textoPerdida(-297, eur)).toBe('-297 €')
+    expect(textoPerdida(297, eur)).toBe('-297 €')
   })
 })

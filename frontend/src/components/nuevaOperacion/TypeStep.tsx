@@ -60,7 +60,7 @@ export function TypeStep({ catalog, onSelect }: { catalog: CatalogData; onSelect
     const fiscal = nombreFiscal(op)
     return (
       <div key={clave} className="relative">
-        <button type="button" data-tipo={op.id} onClick={() => onSelect(op)} aria-describedby={`desc-${clave}`}
+        <button type="button" data-tipo={op.id} onClick={() => onSelect(op)}
           className="w-full flex items-center gap-3 rounded-xl border border-border bg-background-card px-3 py-3 pr-10 text-left transition-colors hover:border-brand/50 hover:bg-background-tertiary/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
           <span aria-hidden="true" className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center ${tono}`}><Icono size={20} /></span>
           <span className="min-w-0">
@@ -68,7 +68,6 @@ export function TypeStep({ catalog, onSelect }: { catalog: CatalogData; onSelect
             <span className="block text-sm text-fg-muted">{fiscal === 'Permuta' ? `Permuta. ${op.badge}` : op.badge}</span>
           </span>
         </button>
-        <span id={`desc-${clave}`} className="sr-only">{op.description}</span>
         <span className="absolute right-3 top-1/2 -translate-y-1/2">
           <InfoTooltip label={`Ayuda sobre ${op.label}`} direction="up"><p>{op.description}.</p></InfoTooltip>
         </span>

@@ -2,6 +2,7 @@ import { X, CheckCircle } from 'lucide-react'
 import { type FifoRunResult } from '../api/portfolio'
 import { formatEur } from '../utils/format'
 import { iconButtonClasses } from './ui'
+import { textoPerdida } from './manualTxData'
 
 export function ManualTxDoneScreen({
   fifoStats, isEditMode, onClose, onAddAnother,
@@ -41,7 +42,7 @@ export function ManualTxDoneScreen({
                   <p className="text-sm text-fg-muted mt-0.5">Ganancias</p>
                 </div>
                 <div className="bg-negative/5 border border-negative/20 rounded-xl p-3 text-center">
-                  <p className="text-xl font-bold text-negative-ink mono">{formatEur(-Math.abs(fifoStats.totalLossEur))}</p>
+                  <p className="text-xl font-bold text-negative-ink mono">{textoPerdida(fifoStats.totalLossEur, formatEur)}</p>
                   <p className="text-sm text-fg-muted mt-0.5">Pérdidas</p>
                 </div>
               </>

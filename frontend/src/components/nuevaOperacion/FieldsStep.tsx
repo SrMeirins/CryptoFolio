@@ -7,6 +7,7 @@ import { ResumenVivo } from './ResumenVivo'
 import { construirResumen } from './resumenVivo'
 import { campoDeSalida } from './tiposOperacion'
 import { opcionesConSaldo, opcionesConocidas, hashValido, type SaldoWallet } from './activos'
+import { bloqueDe, BLOQUES, type Bloque } from './bloques'
 import { textoPrecio, type EstadoPrecio } from './precio'
 import type { AssetMetadata } from '../../api/portfolio'
 
@@ -32,23 +33,6 @@ interface FieldsStepProps {
   aplicarATodas?: { etiqueta: string; valor: boolean; onChange: (v: boolean) => void }
 }
 
-// Los campos se agrupan por pregunta (#551): qué, cuánto, cuándo y dónde. Lo que no es
-// obligatorio (comisión, exchange, hash y notas) va plegado en «Más datos».
-type Bloque = 'que' | 'cuanto' | 'cuando' | 'donde' | 'mas'
-const BLOQUES: Record<Bloque, string> = { que: 'Qué', cuanto: 'Cuánto', cuando: 'Cuándo', donde: 'Dónde', mas: 'Más datos' }
-const POR_NOMBRE: Record<string, Bloque> = {
-  asset: 'que', cost_asset: 'que', fee_asset: 'que', income_type: 'que',
-  amount: 'cuanto', cost_amount: 'cuanto', price_eur: 'cuanto', fee_amount: 'cuanto',
-  timestamp: 'cuando', from_wallet: 'donde', to_wallet: 'donde',
-}
-function bloqueDe(f: FieldDefinition): Bloque {
-  const b = POR_NOMBRE[f.name]
-  if (!b) return 'mas'
-  // La comisión es opcional salvo en los tipos de comisión: plegada en «Más datos».
-  if ((f.name === 'fee_asset' || f.name === 'fee_amount') && !f.required) return 'mas'
-  return b
-}
-
 /** Paso 2 de «Nueva operación» (#551): formulario por bloques a la izquierda y resumen en vivo a la derecha. */
 export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, salidaConSaldo, conocidos, saldos, devuelto, errores, aplicarATodas }: FieldsStepProps) {
   const salida = campoDeSalida(tipo)
@@ -63,8 +47,9 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   // «Más datos» se abre solo si ya trae algo (al editar) o si el hash tiene un error que corregir.
   const mas = tipo.fields.filter(f => bloqueDe(f) === 'mas')
   const traeAlgo = mas.some(f => valores[f.name] !== undefined && valores[f.name] !== '' && valores[f.name] !== null)
-  const [masAbierto, setMasAbierto] = useState(false)
-  const abierto = masAbierto || traeAlgo || hashMal
+  // Lo que decide quien pulsa manda; sin tocarlo, se abre si ya trae datos. Con un hash inválido siempre se ve.
+  const [masAbierto, setMasAbierto] = useState<boolean | null>(null)
+  const abierto = hashMal || (masAbierto ?? traeAlgo)
 
   // En las salidas, «Dónde» va primero: el selector de activo solo ofrece lo que tiene saldo en esa wallet.
   const orden: Bloque[] = salida ? ['donde', 'que', 'cuanto', 'cuando'] : ['que', 'cuanto', 'cuando', 'donde']
@@ -125,13 +110,13 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
         {mas.length > 0 && (
           <section aria-labelledby="bloque-mas">
             <h3 id="bloque-mas" className="text-base font-semibold text-fg">
-              <button type="button" aria-expanded={abierto} aria-controls="bloque-mas-campos" onClick={() => setMasAbierto(a => !a)}
+              <button type="button" aria-expanded={abierto} aria-controls="bloque-mas-campos" onClick={() => setMasAbierto(!abierto)}
                 className="flex items-center gap-2 rounded-lg -mx-1 px-1 py-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
                 <ChevronDown size={18} aria-hidden="true" className={`transition-transform ${abierto ? '' : '-rotate-90'}`} />
                 Más datos <span className="text-sm font-normal text-fg-muted">(opcional)</span>
               </button>
             </h3>
-            <div id="bloque-mas-campos" hidden={!abierto} className="grid gap-4 pt-3">{mas.map(campo)}</div>
+            <div id="bloque-mas-campos" hidden={!abierto} className="grid gap-4 pt-3">{mas.map(f => <div key={f.name}>{campo(f)}</div>)}</div>
           </section>
         )}
 
