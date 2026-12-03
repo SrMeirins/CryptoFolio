@@ -158,3 +158,16 @@ export async function fetchWithRetry(url: string, retries = 2): Promise<unknown>
   }
   throw new Error(`fetchWithRetry agotó reintentos para ${url}`);
 }
+
+/**
+ * Una sola petición, sin reintentos ni esperas (#677): para lo que alguien está
+ * esperando en pantalla (la búsqueda en el catálogo). Si CoinGecko ya nos está
+ * limitando, falla al momento en vez de esperar.
+ */
+export async function pedirUnaVez(url: string): Promise<unknown> {
+  if (Date.now() < rateLimitedUntil) throw new Error('CoinGecko sigue en rate limit');
+  const { clave, plan } = configActual();
+  const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json', ...cabecerasCoinGecko(clave, plan) } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
