@@ -115,7 +115,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
-    await expect(dialog.getByRole('button', { name: /Cerrar|Listo|Hecho/ }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
     await page.keyboard.press('Escape')
 
     await page.setViewportSize({ width: 1680, height: 1050 })
@@ -232,7 +232,7 @@ test('el hash de la transacción se guarda', async ({ page, request }) => {
     await dialog.getByLabel(/^Precio por unidad en EUR/).fill('5')
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
-    await expect(dialog.getByRole('button', { name: /Cerrar/ }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
     const lista = await (await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)).json() as { transactions: { operation_type: string; tx_hash: string | null }[] }
     expect(lista.transactions.find(t => t.operation_type === 'AIRDROP')?.tx_hash).toBe(hash)
   } finally {
@@ -269,7 +269,7 @@ test('traspaso: no ofrece el origen como destino y mueve el saldo entre las dos 
 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
-    await expect(dialog.getByRole('button', { name: /Cerrar/ }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
 
     const saldos = await (await request.get('/api/v1/saldos-wallet')).json() as { asset: string; wallet_id: string; saldo: number }[]
     const de = (id: string) => saldos.filter(s => s.asset === ACTIVO && s.wallet_id === id).reduce((t, s) => t + s.saldo, 0)
@@ -328,7 +328,7 @@ test('activo nuevo del catálogo: se busca con una acción, se distingue y se re
     const antes = await (await request.get('/api/settings/assets')).json() as { symbol: string }[]
     expect(antes.some(a => a.symbol === simbolo)).toBe(false)
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
-    await expect(dialog.getByRole('button', { name: /Cerrar/ }).first()).toBeVisible({ timeout: 30_000 })
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
     const despues = await (await request.get('/api/settings/assets')).json() as { symbol: string; coingecko_id: string | null }[]
     expect(despues.find(a => a.symbol === simbolo)?.coingecko_id).toBe('e2e-moneda-buena')
   } finally {

@@ -25,15 +25,16 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
   const asset = String(campos.asset ?? campos.fee_asset ?? '').toUpperCase()
   const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
   const efecto = preview.efecto ?? null
+  // En un traspaso o una retirada el lote «nuevo» es el que se mueve, y el precio del día no cuenta.
+  const mueve = tipo ? MUEVE_LOTES.has(tipo.id) : false
   const resumen = tipo ? construirResumen({ tipo, campos, preview, calculando: false, saldo: null, nombreWallet }) : null
   const lineas = resumen?.cartera.filter(l => l.etiqueta === 'Entra' || l.etiqueta === 'Sale' || l.etiqueta === 'Mueve') ?? []
-  const consumos = efecto?.consumos.filter(c => c.tipoFiscal !== 'NONE') ?? []
-  const movidos = efecto?.consumos.filter(c => c.tipoFiscal === 'NONE') ?? []
+  // En un traspaso o una retirada, los consumos sin efecto son los lotes que se mueven; en el resto, consumos sin más.
+  const consumos = efecto?.consumos.filter(c => !(mueve && c.tipoFiscal === 'NONE')) ?? []
+  const movidos = mueve ? efecto?.consumos.filter(c => c.tipoFiscal === 'NONE') ?? [] : []
   const g = efecto?.gananciaPerdidaEur ?? null
   const marca = typeof campos.timestamp === 'string'
     ? new Date(campos.timestamp).toLocaleString('es-ES', { timeZone: getAppTimezone(), day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-  // En un traspaso o una retirada el lote «nuevo» es el que se mueve, y el precio del día no cuenta.
-  const mueve = tipo ? MUEVE_LOTES.has(tipo.id) : false
   const origen = typeof campos.from_wallet === 'string' ? nombreWallet(campos.from_wallet) : null
 
   return (
@@ -104,7 +105,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         </div>
       )}
 
-      {g !== null && consumos.length > 0 && (
+      {g !== null && consumos.some(c => c.tipoFiscal !== 'NONE') && (
         <div className={`flex items-center justify-between p-3 rounded-lg text-sm border ${g >= 0 ? 'bg-positive/5 border-positive/20' : 'bg-negative/5 border-negative/20'}`}>
           <span className="flex items-center gap-2 text-fg-muted text-base">
             {g >= 0 ? <TrendingUp size={16} aria-hidden="true" className="text-positive-ink" /> : <TrendingDown size={16} aria-hidden="true" className="text-negative-ink" />}

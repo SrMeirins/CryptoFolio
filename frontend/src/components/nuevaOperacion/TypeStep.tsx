@@ -83,7 +83,7 @@ export function TypeStep({ catalog, onSelect, soloTiposPropios = false }: {
           <span className="min-w-0">
             <span className="block text-base font-medium text-fg leading-snug">{op.label}</span>
             {/* Qué es, en palabras llanas; el efecto fiscal, aparte y breve (#551). */}
-            <span className="block text-sm text-fg-muted line-clamp-1">{op.description}</span>
+            <span className="text-sm text-fg-muted line-clamp-1">{op.description}</span>
             <span className="block text-xs text-fg-subtle">{fiscal === 'Permuta' ? `Permuta. ${efectoBreve(op)}` : efectoBreve(op)}</span>
           </span>
         </button>

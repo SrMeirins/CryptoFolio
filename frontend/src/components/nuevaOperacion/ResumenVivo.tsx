@@ -43,7 +43,8 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
         <section aria-label={fiscal.titulo} className="rounded-xl border border-border bg-background-tertiary/50 p-4 max-md:p-3 md:min-h-[7.5rem]">
           <h3 className="text-sm font-medium text-fg-muted">{fiscal.titulo}</h3>
           <p data-testid="efecto-fiscal" className={`mono text-2xl md:text-3xl font-semibold min-h-9 mt-1 ${COLOR[fiscal.tono]}`}>{fiscal.valor ?? ' '}</p>
-          <p className="text-sm text-fg-muted leading-snug max-md:hidden min-h-[2.5rem]">{fiscal.valor === null ? fiscal.detalle : ''}</p>
+          {/* En móvil, sin cifra, el motivo en corto: antes la tarjeta quedaba vacía. */}
+          <p className="text-sm text-fg-muted leading-snug md:min-h-[2.5rem] max-md:text-xs max-md:line-clamp-2">{fiscal.valor === null ? fiscal.detalle : ''}</p>
         </section>
       </div>
 

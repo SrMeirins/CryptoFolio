@@ -166,9 +166,10 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
                 return (
                   <li key={o.id} id={idOpcion(i)} role="option" aria-selected={false}
                     onMouseDown={e => e.preventDefault()} onClick={() => activar(i)} onMouseEnter={() => setActiva(i)}
-                    className={`flex items-center justify-between gap-3 px-3 py-2.5 text-base cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
-                    <span className="min-w-0 truncate"><span className="mono font-medium text-fg">{o.symbol}</span><span className="ml-2 text-fg-muted">{o.name}</span></span>
-                    <span className="mono text-xs text-fg-muted shrink-0">{o.id}{o.rank ? ` · n.º ${o.rank}` : ''}</span>
+                    className={`px-3 py-2 cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
+                    {/* Dos líneas: símbolo y nombre; debajo, el identificador y el puesto, que distinguen los repetidos. */}
+                    <span className="block truncate text-base"><span className="mono font-medium text-fg">{o.symbol}</span><span className="ml-2 text-fg-muted">{o.name}</span></span>
+                    <span className="block truncate mono text-xs text-fg-muted">{o.id}{o.rank ? ` · n.º ${o.rank} por capitalización` : ''}</span>
                   </li>
                 )
               })}
