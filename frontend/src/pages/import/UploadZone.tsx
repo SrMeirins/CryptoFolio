@@ -51,7 +51,7 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
         tabIndex={loading ? -1 : 0}
         aria-label="Elegir o arrastrar uno o varios CSV de Binance o Bitvavo"
         aria-busy={loading}
-        className={`relative overflow-hidden border-2 border-dashed rounded-2xl px-6 py-10 text-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60
+        className={`relative overflow-hidden border-2 border-dashed rounded-2xl px-6 py-10 text-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background
           ${dragOver ? 'border-brand bg-brand/8 scale-[1.01] motion-reduce:scale-100' : 'border-border hover:border-fg-subtle hover:bg-overlay/2'}
           ${loading ? 'opacity-60 pointer-events-none' : ''}`}
         onClick={openPicker}

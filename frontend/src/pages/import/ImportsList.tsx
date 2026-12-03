@@ -110,7 +110,7 @@ export function ImportsList({ imports, onDelete }: {
                     )}
                     <button type="button" onClick={() => setConfirmId(imp.id)} disabled={isDeleting} aria-busy={isDeleting || undefined}
                       className={buttonClasses('ghost', 'md', 'sm:ml-auto text-negative-ink hover:text-negative-ink')}
-                      aria-label={isDeleting ? 'Deshaciendo la importación' : `Deshacer la importación de ${imp.filename}`}>
+                      aria-label={isDeleting ? 'Deshaciendo la importación' : `Deshacer importación de ${imp.filename}`}>
                       {isDeleting ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />} Deshacer importación
                     </button>
                   </div>

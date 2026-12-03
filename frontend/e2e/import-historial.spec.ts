@@ -34,7 +34,7 @@ test('el historial lista fecha, fichero, nuevas y repetidas; el detalle trae avi
   await expect(page.getByRole('list', { name: 'Avisos de sintetico-binance.csv' })).toContainText('4 filas omitidas')
   await expect(page.getByRole('link', { name: 'Ver operaciones' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Deshacer la importación de sintetico-binance.csv' }).click()
+  await page.getByRole('button', { name: 'Deshacer importación de sintetico-binance.csv' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Deshacer importación' })
   await expect(dialogo).toContainText('10 operaciones')
   await expect(dialogo.getByRole('button', { name: 'Deshacer y borrar 10 operaciones' })).toBeVisible()
