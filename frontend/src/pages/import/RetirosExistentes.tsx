@@ -81,7 +81,7 @@ export function RetirosExistentes({ existentes, onGuardar }: {
         <History size={18} className="text-brand shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <h2 id="existentes-titulo" className="text-sm font-medium text-fg">Retiros ya importados · {existentes.length}</h2>
-          <p className="text-xs text-fg-muted">
+          <p className="text-sm text-fg-muted">
             Ya estaban en tu historial sin dirección o sin la comisión de red separada. Al guardar se completan y, si alguno fue a una wallet tuya, puedes cambiar su destino; se recalculará el FIFO.
           </p>
         </div>
@@ -95,13 +95,13 @@ export function RetirosExistentes({ existentes, onGuardar }: {
               destinations={destinos} coldWallets={coldWallets} reconocida={reconocidas.get(g.clave)}
               selected={new Set()} onToggle={() => {}} resaltado={false} seleccionable={false}
               onAssign={dest => asignar(g, dest)} onGuardar={() => setGuardando(g)}
-              nota={<p className="text-[11px] text-fg-subtle">Destino actual: {actualesGrupo.map(a => (a ? etiquetaDestino(a, coldWallets) ?? 'Wallet' : 'Pendiente')).join(', ')}</p>} />
+              nota={<p className="text-sm text-fg-subtle">Destino actual: {actualesGrupo.map(a => (a ? etiquetaDestino(a, coldWallets) ?? 'Wallet' : 'Pendiente')).join(', ')}</p>} />
           )
         })}
       </div>
-      {error && <p role="alert" className="text-xs text-negative">{error}</p>}
+      {error && <p role="alert" className="text-sm text-negative">{error}</p>}
       <div className="flex items-center justify-end gap-3 flex-wrap">
-        <span className="text-xs text-fg-subtle">{numCambios > 0 ? `${numCambios} retiro${numCambios !== 1 ? 's' : ''} cambiará${numCambios !== 1 ? 'n' : ''} de destino` : 'Sin cambios de destino'}</span>
+        <span className="text-sm text-fg-subtle">{numCambios > 0 ? `${numCambios} retiro${numCambios !== 1 ? 's' : ''} cambiará${numCambios !== 1 ? 'n' : ''} de destino` : 'Sin cambios de destino'}</span>
         <button type="button" onClick={() => { void guardar() }} disabled={enviando} className={buttonClasses('primary', 'sm', 'flex gap-1.5')}>
           <Save size={13} aria-hidden="true" /> {enviando ? 'Guardando…' : numCambios > 0 ? 'Guardar direcciones y destinos' : 'Guardar direcciones'}
         </button>

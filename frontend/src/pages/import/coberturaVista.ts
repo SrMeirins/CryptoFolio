@@ -57,7 +57,7 @@ export function textoEncaje(c: CambioEncaje): string {
     case 'rellena_parte': return `Rellena en parte el hueco de ${ex} del ${f(c.desde)} al ${f(c.hasta)}; queda algún tramo sin datos.`
     case 'deja_hueco': return `Deja un hueco de ${dias(c.dias)} en ${ex} del ${f(c.desde)} al ${f(c.hasta)}: si operaste entonces, exporta ese tramo.`
     case 'al_dia': return `Pone ${ex} al día hasta el ${f(c.hasta)}.`
-    case 'avanza': return `Avanza ${ex}; aún faltan ${dias(c.dias)} desde el ${f(c.desde)} hasta hoy.`
+    case 'avanza': return `Completa más meses de ${ex}; aún faltan ${dias(c.dias)}, desde el ${f(c.desde)} hasta hoy.`
   }
 }
 

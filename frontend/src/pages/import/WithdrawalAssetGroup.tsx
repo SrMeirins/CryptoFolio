@@ -48,10 +48,10 @@ export function WithdrawalAssetGroup({ id, asset, txs, destinations, selected, c
         <span className={`w-2 h-2 rounded-full shrink-0 ${asignados === keys.length ? 'bg-positive' : asignados > 0 ? 'bg-warning' : 'bg-fg-subtle/50'}`} aria-hidden="true" />
         <CryptoIcon symbol={asset} size={20} />
         <div className="min-w-0 flex-1">
-          <p className="text-sm"><span className="font-bold mono">{asset}</span> <span className="text-xs text-fg-subtle">· {txs.length} retiro{txs.length !== 1 ? 's' : ''} · {fmtAmt(total)} · desde {fecha(txs[0].timestamp)}{cuentas.length === 1 ? ` · ${cuentas[0]}` : ''}</span></p>
-          {dests.length > 1 && <p className="text-[11px] text-warning">Destinos distintos dentro del activo</p>}
+          <p className="text-sm"><span className="font-bold mono">{asset}</span> <span className="text-sm text-fg-subtle">· {txs.length} retiro{txs.length !== 1 ? 's' : ''} · {fmtAmt(total)} · desde {fecha(txs[0].timestamp)}{cuentas.length === 1 ? ` · ${cuentas[0]}` : ''}</span></p>
+          {dests.length > 1 && <p className="text-sm text-warning">Destinos distintos dentro del activo</p>}
           {sug.length > 0 && (
-            <p className="flex items-center gap-1.5 text-[11px] text-fg-muted mt-0.5">
+            <p className="flex items-center gap-1.5 text-sm text-fg-muted mt-0.5">
               <History size={11} className="text-brand" aria-hidden="true" />
               {sugUnica ? <>Como la última vez: <span className="text-fg font-medium">{sugUnica}</span></> : `Sugerencias de la última vez para ${sug.length}`}
               <button type="button" onClick={onAceptarSugerencias} className="text-brand font-medium hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">Aceptar</button>

@@ -11,8 +11,8 @@ function Pasos({ pasos }: { pasos: PasoGuia[] }) {
     <ol className="space-y-3">
       {pasos.map((p, i) => (
         <li key={p.texto} className="flex items-center gap-3 text-sm text-fg">
-          <IlustracionPaso tipo={p.ilustracion} />
-          <span className="grid place-items-center size-6 rounded-full bg-background-tertiary text-xs font-medium shrink-0" aria-hidden="true">{i + 1}</span>
+          <span className="hidden sm:block"><IlustracionPaso tipo={p.ilustracion} /></span>
+          <span className="grid place-items-center size-6 rounded-full bg-background-tertiary text-sm font-medium shrink-0" aria-hidden="true">{i + 1}</span>
           <span>{p.texto}</span>
         </li>
       ))}

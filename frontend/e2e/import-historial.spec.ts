@@ -23,15 +23,16 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/imports/cobertura', r => r.fulfill({ json: COBERTURA }))
 })
 
-test('el historial lista fecha, fichero, nuevas y repetidas; el detalle trae avisos y deshacer pide confirmación con recuentos', async ({ page }) => {
+test('el historial dice exchange, fecha, nuevas y repetidas; el detalle explica las repetidas y deshacer pide confirmación con recuentos', async ({ page }) => {
   await page.goto('/import')
   await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible()
-  const fila = page.getByRole('button', { name: /^10 ene 2026 sintetico-binance\.csv/ })
-  await expect(fila).toBeVisible({ timeout: 15_000 })
-  await expect(fila).toContainText('10')
-  await expect(fila).toContainText('4')
+  await expect(page.getByText('1 archivo importado, 10 operaciones en tu historial')).toBeVisible({ timeout: 15_000 })
+  const fila = page.getByRole('button', { name: /^sintetico-binance\.csv Binance · importado el 10 ene 2026 10 nuevas 4 repetidas/ })
+  await expect(fila).toBeVisible()
   await fila.click()
-  await expect(page.getByRole('list', { name: 'Avisos de sintetico-binance.csv' })).toContainText('4 filas omitidas')
+  await expect(page.getByText('4 filas no crearon operación')).toBeVisible()
+  await expect(page.getByText('del 5 ene 2025 al 30 jun 2025')).toBeVisible()
+  await expect(page.getByText('6 compras y 4 ventas')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ver operaciones' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Deshacer importación de sintetico-binance.csv' }).click()
@@ -40,6 +41,42 @@ test('el historial lista fecha, fichero, nuevas y repetidas; el detalle trae avi
   await expect(dialogo.getByRole('button', { name: 'Deshacer y borrar 10 operaciones' })).toBeVisible()
   await dialogo.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialogo).toHaveCount(0)
+})
+
+test('tras deshacer se avisa de lo borrado; sin importaciones, el historial lo dice', async ({ page }) => {
+  let borrada = false
+  await page.route(`**/api/imports/${IMPORTACION.id}`, r => {
+    if (r.request().method() !== 'DELETE') return r.abort()
+    borrada = true
+    return r.fulfill({ json: { success: true } })
+  })
+  await page.route('**/api/imports', r => (r.request().method() === 'GET' ? r.fulfill({ json: borrada ? [] : [IMPORTACION] }) : r.abort()))
+  await page.goto('/import')
+  await page.getByRole('button', { name: /^sintetico-binance\.csv/ }).click({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Deshacer importación de sintetico-binance.csv' }).click()
+  await page.getByRole('dialog', { name: 'Deshacer importación' }).getByRole('button', { name: 'Deshacer y borrar 10 operaciones' }).click()
+  await expect(page.getByText('Importación deshecha')).toBeVisible()
+  await expect(page.getByText('Se borraron 10 operaciones de «sintetico-binance.csv».')).toBeVisible()
+  await expect(page.getByText('Aún no has importado ningún archivo')).toBeVisible()
+})
+
+test('los textos informativos de Importar no bajan de 14 px', async ({ page }) => {
+  await page.goto('/import')
+  await expect(page.getByRole('button', { name: /^sintetico-binance\.csv/ })).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: /^sintetico-binance\.csv/ }).click()
+  await page.getByRole('button', { name: 'Ver detalle' }).click()
+  await page.locator('#guia-exportar').getByRole('button', { name: 'Binance' }).click()
+  const pequenos = await page.locator('main').evaluate(main => {
+    const fuera: string[] = []
+    for (const el of main.querySelectorAll<HTMLElement>('*')) {
+      const texto = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent?.trim()).join('').trim()
+      // Iconos con texto (letra de la insignia del exchange, «?» de la ayuda) no cuentan: van con aria-hidden o nombre propio.
+      if (!texto || texto.length < 2 || el.closest('[aria-hidden="true"]') || el.getBoundingClientRect().width === 0) continue
+      if (parseFloat(getComputedStyle(el).fontSize) < 14) fuera.push(texto)
+    }
+    return fuera
+  })
+  expect(pequenos).toEqual([])
 })
 
 test('la cobertura da el estado y la rejilla de meses, el detalle trae las cuentas y la guía se despliega por exchange', async ({ page }) => {

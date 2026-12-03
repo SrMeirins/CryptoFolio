@@ -27,7 +27,7 @@ export function RetiradasCard({ resumen, nombre, cargando, onAnadir, onQuitar }:
 
   if (resumen && nombre) {
     return (
-      <div className="flex items-center gap-2 rounded-xl border border-positive/30 bg-positive/5 px-4 py-2.5 text-xs text-fg-muted" role="status">
+      <div className="flex items-center gap-2 rounded-xl border border-positive/30 bg-positive/5 px-4 py-2.5 text-sm text-fg-muted" role="status">
         <CheckCircle2 size={14} className="text-positive shrink-0" aria-hidden="true" />
         <span className="flex-1">
           Historial de retiradas: <span className="text-fg font-medium">{resumen.emparejadas} de {resumen.retiros}</span> retiros con dirección
@@ -48,7 +48,7 @@ export function RetiradasCard({ resumen, nombre, cargando, onAnadir, onQuitar }:
         onChange={e => { void elegir(e.target.files?.[0]); e.target.value = '' }} />
     </>}>
       <p>Añade el historial de retiradas de Binance y agruparemos los retiros por dirección; las que guardes se reconocerán solas.</p>
-      <p className="mt-1 text-[11px] text-fg-subtle">En Binance: Orders, Assets History, Export Withdrawal History, Customize dates, CSV.</p>
+      <p className="mt-1 text-sm text-fg-subtle">En Binance: Orders, Assets History, Export Withdrawal History, Customize dates, CSV.</p>
       {error && <p role="alert" className="mt-1 text-negative">{error}</p>}
     </Notice>
   )

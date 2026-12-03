@@ -17,7 +17,7 @@ export function EsperaConTiempo({ texto, estimadoSeg }: { texto: string; estimad
       <div role="progressbar" aria-label={texto} aria-valuetext={`${texto} ${tiempo}`} className="h-1.5 rounded-full bg-overlay/10 overflow-hidden">
         <div className="refresh-bar h-full rounded-full bg-brand-solid" />
       </div>
-      <p role="status" className="text-xs text-fg-subtle">{texto} <span className="mono tabular-nums">{tiempo}</span></p>
+      <p role="status" className="text-sm text-fg-subtle">{texto} <span className="mono tabular-nums">{tiempo}</span></p>
     </div>
   )
 }

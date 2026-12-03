@@ -93,7 +93,7 @@ function Exchange({ c, onVerGuia }: { c: CoberturaExchange; onVerGuia: (ex: 'bin
         <h3 className="text-base font-medium text-fg">{NOMBRE[c.exchange]}</h3>
         <Badge tone={tone} size="md" className="ml-auto gap-1.5"><Icono size={13} aria-hidden="true" />{estado.texto}</Badge>
       </div>
-      <p className="text-sm text-fg-muted">{ultima ?? 'Sin importaciones'} · {formatNumber(total, 0)} transacciones</p>
+      <p className="text-sm text-fg-muted">{ultima ?? 'Sin importaciones'} · {formatNumber(total, 0)} operaciones</p>
       <RejillaMeses filas={rejillaMeses(c)} etiqueta={`Cobertura de ${NOMBRE[c.exchange]} por mes`} />
       {hayDetalle && (
         <div>
@@ -116,7 +116,7 @@ function Exchange({ c, onVerGuia }: { c: CoberturaExchange; onVerGuia: (ex: 'bin
               {cuentas.length > 0 && (
                 <ul aria-label={`Cuentas de ${NOMBRE[c.exchange]}`} className="space-y-1 text-sm text-fg-muted">
                   {cuentas.map(cu => (
-                    <li key={cu.cuenta}><span className="font-medium text-fg">{cu.cuenta}</span>: {formatNumber(cu.transacciones, 0)} transacciones, {textoMeses(cu.meses)}</li>
+                    <li key={cu.cuenta}><span className="font-medium text-fg">Cuenta {cu.cuenta}</span>: {formatNumber(cu.transacciones, 0)} operaciones, {textoMeses(cu.meses)}</li>
                   ))}
                 </ul>
               )}

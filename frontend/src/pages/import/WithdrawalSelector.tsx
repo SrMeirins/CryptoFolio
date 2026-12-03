@@ -15,6 +15,6 @@ export function WithdrawalSelector({ value, coldWallets, onChange, label = 'Dest
   const tono = !value ? '' : especial ? especial.trigger : coldWallets.some(w => w.id === value) ? 'border-positive/40 bg-positive/8' : ''
   return (
     <Dropdown label={label} value={value} onChange={onChange} options={opcionesDestino(coldWallets)} placeholder={placeholder}
-      size="sm" align="end" searchable={false} className={`min-w-44 max-w-60 text-xs ${tono}`} />
+      size="sm" align="end" searchable={false} className={`min-w-44 max-w-60 text-sm ${tono}`} />
   )
 }

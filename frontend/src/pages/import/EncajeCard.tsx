@@ -39,7 +39,6 @@ export function EncajeCard({ cobertura, cambios }: { cobertura: CoberturaExchang
             return (
               <li key={i} className="flex items-start gap-2 text-sm text-fg-muted">
                 <Icon size={15} className={`shrink-0 mt-0.5 ${clase}`} aria-hidden="true" />
-                <ExchangeBadge exchange={x.exchange} size={14} />
                 <span>{textoEncaje(x)}</span>
               </li>
             )

@@ -28,9 +28,9 @@ export function PendingDepositRow({ dep, cost, isReviewed, onChangeCost, onUseHi
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-2">
             <span className="font-bold mono text-sm text-fg">{dep.asset}</span>
-            <span className="text-xs text-fg-muted mono">{formatNumber(amount, 6)}</span>
+            <span className="text-sm text-fg-muted mono">{formatNumber(amount, 6)}</span>
             <span className="text-fg-subtle">·</span>
-            <span className="text-xs text-fg-subtle">{date}</span>
+            <span className="text-sm text-fg-subtle">{date}</span>
             {!isReviewed && (
               <span className={badgeClasses('warning', 'sm', 'ml-auto')}>
                 Pendiente
@@ -63,7 +63,7 @@ export function PendingDepositRow({ dep, cost, isReviewed, onChangeCost, onUseHi
                 <button
                   type="button"
                   onClick={onUseHistorical}
-                  className="text-xs px-3 py-1.5 bg-brand/10 hover:bg-brand/20 border border-brand/30 text-brand-ink rounded-lg transition-colors whitespace-nowrap"
+                  className="text-sm px-3 py-1.5 bg-brand/10 hover:bg-brand/20 border border-brand/30 text-brand-ink rounded-lg transition-colors whitespace-nowrap"
                 >
                   {formatNumber(dep.historicalPrice, 4)} € (mercado, estimación)
                 </button>
@@ -72,7 +72,7 @@ export function PendingDepositRow({ dep, cost, isReviewed, onChangeCost, onUseHi
             <button
               type="button"
               onClick={onToggleUnknown}
-              className={`text-xs px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
+              className={`text-sm px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
                 isReviewed && cost == null
                   ? 'bg-background-tertiary border-border text-fg'
                   : 'bg-background-primary border-border text-fg-subtle hover:border-fg-subtle hover:text-fg'

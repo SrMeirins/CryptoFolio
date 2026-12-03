@@ -15,7 +15,7 @@ export function ImportLogPanel({ log, done }: { log: ProgressEvent[]; done: bool
   return (
     <div
       ref={logRef}
-      className="bg-overlay/5 rounded-lg p-4 font-mono text-xs space-y-1 max-h-64 overflow-y-auto"
+      className="bg-overlay/5 rounded-lg p-4 font-mono text-sm space-y-1 max-h-64 overflow-y-auto"
     >
       {eventos.length === 0 && (
         <span className="text-fg-subtle">Esperando inicio...</span>

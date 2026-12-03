@@ -35,7 +35,7 @@ export function ZonaHorariaCard({ zonas, comprobando, cambiando, onCambiar }: {
       <ul className="space-y-2">
         {zonas.map(z => (
           <li key={z.indice} className="flex items-center gap-3 flex-wrap">
-            <span className="min-w-0 flex-1 text-xs text-fg-muted">
+            <span className="min-w-0 flex-1 text-sm text-fg-muted">
               {varios && <span className="block text-fg truncate">{z.nombre}</span>}
               {comprobando && !z.deteccion
                 ? <EsperaConTiempo texto="Comprobando la zona horaria con el precio de mercado…" estimadoSeg={10} />

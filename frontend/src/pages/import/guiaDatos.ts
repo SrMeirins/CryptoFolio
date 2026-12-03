@@ -9,28 +9,28 @@ export interface PasoGuia { texto: string; ilustracion: Ilustracion }
 export const EXCHANGE_HELP: Record<ExchangeGuia, { steps: PasoGuia[]; note: string; retiradas?: PasoGuia[] }> = {
   binance: {
     steps: [
-      { texto: 'Ve a Binance > Orders > Transaction History', ilustracion: 'menu' },
-      { texto: 'Pulsa el icono de exportar en la esquina superior derecha', ilustracion: 'exportar' },
-      { texto: 'Selecciona Export Transaction Records', ilustracion: 'exportar' },
-      { texto: 'Elige el rango de fechas y formato CSV', ilustracion: 'fechas' },
-      { texto: 'Espera a que se genere y descárgalo', ilustracion: 'descarga' },
+      { texto: 'En Binance, abre «Orders» y después «Transaction History»', ilustracion: 'menu' },
+      { texto: 'Pulsa el icono de exportar, arriba a la derecha', ilustracion: 'exportar' },
+      { texto: 'Elige «Export Transaction Records»', ilustracion: 'exportar' },
+      { texto: 'Marca las fechas que te faltan y el formato CSV', ilustracion: 'fechas' },
+      { texto: 'Cuando esté listo, descárgalo y súbelo aquí', ilustracion: 'descarga' },
     ],
-    note: 'Admite exportaciones en inglés y español.',
+    note: 'Sirve el archivo tal como lo descargas, en inglés o en español.',
     // Opcional (#320): aporta la dirección de cada retiro para reconocer tus wallets.
     retiradas: [
-      { texto: 'Ve a Binance > Orders > Assets History', ilustracion: 'menu' },
-      { texto: 'Pulsa Export Withdrawal History', ilustracion: 'exportar' },
-      { texto: 'Elige Customize dates con el mismo rango', ilustracion: 'fechas' },
-      { texto: 'Formato CSV y descárgalo', ilustracion: 'descarga' },
+      { texto: 'En Binance, abre «Orders» y después «Assets History»', ilustracion: 'menu' },
+      { texto: 'Pulsa «Export Withdrawal History»', ilustracion: 'exportar' },
+      { texto: 'En «Customize dates», marca las mismas fechas', ilustracion: 'fechas' },
+      { texto: 'Elige CSV y descárgalo', ilustracion: 'descarga' },
     ],
   },
   bitvavo: {
     steps: [
-      { texto: 'Ve a Bitvavo > Account > Order History / Transaction History', ilustracion: 'menu' },
-      { texto: 'Pulsa el icono de exportar / descargar CSV', ilustracion: 'exportar' },
-      { texto: 'Selecciona el historial completo', ilustracion: 'fechas' },
-      { texto: 'Espera a que se genere y descárgalo', ilustracion: 'descarga' },
+      { texto: 'En Bitvavo, abre tu cuenta y después «Transaction History»', ilustracion: 'menu' },
+      { texto: 'Pulsa el botón de descargar en CSV', ilustracion: 'exportar' },
+      { texto: 'Elige todo el historial', ilustracion: 'fechas' },
+      { texto: 'Cuando esté listo, descárgalo y súbelo aquí', ilustracion: 'descarga' },
     ],
-    note: 'Formato de exportación estándar de Bitvavo (Timezone, Type, Currency…).',
+    note: 'Sirve el archivo tal como lo descarga Bitvavo, sin abrirlo ni editarlo.',
   },
 }

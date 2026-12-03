@@ -42,27 +42,27 @@ export function DepositRow({ dep, cost, reviewed, onSetCost, resaltado }: {
   return (
     <div id={id} tabIndex={-1} className={`px-4 py-3 focus:outline-hidden transition-shadow ${resaltado === id ? 'ring-2 ring-inset ring-brand/60' : ''}`}>
       <div className="flex items-center gap-2 mb-2">
-        <span className="text-xs text-fg-muted mono">{date}</span>
-        <span className="text-xs text-fg-subtle">·</span>
-        <span className="text-xs text-fg mono">
+        <span className="text-sm text-fg-muted mono">{date}</span>
+        <span className="text-sm text-fg-subtle">·</span>
+        <span className="text-sm text-fg mono">
           {formatNumber(dep.amount, 6)} {dep.asset}
         </span>
         {statusLabel && (
-          <span className={`ml-auto text-xs font-medium ${cost != null ? 'text-positive' : 'text-fg-subtle'}`}>
+          <span className={`ml-auto text-sm font-medium ${cost != null ? 'text-positive' : 'text-fg-subtle'}`}>
             {cost != null ? `✓ ${statusLabel}` : `○ ${statusLabel}`}
           </span>
         )}
-        {!reviewed && <span className="ml-auto text-xs text-warning">● pendiente</span>}
+        {!reviewed && <span className="ml-auto text-sm text-warning">● pendiente</span>}
       </div>
 
       {dep.kind === 'compra' && (
-        <p className="text-[11px] text-warning-ink mb-2">
+        <p className="text-sm text-warning-ink mb-2">
           Compra con fiat sin el pago en el CSV: indica el precio por unidad (EUR pagados / cantidad) que figura en tu banco o tarjeta, o usa el de mercado.
         </p>
       )}
 
       {dep.historicalPrice != null && dep.historicalPrice > 0 && (
-        <p className="text-[11px] text-fg-subtle mb-2">
+        <p className="text-sm text-fg-subtle mb-2">
           Mercado ese día: <span className="mono text-fg-muted">{formatNumber(dep.historicalPrice, 6)} €/ud.</span> · valor <span className="mono text-fg-muted">{formatEur(dep.historicalPrice * dep.amount)}</span>
         </p>
       )}
@@ -76,16 +76,16 @@ export function DepositRow({ dep, cost, reviewed, onSetCost, resaltado }: {
             value={inputVal}
             onChange={e => handleInput(e.target.value)}
             aria-label={`Coste por unidad de ${dep.asset} del ${date}`}
-            className={`w-full bg-background-primary border rounded-lg pl-3 pr-12 py-1.5 text-xs text-fg placeholder-fg-subtle focus:outline-hidden mono transition-colors ${
+            className={`w-full bg-background-primary border rounded-lg pl-3 pr-12 py-1.5 text-sm text-fg placeholder-fg-subtle focus:outline-hidden mono transition-colors ${
               reviewed && cost != null ? 'border-positive/40 focus:border-positive' : 'border-border focus:border-brand'
             }`}
           />
-          <span className="absolute right-3 text-xs text-fg-subtle pointer-events-none">€/ud.</span>
+          <span className="absolute right-3 text-sm text-fg-subtle pointer-events-none">€/ud.</span>
         </div>
 
         {dep.historicalPrice != null && dep.historicalPrice > 0 ? (
           <button type="button" onClick={() => { setInputVal(String(dep.historicalPrice)); onSetCost(dep.txKey, dep.historicalPrice as number) }}
-            className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
+            className={`text-sm px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
               reviewed && cost === dep.historicalPrice ? 'border-positive/40 bg-positive/10 text-positive-ink' : 'border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card'}`}>
             Usar mercado
           </button>
@@ -101,7 +101,7 @@ export function DepositRow({ dep, cost, reviewed, onSetCost, resaltado }: {
           <button
             type="button"
             onClick={() => { setInputVal('0'); onSetCost(dep.txKey, 0) }}
-            className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
+            className={`text-sm px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
               cost === 0 && reviewed
                 ? 'border-positive/40 bg-positive/10 text-positive-ink'
                 : 'border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card'
@@ -115,7 +115,7 @@ export function DepositRow({ dep, cost, reviewed, onSetCost, resaltado }: {
           <button
             type="button"
             onClick={() => { setInputVal(''); onSetCost(dep.txKey, null) }}
-            className={`text-xs px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
+            className={`text-sm px-2.5 py-1.5 rounded-lg border transition-colors whitespace-nowrap ${
               cost == null && reviewed
                 ? 'border-border bg-background-tertiary text-fg'
                 : 'border-border text-fg-subtle hover:text-fg hover:border-fg-subtle bg-background-card'
