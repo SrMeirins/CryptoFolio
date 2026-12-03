@@ -39,6 +39,6 @@ export const CATEGORY_META: Record<OperationCategory, { label: string; descripti
   DISPOSITION: { label: 'Disposición',         description: 'Salida o transmisión de activos',         icon: 'TrendingDown' },
   MOVEMENT:    { label: 'Movimiento interno',  description: 'Transferencias entre wallets propias',    icon: 'ArrowLeftRight' },
   INCOME:      { label: 'Rendimiento',         description: 'Staking, lending, airdrops y otros',      icon: 'Coins' },
-  FEE:         { label: 'Fee / Comisión',      description: 'Gastos deducibles de red o exchange',     icon: 'Receipt' },
+  FEE:         { label: 'Comisiones',      description: 'Gastos deducibles de red o exchange',     icon: 'Receipt' },
   SPECIAL:     { label: 'Especial',            description: 'Operaciones sin efecto o personalizadas', icon: 'Settings' },
 };

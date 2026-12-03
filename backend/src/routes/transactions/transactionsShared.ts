@@ -34,6 +34,9 @@ export const transactionFieldsSchema = z.object({
   destinationWalletId:  optionalWalletId,
   timestamp:            z.string().min(1, 'timestamp es requerido')
     .refine(v => !Number.isNaN(new Date(v).getTime()), 'timestamp no es una fecha válida'),
+  // Hash de la transacción en la cadena (#551): la columna admite 128 caracteres.
+  txHash:               z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v),
+    z.string().trim().max(128, 'txHash no puede superar 128 caracteres').regex(/^[A-Za-z0-9._:+/=-]+$/, 'txHash tiene caracteres no válidos').nullish()),
   notes:                z.string().max(MAX_LENGTH_LONG, `notes no puede superar ${MAX_LENGTH_LONG} caracteres`).nullish(),
 });
 

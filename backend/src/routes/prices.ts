@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   getAllLivePrices, onPriceUpdate, offPriceUpdate,
   getAllOpen24Prices, onOpen24Update, offOpen24Update, getFeedStatus,
-  lookupHistoricalPriceEur,
+  lookupHistoricalPrice,
 } from '../modules/prices/binance';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
@@ -49,8 +49,9 @@ router.get('/historical', async (req, res) => {
   const { asset, date } = parsed.data;
 
   try {
-    const price = await lookupHistoricalPriceEur(asset, new Date(`${date}T00:00:00.000Z`));
-    res.json({ asset, date, price_eur: price });
+    // price_eur es null si ningún origen tiene el precio del día: nunca 0 (#551).
+    const found = await lookupHistoricalPrice(asset, new Date(`${date}T00:00:00.000Z`));
+    res.json({ asset, date, price_eur: found?.price ?? null, source: found?.source ?? null });
   } catch (e) {
     sendInternalError(res, e, 'GET /api/prices/historical');
   }

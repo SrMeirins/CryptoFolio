@@ -7,11 +7,13 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // POST /manual/preview no tenía NINGÚN test propio. getHistoricalPriceEur se
 // mockea para controlar el precio exacto y verificar la aritmética del
 // preview sin depender de red.
-const { getHistoricalPriceEurMock } = vi.hoisted(() => ({
-  getHistoricalPriceEurMock: vi.fn(() => Promise.resolve(100)),
+const { precioMock } = vi.hoisted(() => ({
+  precioMock: vi.fn(() => Promise.resolve(100)),
 }));
 vi.mock('../../modules/prices/binance', () => ({
-  getHistoricalPriceEur: getHistoricalPriceEurMock,
+  getHistoricalPriceEur: precioMock,
+  // La vista previa consulta sin registrar símbolos desconocidos (#551).
+  lookupHistoricalPriceEur: precioMock,
 }));
 
 let testDb: TestDatabase;
@@ -53,12 +55,12 @@ describe('POST /api/transactions/manual/preview', () => {
   });
 
   it('FORK nunca consulta precio histórico (coste 0 por ley)', async () => {
-    getHistoricalPriceEurMock.mockClear();
+    precioMock.mockClear();
     const res = await request(app).post('/api/transactions/manual/preview').send({
       operationType: 'FORK', asset: 'BTC', amount: 1, timestamp: '2024-01-01T00:00:00.000Z',
     });
     expect(res.body.priceEur).toBeNull();
-    expect(getHistoricalPriceEurMock).not.toHaveBeenCalled();
+    expect(precioMock).not.toHaveBeenCalled();
     expect(res.body.newLot).toEqual({ asset: 'BTC', quantity: 1, costBasisEur: 0, pricePerUnit: 0 });
   });
 

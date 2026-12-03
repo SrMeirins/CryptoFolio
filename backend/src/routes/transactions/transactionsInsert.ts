@@ -21,6 +21,8 @@ export interface FilaManual {
   walletId: string
   destinationWalletId: string | null
   notes: string | null
+  /** undefined: no se envió (al editar se conserva el actual); null: se borra. */
+  txHash?: string | null
 }
 
 export async function resolverFilaManual(data: TransactionFields, walletId: string): Promise<FilaManual> {
@@ -40,6 +42,7 @@ export async function resolverFilaManual(data: TransactionFields, walletId: stri
     walletId,
     destinationWalletId: data.destinationWalletId ?? null,
     notes: data.notes ?? null,
+    txHash: data.txHash,
   };
 }
 
@@ -53,18 +56,18 @@ export async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<s
        operation_type, timestamp, asset, amount, amount_net,
        cost_asset, cost_amount, price_per_unit,
        fee_asset, fee_amount,
-       wallet_id, destination_wallet_id, account, notes, manually_added
+       wallet_id, destination_wallet_id, account, notes, manually_added, tx_hash
      ) VALUES (
        $1::operation_type, $2, $3, $4, $5,
        $6, $7, $8,
        $9, $10,
-       $11, $12, 'Manual', $13, true
+       $11, $12, 'Manual', $13, true, $14
      ) RETURNING id`,
     [
       f.operationType, f.timestamp, f.asset, f.amount, f.amountNet,
       f.costAsset, f.costAmount, f.pricePerUnit,
       f.feeAsset, f.feeAmount,
-      f.walletId, f.destinationWalletId, f.notes,
+      f.walletId, f.destinationWalletId, f.notes, f.txHash ?? null,
     ],
   );
   return rows[0].id as string;
@@ -76,10 +79,11 @@ export async function actualizarFilaManual(q: Queryable, id: string, f: FilaManu
     `UPDATE transactions SET
        operation_type = $1::operation_type, timestamp = $2, asset = $3, amount = $4, amount_net = $5,
        cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
-       wallet_id = $11, destination_wallet_id = $12, notes = $13
+       wallet_id = $11, destination_wallet_id = $12, notes = $13,
+       tx_hash = CASE WHEN $15::boolean THEN $16 ELSE tx_hash END
      WHERE id = $14 RETURNING id`,
     [f.operationType, f.timestamp, f.asset, f.amount, f.amountNet, f.costAsset, f.costAmount, f.pricePerUnit,
-      f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id],
+      f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id, f.txHash !== undefined, f.txHash ?? null],
   );
   if (rows.length === 0) throw new Error('La operación que se edita no existe');
   return rows[0].id as string;

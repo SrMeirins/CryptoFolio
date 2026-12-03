@@ -23,6 +23,7 @@ vi.mock('../modules/prices/binance', () => ({
   getFeedStatus: () => feedStatus,
   getHistoricalPriceEur: vi.fn(),
   lookupHistoricalPriceEur: vi.fn(),
+  lookupHistoricalPrice: vi.fn(),
 }));
 
 describe('GET /api/prices/live', () => {
@@ -48,12 +49,12 @@ describe('GET /api/prices/live', () => {
 
 describe('GET /api/prices/historical — sin fuga de detalles internos', () => {
   let testDb: TestDatabase;
-  let lookupHistoricalPriceEur: ReturnType<typeof vi.fn>;
+  let lookupHistoricalPrice: ReturnType<typeof vi.fn>;
 
   beforeAll(async () => {
     testDb = await createTestDatabase();
     process.env.DATABASE_URL = testDb.connectionString;
-    ({ lookupHistoricalPriceEur } = await import('../modules/prices/binance') as unknown as { lookupHistoricalPriceEur: ReturnType<typeof vi.fn> });
+    ({ lookupHistoricalPrice } = await import('../modules/prices/binance') as unknown as { lookupHistoricalPrice: ReturnType<typeof vi.fn> });
   });
 
   afterAll(async () => {
@@ -62,7 +63,7 @@ describe('GET /api/prices/historical — sin fuga de detalles internos', () => {
 
   it('un fallo interno devuelve un mensaje genérico, no (err as Error).message', async () => {
     const app = (await import('../app')).default;
-    lookupHistoricalPriceEur.mockRejectedValueOnce(new Error('detalle interno sensible: timeout en Binance REST'));
+    lookupHistoricalPrice.mockRejectedValueOnce(new Error('detalle interno sensible: timeout en Binance REST'));
 
     const res = await request(app).get('/api/prices/historical?asset=XRP&date=2025-04-09');
 
@@ -75,13 +76,13 @@ describe('GET /api/prices/historical — sin fuga de detalles internos', () => {
 describe('GET /api/prices/historical — validación de parámetros (#146)', () => {
   let testDb: TestDatabase;
   let app: import('express').Express;
-  let lookupHistoricalPriceEur: ReturnType<typeof vi.fn>;
+  let lookupHistoricalPrice: ReturnType<typeof vi.fn>;
 
   beforeAll(async () => {
     testDb = await createTestDatabase();
     process.env.DATABASE_URL = testDb.connectionString;
     app = (await import('../app')).default;
-    ({ lookupHistoricalPriceEur } = await import('../modules/prices/binance') as unknown as { lookupHistoricalPriceEur: ReturnType<typeof vi.fn> });
+    ({ lookupHistoricalPrice } = await import('../modules/prices/binance') as unknown as { lookupHistoricalPrice: ReturnType<typeof vi.fn> });
   });
 
   afterAll(async () => {
@@ -98,20 +99,34 @@ describe('GET /api/prices/historical — validación de parámetros (#146)', () 
     ['fecha futura', '?asset=XRP&date=2999-01-01'],
     ['parámetro repetido (array)', '?asset=XRP&asset=BTC&date=2025-04-09'],
   ])('400 con %s, sin consultar precios', async (_caso, query) => {
-    lookupHistoricalPriceEur.mockClear();
+    lookupHistoricalPrice.mockClear();
     const res = await request(app).get(`/api/prices/historical${query}`);
 
     expect(res.status).toBe(400);
-    expect(lookupHistoricalPriceEur).not.toHaveBeenCalled();
+    expect(lookupHistoricalPrice).not.toHaveBeenCalled();
   });
 
   it('normaliza el símbolo a mayúsculas y consulta con la fecha en UTC', async () => {
-    lookupHistoricalPriceEur.mockResolvedValueOnce(0.5);
+    lookupHistoricalPrice.mockResolvedValueOnce({ price: 0.5, source: 'binance', date: '2025-04-09' });
     const res = await request(app).get('/api/prices/historical?asset=xrp&date=2025-04-09');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ asset: 'XRP', date: '2025-04-09', price_eur: 0.5 });
-    expect(lookupHistoricalPriceEur).toHaveBeenCalledWith('XRP', new Date('2025-04-09T00:00:00.000Z'));
+    expect(res.body).toEqual({ asset: 'XRP', date: '2025-04-09', price_eur: 0.5, source: 'binance' });
+    expect(lookupHistoricalPrice).toHaveBeenCalledWith('XRP', new Date('2025-04-09T00:00:00.000Z'));
+  });
+});
+
+describe('GET /api/prices/historical: sin precio (#551)', () => {
+  it('devuelve price_eur null y fuente null, nunca 0', async () => {
+    const { lookupHistoricalPrice } = await import('../modules/prices/binance') as unknown as { lookupHistoricalPrice: ReturnType<typeof vi.fn> };
+    lookupHistoricalPrice.mockResolvedValueOnce(null);
+    const testDb = await createTestDatabase();
+    process.env.DATABASE_URL = testDb.connectionString;
+    const app = (await import('../app')).default;
+    const res = await request(app).get('/api/prices/historical?asset=ZZZ&date=2025-04-09');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ asset: 'ZZZ', date: '2025-04-09', price_eur: null, source: null });
+    await testDb.teardown();
   });
 });
 

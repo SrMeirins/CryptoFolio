@@ -110,7 +110,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     operationType, asset, amount, amountNet,
     costAsset, costAmount, pricePerUnit,
     feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp, notes,
+    wallet_id, destinationWalletId, timestamp, notes, txHash,
   } = validation.data;
 
   const tx = await db.query('SELECT id FROM transactions WHERE id = $1', [id]);
@@ -167,6 +167,7 @@ router.put('/:id', async (req: Request, res: Response) => {
          destination_wallet_id = $12,
          destination_pending   = CASE WHEN $15 THEN FALSE ELSE destination_pending END,
          notes                 = $13,
+         tx_hash               = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
          updated_at            = NOW()
        WHERE id = $14`,
       [
@@ -182,6 +183,7 @@ router.put('/:id', async (req: Request, res: Response) => {
         notes ?? null,
         id,
         shouldClearPending,
+        txHash !== undefined, txHash ?? null,
       ]
     );
   }));

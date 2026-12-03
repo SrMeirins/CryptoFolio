@@ -1,11 +1,25 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
-import { getHistoricalPriceEur } from '../../modules/prices/binance';
-import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema } from './transactionsShared';
+import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
+import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema, assetExistsInPortfolio, requiresExistingAsset } from './transactionsShared';
 import { resolverFilaManual, insertarFilaManual, actualizarFilaManual } from './transactionsInsert';
 import { simularEfecto, type EfectoSimulado } from '../../modules/fifo/simulacion';
 
 const router = Router();
+
+/** Todos los símbolos existen ya en `asset_metadata` o en alguna transacción (o son EUR). */
+async function simbolosConocidos(simbolos: string[]): Promise<boolean> {
+  for (const s of new Set(simbolos.map(x => x.toUpperCase()))) {
+    if (s === 'EUR') continue;
+    const { rows } = await db.query(
+      `SELECT 1 FROM asset_metadata WHERE symbol = $1
+       UNION ALL SELECT 1 FROM transactions WHERE UPPER(asset) = $1 OR UPPER(cost_asset) = $1 OR UPPER(fee_asset) = $1 LIMIT 1`,
+      [s],
+    );
+    if (rows.length === 0) return false;
+  }
+  return true;
+}
 
 /**
  * Efecto real de la operación (#551): el motor FIFO ejecutado sobre el historial
@@ -16,6 +30,11 @@ const router = Router();
 async function simularOperacion(body: unknown, editId: string | null): Promise<EfectoSimulado | null> {
   const datos = transactionFieldsSchema.safeParse(body);
   if (!datos.success || !datos.data.wallet_id) return null;
+  // El motor consulta precios por su cuenta (fuera de la transacción que se deshace): con un
+  // símbolo que la app no conoce los guardaría. Sin simular, se calcula al guardar.
+  const simbolos = [datos.data.asset, datos.data.costAsset, datos.data.feeAsset].filter((a): a is string => !!a);
+  if (!(await simbolosConocidos(simbolos))) return null;
+  if (datos.data.asset && requiresExistingAsset(datos.data.operationType) && !(await assetExistsInPortfolio(db, datos.data.asset))) return null;
   const wallet = await db.query('SELECT 1 FROM wallets WHERE id = $1', [datos.data.wallet_id]);
   if (wallet.rows.length === 0) return null;
   try {
@@ -83,10 +102,11 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
     );
   }
 
-  // Precio histórico (FORK siempre 0)
+  // Precio histórico (FORK siempre 0). La vista previa no escribe nada: usa la consulta
+  // que no registra símbolos desconocidos ni guarda el centinela de «sin precio» (#551).
   let priceEur: number | null = null;
   if (resolvedAsset && !ZERO_COST_OPS.has(operationType)) {
-    try { priceEur = await getHistoricalPriceEur(resolvedAsset, date); } catch { /* ignorar */ }
+    try { const p = await lookupHistoricalPriceEur(resolvedAsset, date); priceEur = p > 0 ? p : null; } catch { /* ignorar */ }
   }
 
   let estimatedGainLoss: number | null = null;
