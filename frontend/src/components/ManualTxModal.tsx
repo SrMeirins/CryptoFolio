@@ -1,5 +1,5 @@
 import { useState, useId } from 'react'
-import { X, AlertTriangle, CheckCircle } from 'lucide-react'
+import { X, AlertTriangle, CheckCircle, ChevronLeft } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
 import { portfolioApi, type ManualTxPreview, type Transaction, type FifoRunResult } from '../api/portfolio'
 import { useToast } from '../hooks/useToast'
@@ -105,7 +105,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
           <>
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <div>
-                <h2 id={titleId} className="font-semibold text-lg">{isEditMode ? 'Confirmar edición' : 'Confirmar operación'}</h2>
+                <h2 id={titleId} className="font-semibold text-xl">{isEditMode ? 'Confirmar edición' : 'Confirmar operación'}</h2>
                 {importNotice}
               </div>
               <button type="button" onClick={onClose} aria-label="Cerrar" className={iconButtonClasses('sm')}>
@@ -125,7 +125,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
               ) : null}
 
               {error && (
-                <div className="flex items-start gap-2 p-3 bg-negative/10 border border-negative/20 rounded-lg text-sm text-negative">
+                <div className="flex items-start gap-2 p-3 bg-negative/10 border border-negative/20 rounded-lg text-base text-negative-ink">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   {error}
                 </div>
@@ -136,9 +136,9 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
               <button
                 type="button"
                 onClick={() => setStep('wizard')}
-                className="text-sm text-fg-muted hover:text-fg transition-colors"
+                className="flex items-center gap-1 text-base text-fg-muted hover:text-fg transition-colors rounded-lg px-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
               >
-                ← {isEditMode ? 'Volver a editar' : 'Volver al formulario'}
+                <ChevronLeft size={16} aria-hidden="true" /> {isEditMode ? 'Volver a editar' : 'Volver al formulario'}
               </button>
               <Button variant="success" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
                 icon={<CheckCircle size={14} aria-hidden="true" />}>

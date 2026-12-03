@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { Zap } from 'lucide-react'
+import { InfoTooltip } from './InfoTooltip'
 import { type FieldDefinition } from '../api/portfolio'
 import { WalletPicker } from './WalletPicker'
 import { useWalletsResult } from '../hooks/useWallets'
@@ -9,7 +9,7 @@ import type { OpcionActivo } from './nuevaOperacion/activos'
 import { getAppTimezone } from '../constants/timezone'
 import { fromZonedInput, toZonedInput } from '../utils/zonedDateTime'
 
-const baseInput = fieldClasses()
+const baseInput = fieldClasses('md', false, 'h-11 text-base')
 
 /** Renderiza el input adecuado (número, texto, fecha, wallet, select...) según `field.type`. */
 export function DynamicField({ field, value, onChange, extra, activos }: {
@@ -26,17 +26,14 @@ export function DynamicField({ field, value, onChange, extra, activos }: {
 
   return (
     <div className="space-y-1">
-      <label htmlFor={id} className="flex items-center gap-1.5 text-xs font-medium text-fg-muted">
-        {field.label}
-        {field.required
-          ? <span className="text-negative text-xs"><span aria-hidden="true">*</span> obligatorio</span>
-          : field.auto
-          ? <span className="flex items-center gap-0.5 text-brand-ink bg-brand/10 px-1.5 py-0.5 rounded-lg text-xs">
-              <Zap size={8} aria-hidden="true" /> auto
-            </span>
-          : <span className="text-fg-subtle text-xs">opcional</span>
-        }
-      </label>
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="text-sm font-medium text-fg">
+          {field.label}
+          {field.required && <><span aria-hidden="true" className="text-negative-ink"> *</span><span className="sr-only"> (obligatorio)</span></>}
+        </label>
+        {/* La explicación larga va a la ayuda «?», no bajo el campo. */}
+        {field.hint && <InfoTooltip label={`Ayuda: ${field.label}`} direction="up"><p>{field.hint}</p></InfoTooltip>}
+      </div>
 
       {field.type === 'number' && (
         <input
@@ -98,9 +95,8 @@ export function DynamicField({ field, value, onChange, extra, activos }: {
           options={[{ value: '', label: 'Seleccionar...' }, ...field.options.map(opt => ({ value: opt.value, label: opt.label }))]} />
       )}
 
-      {extra !== undefined && <div className="min-h-5">{extra}</div>}
+      {extra !== undefined && <div className="min-h-6">{extra}</div>}
 
-      {field.hint && <p className="text-xs text-fg-subtle leading-tight">{field.hint}</p>}
     </div>
   )
 }

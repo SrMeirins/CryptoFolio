@@ -39,7 +39,6 @@ export function History() {
   const paginationRef = useRef<HTMLElement>(null)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
   const showNewTx = useNuevaOperacionStore(s => s.open)
-  const abrirNuevaOperacion = useNuevaOperacionStore(s => s.setOpen)
   const openShortcuts = useShortcutsStore(s => s.setOpen)
   const { densidad } = useHistorialDensidad()
   const { columnas } = useHistorialColumnas()
@@ -125,7 +124,7 @@ export function History() {
       <div className="shrink-0 px-6 pt-6 pb-4 space-y-4 border-b border-border">
         <HistoryHeader loaded={!!d.data} total={total} filtered={f.hasActiveFilters} flows={flows} currency={currency}
           menu={<MenuMas onCopiarEnlace={() => { void copyLink() }} onAtajos={() => openShortcuts(true)} />}
-          onExport={exportCsv} onNew={() => abrirNuevaOperacion(true)}
+          onExport={exportCsv}
           currentBalance={balance?.data ? { amount: balance.data.current, asset: balance.asset, wallet: balance.walletFiltered } : null} />
         <PestanasVistas filters={f.filters} sort={f.sort} applyState={f.applyState} clearFilters={f.clearFilters}
           hayFiltros={f.hasActiveFilters} startedEmpty={f.startedEmpty} />
@@ -170,7 +169,7 @@ export function History() {
             // Vacíos (#496): por filtros, con su resumen y «Quitar filtros»; sin filtros, primer uso.
             f.hasActiveFilters
               ? <FilteredEmpty summary={`Filtros: ${chips.map(c => c.label).join('; ')}.`} onClear={f.clearFilters} />
-              : <FirstUseEmpty what="aquí todas tus operaciones" onAdd={() => abrirNuevaOperacion(true)} />
+              : <FirstUseEmpty what="aquí todas tus operaciones" />
           ) : (
             <HistoryTable transactions={d.transactions} sort={f.sort} onSort={f.toggleSort} currency={currency}
               searchTerm={f.filters.search} selectedId={f.focusTx} deletingId={d.deletingId}

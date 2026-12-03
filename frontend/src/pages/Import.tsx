@@ -1,8 +1,7 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
 import { OperationWizard } from '../components/OperationWizard'
-import { useNuevaOperacionStore } from '../store/nuevaOperacionStore'
+import { NuevaOperacionButton } from '../components/nuevaOperacion/NuevaOperacionButton'
 import { useNavigate } from 'react-router-dom'
 import { UploadZone } from './import/UploadZone'
 import { PreviewStage } from './import/PreviewStage'
@@ -15,7 +14,7 @@ import { invalidateTransactionQueries } from '../utils/queryInvalidation'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
-import { cardClasses, buttonClasses, PageHeader, QueryError } from '../components/ui'
+import { cardClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
 import { pasoDeStage, type Paso } from './import/wizard'
 import { navIcon } from '../constants/navigation'
@@ -59,7 +58,6 @@ export function ImportPage() {
   const [inicioImport, setInicioImport] = useState(0)
   const [showTxTable, setShowTxTable] = useState(false)
   const [txPage, setTxPage]           = useState(0)
-  const abrirNuevaOperacion = useNuevaOperacionStore(s => s.setOpen)
   // Detección de la zona horaria de los CSV de Binance en curso (#599).
   const [comprobandoZona, setComprobandoZona] = useState(false)
   const TX_PAGE_SIZE = 20
@@ -335,18 +333,7 @@ export function ImportPage() {
         title="Importar"
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
         actions={<>
-          <button
-            type="button"
-            onClick={() => abrirNuevaOperacion(true)}
-            className={buttonClasses('secondary', 'md', 'flex')}
-          >
-            <Plus size={14} />
-
-      {/* Importaciones previas y depósitos pendientes (#498). */}
-      {falloImport && <QueryError what="tus importaciones y depósitos pendientes" error={falloImport.error} onRetry={falloImport.retry}
-        className="rounded-xl border border-border" />}
-            Nueva operación
-          </button>
+          <NuevaOperacionButton />
           {stage !== 'upload' && stage !== 'progress' && (
             <button type="button" onClick={handleReset} className="text-xs text-fg-subtle hover:text-fg transition-colors">
               Empezar de nuevo
@@ -354,6 +341,10 @@ export function ImportPage() {
           )}
         </>}
       />
+
+      {/* Importaciones previas y depósitos pendientes (#498). */}
+      {falloImport && <QueryError what="tus importaciones y depósitos pendientes" error={falloImport.error} onRetry={falloImport.retry}
+        className="rounded-xl border border-border" />}
 
       <ImportStepper actual={pasoDeStage(stage)} onIr={irAPaso} />
 

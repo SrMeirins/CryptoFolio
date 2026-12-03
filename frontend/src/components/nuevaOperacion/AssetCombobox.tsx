@@ -83,7 +83,7 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
           onFocus={() => { if (!sinAbrir.current) setAbierto(true) }} onClick={() => setAbierto(true)}
           onChange={e => { setBusqueda(e.target.value); setAbierto(true); setActiva(0) }}
           onKeyDown={teclas}
-          className={`${fieldClasses()} h-10 pr-9 ${abierto ? '' : 'mono tracking-wider'}`} />
+          className={`${fieldClasses()} h-11 text-base pr-9 ${abierto ? '' : 'mono tracking-wider'}`} />
         <button type="button" tabIndex={-1} aria-label={abierto ? 'Cerrar la lista de activos' : 'Abrir la lista de activos'}
           onClick={() => (abierto ? cerrar() : (setAbierto(true), entrada.current?.focus()))}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg">
@@ -95,10 +95,10 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
         <div className="absolute z-50 top-full mt-1 left-0 right-0 rounded-lg border border-border bg-background-card shadow-xl overflow-hidden">
           {modoManual ? (
             <div className="p-3 space-y-2">
-              <p className="text-xs text-warning-ink bg-warning/10 rounded-md px-2.5 py-2">
+              <p className="text-sm text-warning-ink bg-warning/10 rounded-md px-3 py-2">
                 Este activo no está en tu lista. Escribe su símbolo tal como lo usa el exchange; no se guardará nada hasta que confirmes la operación.
               </p>
-              <label className="block text-xs font-medium text-fg-muted" htmlFor={`${listId}-manual`}>Símbolo del activo</label>
+              <label className="block text-sm font-medium text-fg" htmlFor={`${listId}-manual`}>Símbolo del activo</label>
               <div className="flex gap-2">
                 <input ref={manual} id={`${listId}-manual`} type="text" value={simbolo} autoComplete="off" spellCheck={false}
                   onChange={e => { setSimbolo(e.target.value.toUpperCase()); setErrorManual(null) }}
@@ -108,24 +108,24 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
                 <button type="button" onClick={confirmarManual}
                   className="shrink-0 px-3 py-2 rounded-lg text-sm font-medium bg-brand-solid text-on-brand">Usar este símbolo</button>
               </div>
-              {errorManual && <p id={`${listId}-error`} role="alert" className="text-xs text-negative-ink">{errorManual}</p>}
-              <button type="button" onClick={() => setModoManual(false)} className="text-xs text-brand-ink hover:underline">Volver a la lista</button>
+              {errorManual && <p id={`${listId}-error`} role="alert" className="text-sm text-negative-ink">{errorManual}</p>}
+              <button type="button" onClick={() => setModoManual(false)} className="text-sm text-brand-ink hover:underline">Volver a la lista</button>
             </div>
           ) : (
             <ul id={listId} role="listbox" aria-label={label} className="max-h-60 overflow-y-auto py-1">
-              {total === 0 && <li role="presentation" className="px-3 py-3 text-xs text-fg-muted">{vacio ?? 'No hay activos que mostrar.'}</li>}
+              {total === 0 && <li role="presentation" className="px-3 py-3 text-sm text-fg-muted">{vacio ?? 'No hay activos que mostrar.'}</li>}
               {visibles.map((o, i) => (
                 <li key={o.symbol} id={idOpcion(i)} role="option" aria-selected={o.symbol === value}
                   onMouseDown={e => e.preventDefault()} onClick={() => elegir(o.symbol)} onMouseEnter={() => setActiva(i)}
-                  className={`flex items-center justify-between gap-3 px-3 py-2 text-sm cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
+                  className={`flex items-center justify-between gap-3 px-3 py-2.5 text-base cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
                   <span className="min-w-0 truncate"><span className="mono font-medium text-fg">{o.symbol}</span>{o.name && o.name !== o.symbol && <span className="ml-2 text-fg-muted">{o.name}</span>}</span>
-                  {o.saldo !== undefined && <span className="mono text-xs text-fg-muted shrink-0">{formatAmount(o.saldo)}</span>}
+                  {o.saldo !== undefined && <span className="mono text-sm text-fg-muted shrink-0">{formatAmount(o.saldo)}</span>}
                 </li>
               ))}
               {libre && (
                 <li id={idOpcion(visibles.length)} role="option" aria-selected={false}
                   onMouseDown={e => e.preventDefault()} onClick={() => setModoManual(true)} onMouseEnter={() => setActiva(visibles.length)}
-                  className={`px-3 py-2 text-sm cursor-pointer border-t border-border/60 text-brand-ink ${activa === visibles.length ? 'bg-background-tertiary' : ''}`}>
+                  className={`px-3 py-2.5 text-base cursor-pointer border-t border-border/60 text-brand-ink ${activa === visibles.length ? 'bg-background-tertiary' : ''}`}>
                   Otro activo
                 </li>
               )}

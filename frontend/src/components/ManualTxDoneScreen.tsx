@@ -9,7 +9,7 @@ export function ManualTxDoneScreen({
   return (
     <>
       <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
-        <h2 className="font-semibold text-lg">{isEditMode ? 'Transacción actualizada' : 'Transacción guardada'}</h2>
+        <h2 className="font-semibold text-lg">{isEditMode ? 'Operación actualizada' : 'Operación guardada'}</h2>
         <button type="button" onClick={onClose} aria-label="Cerrar" className={iconButtonClasses('sm')}>
           <X size={18} />
         </button>
@@ -20,29 +20,29 @@ export function ManualTxDoneScreen({
           <CheckCircle size={22} className="text-positive" />
         </div>
         <div>
-          <p className="font-medium text-fg mb-1">Guardada correctamente</p>
-          <p className="text-sm text-fg-subtle">El motor FIFO ha recalculado todos los lotes</p>
+          <p className="text-lg font-medium text-fg mb-1">Guardada correctamente</p>
+          <p className="text-base text-fg-muted">El motor FIFO ha recalculado todos los lotes</p>
         </div>
 
         {fifoStats && (
           <div className="grid grid-cols-2 gap-3 w-full max-w-xs mt-2">
             <div className="bg-background-tertiary rounded-xl p-3 text-center">
               <p className="text-2xl font-bold text-fg mono">{fifoStats.lotsCreated}</p>
-              <p className="text-xs text-fg-subtle mt-0.5">Lotes creados</p>
+              <p className="text-sm text-fg-muted mt-0.5">Lotes creados</p>
             </div>
             <div className="bg-background-tertiary rounded-xl p-3 text-center">
               <p className="text-2xl font-bold text-fg mono">{fifoStats.lotsConsumed}</p>
-              <p className="text-xs text-fg-subtle mt-0.5">Lotes consumidos</p>
+              <p className="text-sm text-fg-muted mt-0.5">Lotes consumidos</p>
             </div>
-            {(fifoStats.totalGainEur > 0 || fifoStats.totalLossEur > 0) && (
+            {(fifoStats.totalGainEur > 0 || fifoStats.totalLossEur !== 0) && (
               <>
                 <div className="bg-positive/5 border border-positive/20 rounded-xl p-3 text-center">
-                  <p className="text-lg font-bold text-positive mono">+{formatEur(fifoStats.totalGainEur)}</p>
-                  <p className="text-xs text-fg-subtle mt-0.5">Ganancias</p>
+                  <p className="text-xl font-bold text-positive-ink mono">+{formatEur(fifoStats.totalGainEur)}</p>
+                  <p className="text-sm text-fg-muted mt-0.5">Ganancias</p>
                 </div>
                 <div className="bg-negative/5 border border-negative/20 rounded-xl p-3 text-center">
-                  <p className="text-lg font-bold text-negative mono">-{formatEur(fifoStats.totalLossEur)}</p>
-                  <p className="text-xs text-fg-subtle mt-0.5">Pérdidas</p>
+                  <p className="text-xl font-bold text-negative-ink mono">{formatEur(-Math.abs(fifoStats.totalLossEur))}</p>
+                  <p className="text-sm text-fg-muted mt-0.5">Pérdidas</p>
                 </div>
               </>
             )}
@@ -55,9 +55,9 @@ export function ManualTxDoneScreen({
           <button
             type="button"
             onClick={onAddAnother}
-            className="text-sm text-brand hover:text-brand/80 transition-colors"
+            className="text-base text-brand-ink hover:underline rounded-lg px-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
           >
-            + Añadir otra transacción
+            Añadir otra operación
           </button>
         ) : (
           <span />

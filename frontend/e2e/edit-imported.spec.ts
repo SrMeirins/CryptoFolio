@@ -25,7 +25,7 @@ test('los tipos de margen no se ofrecen al crear una operación', async ({ page 
   await page.getByRole('button', { name: /Nueva/ }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Buscar tipo de operación').fill('ignor')
-  await expect(dialog.getByRole('button', { name: /Ignorar/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Ignorar/ })).toBeVisible()
   await dialog.getByLabel('Buscar tipo de operación').fill('margen')
   await expect(dialog.getByText('Préstamo de margen')).toHaveCount(0)
   await expect(dialog.getByText('Devolución de margen')).toHaveCount(0)

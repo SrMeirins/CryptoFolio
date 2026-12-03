@@ -196,10 +196,10 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
         <div>
-          <h2 id={titleId} className="font-semibold text-lg">{titulo}</h2>
+          <h2 id={titleId} className="font-semibold text-xl">{titulo}</h2>
           {notice}
           {unknownOperation && (
-            <p className="text-xs text-fg-subtle mt-0.5">
+            <p className="text-sm text-fg-muted mt-0.5">
               Original: <span className="text-warning mono">{unknownOperation.originalLabel}</span>
               {' · '}{unknownOperation.asset} {unknownOperation.amount}
               {' · '}{new Date(unknownOperation.timestamp).toLocaleDateString('es-ES')}
@@ -219,8 +219,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
           return (
             <li key={s.key} aria-current={i === cur ? 'step' : undefined} className="flex items-center gap-2">
               {i > 0 && <ChevronRight size={11} aria-hidden="true" className="text-fg-subtle" />}
-              <div className={`flex items-center gap-1.5 text-xs font-medium ${i === cur ? 'text-brand' : i < cur ? 'text-positive' : 'text-fg-subtle'}`}>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
+              <div className={`flex items-center gap-2 text-sm font-medium ${i === cur ? 'text-brand' : i < cur ? 'text-positive' : 'text-fg-subtle'}`}>
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-sm ${
                   i === cur ? 'bg-brand-solid text-on-brand' : i < cur ? 'bg-positive text-on-positive' : 'bg-background-tertiary text-fg-subtle'
                 }`}>
                   {i < cur ? <CheckCircle size={11} aria-hidden="true" /> : i + 1}
@@ -232,7 +232,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         })}
       </ol>
       {selectedType && step !== 'type' && (
-        <span className="ml-auto text-xs px-2 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
+        <span className="ml-auto text-sm px-3 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
       )}
       </div>
 

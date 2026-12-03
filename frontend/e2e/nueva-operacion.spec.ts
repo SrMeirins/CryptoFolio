@@ -61,20 +61,20 @@ test('paso 1: el buscador y los grupos filtran los tipos', async ({ page }) => {
   await expect(buscador).toBeFocused()
 
   await buscador.fill('perdida')
-  await expect(dialog.getByRole('button', { name: /Pérdida/ })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /Airdrop/ })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^Pérdida/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Airdrop/ })).toHaveCount(0)
 
   await buscador.fill('zzzz')
   await expect(dialog.getByText(/Ningún tipo coincide/)).toBeVisible()
 
   await buscador.fill('')
   await dialog.getByRole('button', { name: 'Ventas', exact: true }).click()
-  await expect(dialog.getByRole('button', { name: /Venta a EUR/ })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: /Compra con EUR/ })).toHaveCount(0)
+  await expect(dialog.getByRole('button', { name: /^Venta a EUR/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Compra con EUR/ })).toHaveCount(0)
 
   // La compra pagada con cripto lleva el nombre fiscal unificado (#488).
   await dialog.getByRole('button', { name: 'Compras', exact: true }).click()
-  await expect(dialog.getByRole('button', { name: /Compra con criptoactivo/ }).getByText('Permuta', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Compra con criptoactivo/ })).toContainText('Permuta')
 })
 
 test('crear una venta: el efecto estimado coincide con el que da Fiscal tras guardar', async ({ page, request }) => {
@@ -93,7 +93,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
     await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
 
     // Saldo de la wallet con «Máx.».
-    await expect(dialog.getByText(/Saldo en la wallet/)).toContainText('10')
+    await expect(dialog.getByText(/Saldo: /)).toContainText('10')
     await dialog.getByRole('button', { name: /Usar todo el saldo/ }).click()
     await expect(dialog.getByLabel(/^Cantidad vendida/)).toHaveValue('10')
     await dialog.getByLabel(/^Cantidad vendida/).fill('4')
@@ -102,6 +102,8 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
     // Resumen en vivo: 4 de 10 vendidas por 800 sobre un coste de 400 dan +400.
     const efecto = dialog.getByTestId('efecto-fiscal')
     await expect(efecto).toContainText('400,00', { timeout: 15_000 })
+    // El saldo restante y la ayuda fiscal están en el detalle plegado.
+    await dialog.getByRole('button', { name: 'Ver detalle y ayuda fiscal' }).click()
     await expect(dialog.getByText(/Saldo de E2ENUEVAOP tras la operación/)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
@@ -187,10 +189,10 @@ test('la pantalla no salta: el formulario no se mueve al aparecer saldo, precio 
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
     await page.keyboard.press('Enter')
-    const notas = dialog.getByLabel(/^Notas/)
+    const notas = dialog.getByLabel(/^Precio por unidad en EUR/)
     await expect(notas).toBeVisible()
     // Distancia entre dos campos: no depende de cuánto se haya desplazado el diálogo.
-    const fecha = dialog.getByLabel(/^Fecha y hora/)
+    const fecha = dialog.getByRole('heading', { name: 'Dónde' })
     const distancia = async () => (await notas.boundingBox())!.y - (await fecha.boundingBox())!.y
     const antes = await distancia()
     await dialog.getByRole('button', { name: /^Wallet/ }).click()
@@ -218,6 +220,7 @@ test('el hash de la transacción se guarda', async ({ page, request }) => {
     await dialog.getByLabel(/^Cantidad recibida/).fill('1')
     await dialog.getByRole('button', { name: /^Wallet de recepción/ }).click()
     await dialog.getByRole('button', { name: /E2E nueva operación hardware/ }).click()
+    await dialog.getByRole('button', { name: /^Más datos/ }).click()
     await dialog.getByLabel(/^Hash de transacción/).fill('hash con espacios')
     await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeDisabled()
     await dialog.getByLabel(/^Hash de transacción/).fill(hash)

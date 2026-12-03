@@ -33,7 +33,7 @@ export function WalletPicker({ wallets, value, onChange, id, label }: {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label={label ? `${label}: ${selected?.name ?? 'sin seleccionar'}` : undefined}
-        className={buttonClasses('secondary', 'md', 'w-full h-10 flex justify-between text-left')}
+        className={buttonClasses('secondary', 'md', 'w-full h-11 text-base flex justify-between text-left')}
       >
         {selected ? (
           <div className="flex items-center gap-2 min-w-0">
