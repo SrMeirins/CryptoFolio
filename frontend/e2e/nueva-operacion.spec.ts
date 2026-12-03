@@ -104,7 +104,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
     await expect(efecto).toContainText('400,00', { timeout: 15_000 })
     // El saldo restante y la ayuda fiscal están en el detalle plegado.
     await dialog.getByRole('button', { name: 'Ver detalle y ayuda fiscal' }).click()
-    await expect(dialog.getByText(/Saldo de E2ENUEVAOP tras la operación/)).toBeVisible()
+    await expect(dialog.getByRole('complementary', { name: 'Resumen en vivo' }).getByText(/Saldo de E2ENUEVAOP tras la operación/)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
