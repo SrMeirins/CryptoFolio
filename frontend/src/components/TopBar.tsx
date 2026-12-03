@@ -59,7 +59,8 @@ export function TopBar() {
       )}
       <PrivacyToggle />
       {/* Atajos de teclado (#535): también con «?» en cualquier pantalla. */}
-      <IconButton label="Atajos de teclado" icon={<Keyboard size={16} aria-hidden="true" />} aria-keyshortcuts="?" onClick={() => setShortcutsOpen(true)} />
+      {/* Sin teclado físico no hace falta: en pantallas estrechas el espacio es para el menú y «Nueva operación». */}
+      <span className="max-sm:hidden inline-flex"><IconButton label="Atajos de teclado" icon={<Keyboard size={16} aria-hidden="true" />} aria-keyshortcuts="?" onClick={() => setShortcutsOpen(true)} /></span>
       <NotificationsBell />
       <ShortcutsPanel />
       <NuevaOperacionHost />

@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, ChevronLeft, CheckCircle, X } from 'lucide-react'
 import { portfolioApi, type OperationType, type CatalogData, type Transaction } from '../api/portfolio'
@@ -187,6 +187,10 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // Cada paso empieza arriba: sin esto, el paso 2 heredaba el desplazamiento de la lista de tipos.
+  const contenido = useRef<HTMLDivElement>(null)
+  useEffect(() => { contenido.current?.scrollTo({ top: 0 }) }, [step])
+
   const pasos = [{ key: 'type', label: 'Tipo' }, { key: 'fields', label: 'Detalles' }] as const
   const titulo = unknownOperation ? 'Catalogar operación' : initialValues ? 'Editar operación' : 'Nueva operación'
 
@@ -237,7 +241,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       </div>
 
       {/* Contenido */}
-      <div className="flex-1 overflow-y-auto scroll-pb-44">
+      <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44">
         {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} />}
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}

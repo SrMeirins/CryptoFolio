@@ -61,7 +61,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult }: {
           </p>
           {preview.transferLots.map((lot, i) => (
             <div key={i} className="flex items-center justify-between p-2.5 bg-background-tertiary rounded-lg text-sm">
-              <span className="text-fg-subtle mono">{new Date(lot.openedAt).toLocaleDateString('es-ES')}</span>
+              <span className="text-fg-muted mono">{new Date(lot.openedAt).toLocaleDateString('es-ES')}</span>
               <span className="mono text-fg">{formatAmount(lot.moved)} {asset}</span>
               <span className="mono text-fg-subtle">{formatPrice(lot.pricePerUnit)} / ud.</span>
             </div>
@@ -95,8 +95,8 @@ export function ManualTxPreviewPanel({ preview, wizardResult }: {
           <p className="text-sm font-medium text-fg-muted">Lotes FIFO que se consumirán</p>
           {preview.affectedLots.map((lot, i) => (
             <div key={i} className="flex items-center justify-between p-2.5 bg-background-tertiary rounded-lg text-sm">
-              <span className="text-fg-subtle mono">{new Date(lot.openedAt).toLocaleDateString('es-ES')}</span>
-              <div className="flex gap-4 items-center">
+              <span className="text-fg-muted mono">{new Date(lot.openedAt).toLocaleDateString('es-ES')}</span>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 items-center">
                 <span className="mono text-fg">{formatAmount(lot.consumed)} {asset}</span>
                 <span className="mono text-fg-muted">coste {formatEur(lot.costConsumed)}</span>
                 {lot.proceedsEur != null && (

@@ -68,18 +68,13 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       setStep('done')
       onSuccess()
 
-      const successTitle = isEditMode ? 'Operación actualizada' : 'Operación guardada'
+      // La pantalla final ya muestra que se guardó: solo se avisa si falló el recálculo del FIFO.
       if (result.fifoError) {
         // success:true en la respuesta HTTP pero el recálculo FIFO ha
-        // fallado (backend/src/routes/transactions.ts) — la transacción se
-        // guardó, pero lotes/ganancias pueden estar desactualizados hasta
+        // fallado (backend/src/routes/transactions.ts): la transacción se
+        // guardó, pero lotes y ganancias pueden estar desactualizados hasta
         // recalcular a mano. Antes este caso se perdía en silencio.
-        toast.warning(successTitle, 'Guardada, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.')
-      } else {
-        toast.success(
-          successTitle,
-          result.fifo ? `FIFO recalculado: ${result.fifo.lotsCreated} lotes creados.` : 'Recalculando el FIFO.'
-        )
+        toast.warning(isEditMode ? 'Operación actualizada' : 'Operación guardada', 'Guardada, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.')
       }
     } catch (e) {
       setError((e as Error).message)
@@ -136,9 +131,10 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
               <button
                 type="button"
                 onClick={() => setStep('wizard')}
-                className="flex items-center gap-1 text-base text-fg-muted hover:text-fg transition-colors rounded-lg px-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+                className="flex items-center gap-1 text-base whitespace-nowrap text-fg-muted hover:text-fg transition-colors rounded-lg px-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
               >
-                <ChevronLeft size={16} aria-hidden="true" /> {isEditMode ? 'Volver a editar' : 'Volver al formulario'}
+                <ChevronLeft size={16} aria-hidden="true" />
+                {isEditMode ? 'Volver a editar' : <>Volver<span className="max-sm:sr-only"> al formulario</span></>}
               </button>
               <Button variant="success" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
                 icon={<CheckCircle size={14} aria-hidden="true" />}>

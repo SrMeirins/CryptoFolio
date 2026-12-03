@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import type { FieldDefinition, ManualTxPreview, OperationType } from '../../api/portfolio'
 import { DynamicField } from '../DynamicField'
 import { formatAmount } from '../../utils/format'
-import { ResumenVivo } from './ResumenVivo'
+import { DetalleResumen, ResumenVivo } from './ResumenVivo'
 import { construirResumen } from './resumenVivo'
 import { campoDeSalida } from './tiposOperacion'
 import { opcionesConSaldo, opcionesConocidas, hashValido, type SaldoWallet } from './activos'
@@ -119,6 +119,10 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
             <div id="bloque-mas-campos" hidden={!abierto} className="grid gap-4 pt-3">{mas.map(f => <div key={f.name}>{campo(f)}</div>)}</div>
           </section>
         )}
+
+        {/* En pantallas estrechas el resumen queda fijo abajo; su detalle y la ayuda fiscal, aquí. */}
+        <div className="md:hidden"><DetalleResumen id="resumen-detalle-movil" resumen={resumen}
+          ayuda={{ titulo: tipo.label, texto: tipo.helper, ejemplo: tipo.example, fiscal: tipo.fiscalHelper }} /></div>
 
         {aplicarATodas && (
           <div className="flex items-center gap-2">
