@@ -40,7 +40,6 @@ export const FEE_OPERATIONS: OperationType[] = [
       { name: 'fee_asset',   label: 'Activo de la comisión', required: true,  type: 'asset' },
       { name: 'fee_amount',  label: 'Cantidad de la comisión',  required: true,  type: 'number' },
       { name: 'from_wallet', label: 'Wallet',           required: true,  type: 'wallet' },
-      { name: 'exchange',    label: 'Exchange',         required: false, type: 'text' },
       { name: 'notes',       label: 'Descripción',      required: false, type: 'text' },
     ],
   },

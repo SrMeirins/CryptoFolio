@@ -3,14 +3,33 @@ import { CATEGORY_META, OPERATION_CATALOG, getOperationsByCategory, getOperation
 import { DB_OPERATION_TYPES } from '../history/operationGroups';
 
 describe('OPERATION_CATALOG', () => {
-  it('mantiene los 21 tipos creables y los 2 de margen solo editables (#394)', () => {
-    expect(OPERATION_CATALOG).toHaveLength(23);
-    expect(OPERATION_CATALOG.filter((op) => op.editOnly).map((op) => op.id)).toEqual(['MARGIN_BORROW', 'MARGIN_REPAY']);
+  it('mantiene los 21 tipos creables y 3 solo editables: margen y subcuentas (#394, #676)', () => {
+    expect(OPERATION_CATALOG).toHaveLength(24);
+    expect(OPERATION_CATALOG.filter((op) => op.editOnly).map((op) => op.id)).toEqual(['TRANSFER_INTERNAL', 'MARGIN_BORROW', 'MARGIN_REPAY']);
   });
 
-  it('todos los ids son tipos de la base de datos', () => {
+  it('todos los ids son tipos de la base de datos, o declaran con cuál se guardan (#676)', () => {
     for (const op of OPERATION_CATALOG) {
-      expect(DB_OPERATION_TYPES).toContain(op.id);
+      expect(DB_OPERATION_TYPES).toContain(op.savedAs ?? op.id);
+    }
+  });
+
+  it('el traspaso se guarda como WITHDRAW con origen y destino, como los importadores (#676)', () => {
+    const traspaso = getOperationType('TRANSFER');
+    expect(traspaso?.savedAs).toBe('WITHDRAW');
+    const nombres = traspaso?.fields.map((f) => f.name);
+    expect(nombres).toEqual(expect.arrayContaining(['from_wallet', 'to_wallet', 'asset', 'amount', 'fee_amount']));
+    expect(traspaso?.fields.find((f) => f.name === 'to_wallet')?.required).toBe(true);
+    expect(getOperationType('WITHDRAW')?.fields.find((f) => f.name === 'to_wallet')?.required).toBe(true);
+  });
+
+  it('ningún formulario pide datos que no se guardan ni usa el motor (#551)', () => {
+    for (const op of OPERATION_CATALOG) {
+      expect(op.fields.map((f) => f.name)).not.toContain('exchange');
+    }
+    // En permutas, ventas a EUR y donaciones el motor valora a mercado: el precio por unidad sobra.
+    for (const id of ['BUY_FIAT', 'BUY_CRYPTO', 'SELL_FIAT', 'SELL_CRYPTO', 'GIFT_SENT']) {
+      expect(getOperationType(id)?.fields.map((f) => f.name)).not.toContain('price_eur');
     }
   });
 

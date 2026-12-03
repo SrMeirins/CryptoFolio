@@ -4,6 +4,7 @@ import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { runFifoEngine } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
+import { activoCatalogoSchema } from '../../modules/prices/catalogoCoinGecko';
 
 // Errores de validación comunes (#385): una sola implementación.
 export { zodErrorMessage, sendZodError } from '../../modules/validation/zodErrors';
@@ -34,6 +35,10 @@ export const transactionFieldsSchema = z.object({
   feeAmount:            z.coerce.number().nonnegative('feeAmount no puede ser negativo').nullish(),
   wallet_id:            optionalWalletId,
   destinationWalletId:  optionalWalletId,
+  // Retirada a una wallet que no está en la app (#676): el destino es la wallet de sistema «Wallets externas».
+  destinoExterno:       z.boolean().optional(),
+  // Activo nuevo elegido en el catálogo de CoinGecko (#677): se registra al guardar, nunca antes.
+  activoCatalogo:       activoCatalogoSchema.optional(),
   timestamp:            z.string().min(1, 'timestamp es requerido')
     .refine(v => !Number.isNaN(new Date(v).getTime()), 'timestamp no es una fecha válida'),
   // Hash de la transacción en la cadena (#551): la columna admite 128 caracteres.
@@ -156,7 +161,36 @@ export async function assetExistsInPortfolio(
   return rows.length > 0;
 }
 
-/** Ops que sacan el activo de una wallet y por tanto exigen que exista (#551). */
+/** Ops que sacan el activo de una wallet y por tanto exigen que exista (#551, #676). */
 export function requiresExistingAsset(operationType: string): boolean {
-  return CONSUME_OPS.has(operationType) || operationType === 'TRANSFER_INTERNAL';
+  return CONSUME_OPS.has(operationType) || operationType === 'TRANSFER_INTERNAL' || operationType === 'WITHDRAW';
+}
+
+/** Nombre de la wallet de sistema de los destinos no registrados (como en los importadores). */
+export const WALLET_EXTERNA = 'Wallets externas';
+
+/**
+ * Wallet de destino de una operación (#676): la indicada, o «Wallets externas»
+ * si se pidió un destino externo. Debe existir y no ser la de origen. En una
+ * transferencia interna es obligatoria; en una retirada nueva también
+ * (`exigirEnRetirada`); al editar una retirada importada puede seguir pendiente.
+ */
+export async function resolverDestino(
+  db: { query: (text: string, params?: unknown[]) => Promise<{ rows: { id: string }[] }> },
+  data: Pick<TransactionFields, 'operationType' | 'destinationWalletId' | 'destinoExterno'>,
+  walletId: string,
+  exigirEnRetirada: boolean,
+): Promise<{ id: string | null } | { error: string }> {
+  let id = data.destinationWalletId ?? null;
+  if (data.destinoExterno) {
+    const ext = await db.query('SELECT id FROM wallets WHERE name = $1 AND is_system = TRUE LIMIT 1', [WALLET_EXTERNA]);
+    id = ext.rows[0]?.id ?? null;
+    if (!id) return { error: 'No se encuentra la wallet de destinos externos' };
+  }
+  const exigido = data.operationType === 'TRANSFER_INTERNAL' || (exigirEnRetirada && data.operationType === 'WITHDRAW');
+  if (!id) return exigido ? { error: 'Falta la wallet de destino' } : { id: null };
+  if (id === walletId) return { error: 'La wallet de origen y la de destino no pueden ser la misma' };
+  const existe = await db.query('SELECT id FROM wallets WHERE id = $1', [id]);
+  if (existe.rows.length === 0) return { error: 'La wallet de destino no existe' };
+  return { id };
 }

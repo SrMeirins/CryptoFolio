@@ -25,7 +25,8 @@ export interface FilaManual {
   txHash?: string | null
 }
 
-export async function resolverFilaManual(data: TransactionFields, walletId: string): Promise<FilaManual> {
+/** `destinoId`: el destino ya resuelto (resolverDestino); sin él, el que venga en los datos. */
+export async function resolverFilaManual(data: TransactionFields, walletId: string, destinoId?: string | null): Promise<FilaManual> {
   const { finalAsset, finalAmount } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
   const pricePerUnit = await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
   return {
@@ -40,7 +41,7 @@ export async function resolverFilaManual(data: TransactionFields, walletId: stri
     feeAsset: data.feeAsset ?? null,
     feeAmount: data.feeAmount ?? null,
     walletId,
-    destinationWalletId: data.destinationWalletId ?? null,
+    destinationWalletId: destinoId !== undefined ? destinoId : (data.destinationWalletId ?? null),
     notes: data.notes ?? null,
     txHash: data.txHash,
   };

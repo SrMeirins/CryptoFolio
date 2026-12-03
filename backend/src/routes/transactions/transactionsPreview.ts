@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
 import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
-import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema, assetExistsInPortfolio, requiresExistingAsset } from './transactionsShared';
+import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema, assetExistsInPortfolio, requiresExistingAsset, resolverDestino } from './transactionsShared';
 import { resolverFilaManual, insertarFilaManual, actualizarFilaManual } from './transactionsInsert';
 import { simularEfecto, type EfectoSimulado } from '../../modules/fifo/simulacion';
 
@@ -37,8 +37,11 @@ async function simularOperacion(body: unknown, editId: string | null): Promise<E
   if (datos.data.asset && requiresExistingAsset(datos.data.operationType) && !(await assetExistsInPortfolio(db, datos.data.asset))) return null;
   const wallet = await db.query('SELECT 1 FROM wallets WHERE id = $1', [datos.data.wallet_id]);
   if (wallet.rows.length === 0) return null;
+  // Destino (#676): con uno no válido (el mismo que el origen, inexistente) no se simula.
+  const destino = await resolverDestino(db, datos.data, datos.data.wallet_id, false);
+  if ('error' in destino) return null;
   try {
-    const fila = await resolverFilaManual(datos.data, datos.data.wallet_id);
+    const fila = await resolverFilaManual(datos.data, datos.data.wallet_id, destino.id);
     return await simularEfecto(async client => {
       // Al editar se actualiza la fila (como hace el PUT) y no se borra y reinserta:
       // conserva su id, sus comisiones enlazadas y el resto de columnas importadas.

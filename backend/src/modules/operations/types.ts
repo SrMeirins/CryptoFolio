@@ -64,4 +64,10 @@ export interface OperationType {
   badgeColor: 'green' | 'red' | 'blue' | 'gray' | 'amber';
   /** Solo para editar operaciones importadas: no se ofrece al crear (#394). */
   editOnly?: boolean;
+  /**
+   * Tipo de la base de datos con el que se guarda, si el formulario no es un
+   * tipo propio (#676): «Traspaso» se guarda como WITHDRAW con destino, igual
+   * que los importadores.
+   */
+  savedAs?: string;
 }

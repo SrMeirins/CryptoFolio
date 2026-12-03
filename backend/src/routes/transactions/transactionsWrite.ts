@@ -4,8 +4,9 @@ import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
   isFeeOperation, resolveFinalAssetAmount, resolveFinalPricePerUnit,
   resolveCostAsset, resolveFinalCostAmount, respondWithFifoRecalc, transactionIdSchema,
-  assetExistsInPortfolio, requiresExistingAsset,
+  assetExistsInPortfolio, requiresExistingAsset, resolverDestino,
 } from './transactionsShared';
+import { registrarActivoDelCatalogo } from '../../modules/prices/catalogoCoinGecko';
 import { resolverFilaManual, insertarFilaManual } from './transactionsInsert';
 import { updateTrackingOriginal } from '../../modules/history/importEdits';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
@@ -22,7 +23,7 @@ router.post('/manual', async (req: Request, res: Response) => {
   const {
     operationType, asset, amount,
     feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp,
+    wallet_id, timestamp,
   } = validation.data;
 
   const isFeeOp   = isFeeOperation(operationType);
@@ -67,24 +68,17 @@ router.post('/manual', async (req: Request, res: Response) => {
     }
   }
 
-  // Validar TRANSFER_INTERNAL
-  if (operationType === 'TRANSFER_INTERNAL') {
-    if (!destinationWalletId) {
-      res.status(400).json({ error: 'destinationWalletId es requerido para transferencias internas' });
-      return;
-    }
-    if (destinationWalletId === resolvedWalletId) {
-      res.status(400).json({ error: 'El wallet origen y destino no pueden ser el mismo' });
-      return;
-    }
-    const destCheck = await db.query('SELECT id FROM wallets WHERE id = $1', [destinationWalletId]);
-    if (destCheck.rows.length === 0) {
-      res.status(400).json({ error: 'destinationWalletId no existe' });
-      return;
-    }
+  // Destino (#676): obligatorio en transferencias y retiradas, existente y distinto del origen.
+  const destino = await resolverDestino(db, validation.data, resolvedWalletId, true);
+  if ('error' in destino) {
+    res.status(400).json({ error: destino.error });
+    return;
   }
 
-  const fila = await resolverFilaManual(validation.data, resolvedWalletId);
+  // Activo nuevo del catálogo (#677): se registra con su id antes de buscar su precio.
+  if (validation.data.activoCatalogo && finalAsset) await registrarActivoDelCatalogo(finalAsset, validation.data.activoCatalogo);
+
+  const fila = await resolverFilaManual(validation.data, resolvedWalletId, destino.id);
   await insertarFilaManual(db, fila);
 
   // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
@@ -110,7 +104,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     operationType, asset, amount, amountNet,
     costAsset, costAmount, pricePerUnit,
     feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp, notes, txHash,
+    wallet_id, timestamp, notes, txHash,
   } = validation.data;
 
   const tx = await db.query('SELECT id FROM transactions WHERE id = $1', [id]);
@@ -143,12 +137,19 @@ router.put('/:id', async (req: Request, res: Response) => {
     return;
   }
 
+  const destino = await resolverDestino(db, validation.data, wallet_id, false);
+  if ('error' in destino) {
+    res.status(400).json({ error: destino.error });
+    return;
+  }
+  if (validation.data.activoCatalogo && finalAsset) await registrarActivoDelCatalogo(finalAsset, validation.data.activoCatalogo);
+
   const finalPricePerUnit = await resolveFinalPricePerUnit(operationType, pricePerUnit, finalAsset, timestamp);
   const resolvedCostAsset = resolveCostAsset(operationType, costAsset);
   const finalCostAmount   = resolveFinalCostAmount(operationType, costAmount, finalPricePerUnit, finalAmount);
 
-  // Si el tipo editado ya no es WITHDRAW, limpiar destination_pending
-  const shouldClearPending = operationType !== 'WITHDRAW';
+  // Si el tipo editado ya no es WITHDRAW, o ya tiene destino, deja de estar pendiente
+  const shouldClearPending = operationType !== 'WITHDRAW' || !!destino.id;
 
   const found = await db.transaction(client => updateTrackingOriginal(client, id, async () => {
     await client.query(
@@ -179,7 +180,7 @@ router.put('/:id', async (req: Request, res: Response) => {
         feeAsset  ?? null,
         feeAmount ?? null,
         wallet_id,
-        destinationWalletId ?? null,
+        destino.id,
         notes ?? null,
         id,
         shouldClearPending,
