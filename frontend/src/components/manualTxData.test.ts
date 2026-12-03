@@ -93,6 +93,11 @@ describe('traspaso y retirada (#676)', () => {
     expect(d).not.toHaveProperty('destinoExterno')
   })
 
+  it('la comisión va en el activo del traspaso aunque quedara otro de antes (el motor solo usa esa)', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, asset: 'BTC', to_wallet: 'w-b', fee_asset: 'XRP', fee_amount: 0.001 } })
+    expect(d).toMatchObject({ feeAsset: 'BTC', feeAmount: 0.001 })
+  })
+
   it('sin comisión no envía activo de comisión', () => {
     const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, to_wallet: 'w-b' } })
     expect(d).toMatchObject({ feeAsset: null, feeAmount: null })

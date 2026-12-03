@@ -156,9 +156,12 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     goToStep('fields')
   }
 
+  // Una retirada importada aún pendiente de destino se puede editar sin asignarlo (el servidor lo admite).
+  const destinoOpcional = !!original && original.operation_type === 'WITHDRAW' && !original.destination_wallet_id
+  const exigido = (f: { name: string; required: boolean }) => f.required && !(destinoOpcional && f.name === 'to_wallet')
   function isFormValid() {
     if (!selectedType) return false
-    return selectedType.fields.filter(f => f.required).every(f => {
+    return selectedType.fields.filter(exigido).every(f => {
       const val = fieldValues[f.name]
       return val !== undefined && val !== null && val !== ''
     })
@@ -181,22 +184,30 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   }
   const valid = isFormValid() && errores.length === 0
   // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
-  const faltan = (selectedType?.fields ?? []).filter(f => f.required && (fieldValues[f.name] === undefined || fieldValues[f.name] === null || fieldValues[f.name] === '')).map(f => f.label)
+  const faltan = (selectedType?.fields ?? []).filter(f => exigido(f) && (fieldValues[f.name] === undefined || fieldValues[f.name] === null || fieldValues[f.name] === '')).map(f => f.label)
+
+  /**
+   * Campos que se envían, los mismos para la simulación y al guardar: los del tipo y el precio del día
+   * obtenido tal cual (lo guardado coincide con lo mostrado); en compra y venta con EUR, solo si no se
+   * escribió el importe (el servidor lo calcula con él).
+   */
+  function camposFinales(tipo: OperationType): Record<string, unknown> {
+    const finalFields = camposDelTipo(tipo, fieldValues, !!original)
+    const conImporte = finalFields.cost_amount !== undefined && finalFields.cost_amount !== ''
+    if (precio.tipo === 'obtenido' && !finalFields.price_eur && !(FIAT_CON_IMPORTE.has(tipo.id) && conImporte)) finalFields.price_eur = precio.precio
+    return finalFields
+  }
 
   function handleComplete() {
     if (!selectedType || !valid) return
-    const finalFields = camposDelTipo(selectedType, fieldValues, !!original)
-    // El precio del día obtenido se envía tal cual (lo guardado coincide con lo mostrado); en compra y venta
-    // con EUR, solo si no se escribió el importe (el servidor lo calcula con él).
-    const conImporte = finalFields.cost_amount !== undefined && finalFields.cost_amount !== ''
-    if (precio.tipo === 'obtenido' && !finalFields.price_eur && !(FIAT_CON_IMPORTE.has(selectedType.id) && conImporte)) finalFields.price_eur = precio.precio
+    const finalFields = camposFinales(selectedType)
     onComplete({ operationTypeId: selectedType.id, fields: finalFields, applyToAll })
   }
 
   // Al catalogar una operación de un CSV no hay nada que simular: el efecto
   // se ve al importar. En el resto, el motor FIFO calcula el efecto en vivo.
   const { preview, calculando } = useSimulacion({
-    tipo: selectedType, campos: fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
+    tipo: selectedType, campos: selectedType ? camposFinales(selectedType) : fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
   })
 
   // Saldo del activo que sale, en la wallet de origen (de la carga inicial). Al editar, lo que la
@@ -205,7 +216,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const activoSalida = salida && typeof fieldValues[salida.asset] === 'string' ? (fieldValues[salida.asset] as string).toUpperCase() : ''
   const walletSalida = typeof fieldValues.from_wallet === 'string' ? fieldValues.from_wallet : ''
   const devuelto = original && original.wallet_id && original.asset
-    ? { asset: original.asset, walletId: original.wallet_id, cantidad: Number(original.amount) || 0 } : null
+    ? { asset: original.asset, walletId: original.wallet_id,
+        cantidad: (Number(original.amount) || 0) + (original.fee_asset && original.fee_asset.toUpperCase() === original.asset.toUpperCase() ? Number(original.fee_amount) || 0 : 0) } : null
   const saldo = activoSalida && walletSalida && activoSalida !== 'EUR' && activosQ.data
     ? saldos.filter(s => s.asset.toUpperCase() === activoSalida && s.wallet_id === walletSalida).reduce((t, s) => t + s.saldo, 0)
       + (devuelto && salida?.asset === 'asset' && devuelto.walletId === walletSalida && devuelto.asset.toUpperCase() === activoSalida ? devuelto.cantidad : 0)

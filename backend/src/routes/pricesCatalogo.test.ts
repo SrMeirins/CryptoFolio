@@ -95,4 +95,18 @@ describe('GET /api/prices/catalogo (#677)', () => {
     const res = await request(app).post('/api/transactions/manual').send({ ...compra, wallet_id: walletId, activoCatalogo: { id: 'Moneda Nueva!', name: 'x' } });
     expect(res.status).toBe(400);
   });
+
+  // Símbolo ya registrado con otro id de CoinGecko (#677).
+  it('al guardar responde 409 y no toca el activo existente', async () => {
+    await pool.query(`INSERT INTO asset_metadata (symbol, name, coingecko_id) VALUES ('DUPX', 'Otra moneda', 'otra-moneda') ON CONFLICT DO NOTHING`);
+    const res = await request(app).post('/api/transactions/manual').send({
+      operationType: 'BUY_FIAT', asset: 'DUPX', amount: 1, costAsset: 'EUR', costAmount: 1, timestamp: '2024-05-01T10:00:00.000Z',
+      wallet_id: walletId, activoCatalogo: { id: 'moneda-duplicada', name: 'Moneda duplicada' },
+    });
+    expect(res.status).toBe(409);
+    const r = await pool.query(`SELECT coingecko_id FROM asset_metadata WHERE symbol = 'DUPX'`);
+    expect(r.rows[0].coingecko_id).toBe('otra-moneda');
+    const n = await pool.query(`SELECT COUNT(*)::int AS n FROM transactions WHERE asset = 'DUPX'`);
+    expect(n.rows[0].n).toBe(0);
+  });
 });

@@ -4,6 +4,7 @@ import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
 import { CONSUME_OPS, OPEN_LOT_OPS, ZERO_COST_OPS, isFeeOperation, transactionFieldsSchema, transactionIdSchema, assetExistsInPortfolio, requiresExistingAsset, resolverDestino } from './transactionsShared';
 import { resolverFilaManual, insertarFilaManual, actualizarFilaManual } from './transactionsInsert';
 import { simularEfecto, type EfectoSimulado } from '../../modules/fifo/simulacion';
+import { comprobarActivoDelCatalogo } from '../../modules/prices/catalogoCoinGecko';
 
 const router = Router();
 
@@ -34,6 +35,10 @@ async function simularOperacion(body: unknown, editId: string | null): Promise<E
   // símbolo que la app no conoce los guardaría. Sin simular, se calcula al guardar.
   const simbolos = [datos.data.asset, datos.data.costAsset, datos.data.feeAsset].filter((a): a is string => !!a);
   if (!(await simbolosConocidos(simbolos))) return null;
+  // Un activo del catálogo cuyo símbolo la app ya conoce con otro id: el motor valoraría otra moneda (#677).
+  if (datos.data.activoCatalogo && datos.data.asset) {
+    try { await comprobarActivoDelCatalogo(datos.data.asset, datos.data.activoCatalogo); } catch { return null; }
+  }
   if (datos.data.asset && requiresExistingAsset(datos.data.operationType) && !(await assetExistsInPortfolio(db, datos.data.asset))) return null;
   const wallet = await db.query('SELECT 1 FROM wallets WHERE id = $1', [datos.data.wallet_id]);
   if (wallet.rows.length === 0) return null;

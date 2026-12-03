@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { portfolioApi, type ManualTxPreview, type OperationType, type Transaction } from '../../api/portfolio'
 import { useDebounce } from '../../hooks/useDebounce'
-import { buildTxData, camposDelTipo } from '../manualTxData'
+import { buildTxData } from '../manualTxData'
 
 /**
  * Datos vivos del paso 2 (#551): la simulación del motor FIFO con lo escrito
@@ -10,13 +10,14 @@ import { buildTxData, camposDelTipo } from '../manualTxData'
  */
 export function useSimulacion({ tipo, campos, completo, activa, original }: {
   tipo: OperationType | null
+  /** Campos ya preparados como al guardar (los del tipo y el precio del día). */
   campos: Record<string, unknown>
   completo: boolean
   activa: boolean
   original?: Transaction
 }) {
   const payload = tipo && completo && activa
-    ? { ...buildTxData({ operationTypeId: tipo.id, fields: camposDelTipo(tipo, campos, !!original) }, original), editId: original?.id }
+    ? { ...buildTxData({ operationTypeId: tipo.id, fields: campos }, original), editId: original?.id }
     : null
   const clave = useDebounce(payload ? JSON.stringify(payload) : null, 600)
 

@@ -94,7 +94,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
 
       {movidos.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-sm font-medium text-fg-muted flex items-center gap-1.5"><ArrowRight size={12} aria-hidden="true" /> Lotes que se mueven, con su coste y su fecha</p>
+          <p className="text-sm font-medium text-fg-muted flex items-center gap-1.5"><ArrowRight size={12} aria-hidden="true" /> Lotes que salen de la wallet de origen, con su coste y su fecha (incluida la comisión si se suma al coste)</p>
           {movidos.map((c, i) => (
             <div key={i} className="flex items-center justify-between gap-3 p-2.5 bg-background-tertiary rounded-lg text-sm">
               <span className="text-fg-muted mono">{fecha(c.loteAbiertoEn)}</span>

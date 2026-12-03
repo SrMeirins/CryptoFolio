@@ -82,7 +82,8 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
   const amount = isFeeOp ? f.fee_amount : f.amount
   // En traspasos y retiradas la comisión de red va en el mismo activo (#676), como en los importadores.
   const conComision = f.fee_amount !== undefined && f.fee_amount !== '' && f.fee_amount !== null
-  const feeAsset = f.fee_asset ?? (op === 'WITHDRAW' && conComision ? asset : undefined)
+  // El motor solo consume la comisión de un retiro si va en el mismo activo: se fuerza, también al editar.
+  const feeAsset = op === 'WITHDRAW' && conComision ? asset : f.fee_asset
   const externo = f.to_wallet === DESTINO_EXTERNO
   const catalogo = f.activo_catalogo as ActivoDelCatalogo | undefined
 

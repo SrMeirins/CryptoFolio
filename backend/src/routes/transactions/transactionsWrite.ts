@@ -6,12 +6,24 @@ import {
   resolveCostAsset, resolveFinalCostAmount, respondWithFifoRecalc, transactionIdSchema,
   assetExistsInPortfolio, requiresExistingAsset, resolverDestino,
 } from './transactionsShared';
-import { registrarActivoDelCatalogo } from '../../modules/prices/catalogoCoinGecko';
+import { registrarActivoDelCatalogo, ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { resolverFilaManual, insertarFilaManual } from './transactionsInsert';
 import { updateTrackingOriginal } from '../../modules/history/importEdits';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
 const router = Router();
+
+/** Registra el activo del catálogo (#677); con un símbolo ya ocupado por otro activo, 409 y false. */
+async function registrarActivoOConflicto(res: Response, symbol: string, activo: { id: string; name: string }): Promise<boolean> {
+  try {
+    await registrarActivoDelCatalogo(symbol, activo);
+    return true;
+  } catch (e) {
+    if (!(e instanceof ActivoEnConflicto)) throw e;
+    res.status(409).json({ error: `${e.message}. Elígelo de tu lista o cambia su id de CoinGecko en Ajustes, Activos.` });
+    return false;
+  }
+}
 
 // ── POST /api/transactions/manual ─────────────────────────────────────────
 router.post('/manual', async (req: Request, res: Response) => {
@@ -76,7 +88,7 @@ router.post('/manual', async (req: Request, res: Response) => {
   }
 
   // Activo nuevo del catálogo (#677): se registra con su id antes de buscar su precio.
-  if (validation.data.activoCatalogo && finalAsset) await registrarActivoDelCatalogo(finalAsset, validation.data.activoCatalogo);
+  if (validation.data.activoCatalogo && finalAsset && !(await registrarActivoOConflicto(res, finalAsset, validation.data.activoCatalogo))) return;
 
   const fila = await resolverFilaManual(validation.data, resolvedWalletId, destino.id);
   await insertarFilaManual(db, fila);
@@ -142,7 +154,7 @@ router.put('/:id', async (req: Request, res: Response) => {
     res.status(400).json({ error: destino.error });
     return;
   }
-  if (validation.data.activoCatalogo && finalAsset) await registrarActivoDelCatalogo(finalAsset, validation.data.activoCatalogo);
+  if (validation.data.activoCatalogo && finalAsset && !(await registrarActivoOConflicto(res, finalAsset, validation.data.activoCatalogo))) return;
 
   const finalPricePerUnit = await resolveFinalPricePerUnit(operationType, pricePerUnit, finalAsset, timestamp);
   const resolvedCostAsset = resolveCostAsset(operationType, costAsset);
