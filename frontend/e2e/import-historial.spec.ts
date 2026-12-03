@@ -27,7 +27,7 @@ test('el historial dice exchange, fecha, nuevas y repetidas; el detalle explica 
   await page.goto('/import')
   await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible()
   await expect(page.getByText('1 archivo importado, 10 operaciones en tu historial')).toBeVisible({ timeout: 15_000 })
-  const fila = page.getByRole('button', { name: /^sintetico-binance\.csv Binance · importado el 10 ene 2026 10 nuevas 4 repetidas/ })
+  const fila = page.getByRole('button', { name: /^sintetico-binance\.csv\s*,\s*Binance · importado el 10 ene 2026\s*,\s*10 nuevas\s*,\s*4 repetidas/ })
   await expect(fila).toBeVisible()
   await fila.click()
   await expect(page.getByText('4 filas no crearon operación')).toBeVisible()
@@ -58,6 +58,7 @@ test('tras deshacer se avisa de lo borrado; sin importaciones, el historial lo d
   await expect(page.getByText('Importación deshecha')).toBeVisible()
   await expect(page.getByText('Se borraron 10 operaciones de «sintetico-binance.csv».')).toBeVisible()
   await expect(page.getByText('Aún no has importado ningún archivo')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Historial de importaciones' })).toBeFocused()
 })
 
 test('los textos informativos de Importar no bajan de 14 px', async ({ page }) => {

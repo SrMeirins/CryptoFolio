@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, Clock, FileClock, Loader2, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { ImportRecord } from '../../api/portfolio'
@@ -48,21 +48,21 @@ function Fila({ imp, abierta, borrando, onAlternar, onZona, onDeshacer }: {
         <span className="mt-0.5 size-6 shrink-0"><ExchangeBadge exchange={imp.exchange ?? ''} size={24} /></span>
         <span className="flex-1 min-w-0 space-y-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-            <span className="font-medium text-fg break-all">{imp.filename}</span>
+            <span className="font-medium text-fg break-all">{imp.filename}</span><span className="sr-only">, </span>
             {conAvisos && (
               <Badge tone="warning" size="md" className="shrink-0 gap-1">
-                <AlertTriangle size={13} aria-hidden="true" /> Sin operaciones
+                <AlertTriangle size={13} aria-hidden="true" /> Sin operaciones<span className="sr-only">, </span>
               </Badge>
             )}
           </span>
           <span className="block text-fg-muted">
-            {origen}
+            {origen}<span className="sr-only">, </span>
           </span>
           <span className="flex flex-wrap gap-x-4 gap-y-0.5">
             {esRetiradas
               ? <Cifra n={imp.row_count} texto={imp.row_count === 1 ? 'retiro completado' : 'retiros completados'} />
               : <>
-                  <Cifra n={resumen.nuevas} texto={resumen.nuevas === 1 ? 'nueva' : 'nuevas'} />
+                  <Cifra n={resumen.nuevas} texto={resumen.nuevas === 1 ? 'nueva' : 'nuevas'} /><span className="sr-only">, </span>
                   <Cifra n={resumen.repetidas} texto={resumen.repetidas === 1 ? 'repetida' : 'repetidas'} tenue />
                 </>}
           </span>
@@ -125,6 +125,8 @@ export function ImportsList({ imports, onDelete }: {
   onDelete: (id: string) => Promise<void>
 }) {
   const toast = useToast()
+  // Tras deshacer, la fila desaparece: el foco pasa al título del historial.
+  const tituloRef = useRef<HTMLHeadingElement>(null)
   const [confirmId, setConfirmId]   = useState<string | null>(null)
   const [abierto, setAbierto]       = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -141,6 +143,7 @@ export function ImportsList({ imports, onDelete }: {
       await onDelete(imp.id)
       const aviso = avisoDeshecho(imp)
       toast.success(aviso.titulo, aviso.texto)
+      tituloRef.current?.focus()
     } catch (e) {
       toast.fail('No se pudo deshacer la importación', e)
     } finally {
@@ -152,7 +155,7 @@ export function ImportsList({ imports, onDelete }: {
     <section aria-labelledby="historial-titulo" className="space-y-3">
       <div>
         <div className="flex items-center gap-2">
-          <h2 id="historial-titulo" className="text-base font-medium text-fg">Historial de importaciones</h2>
+          <h2 id="historial-titulo" ref={tituloRef} tabIndex={-1} className="text-base font-medium text-fg focus:outline-hidden">Historial de importaciones</h2>
           <Tooltip label="Qué significa cada cifra">
             Nuevas son las operaciones que el archivo creó y siguen en tu historial. Repetidas son las filas que no crearon operación: ya estaban en otra importación o no son operaciones.
           </Tooltip>
