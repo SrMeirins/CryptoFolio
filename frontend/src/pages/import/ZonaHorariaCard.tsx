@@ -41,7 +41,7 @@ export function ZonaHorariaCard({ zonas, comprobando, cambiando, onCambiar }: {
                 ? <EsperaConTiempo texto="Comprobando la zona horaria con el precio de mercado…" estimadoSeg={10} />
                 : <span role="status">{textoDeteccion(z.deteccion, false)}</span>}
             </span>
-            <Dropdown size="sm" label={`Zona horaria de ${z.nombre}`} value={z.desfase} options={OPCIONES_DESFASE}
+            <Dropdown size="md" label={`Zona horaria de ${z.nombre}`} value={z.desfase} options={OPCIONES_DESFASE}
               onChange={(d: number) => onCambiar(z.indice, d)} disabled={cambiando} align="end" />
           </li>
         ))}

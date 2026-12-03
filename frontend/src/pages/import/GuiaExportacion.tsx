@@ -33,7 +33,7 @@ export function GuiaExportacion({ abierta, onCambiar }: { abierta: ExchangeGuia 
           <div key={ex} className="border-t border-border first-of-type:border-t-0">
             <h3>
               <button type="button" aria-expanded={abierto} aria-controls={abierto ? `guia-${ex}` : undefined} onClick={() => onCambiar(abierto ? null : ex)}
-                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
+                className="w-full flex items-center gap-3 px-4 py-3 text-sm text-fg hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
                 <ExchangeBadge exchange={ex} size={20} />
                 <span className="font-medium">{NOMBRE[ex]}</span>
                 <ChevronDown size={16} className={`ml-auto text-fg-muted transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />

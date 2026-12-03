@@ -44,7 +44,7 @@ function Fila({ imp, abierta, borrando, onAlternar, onZona, onDeshacer }: {
   return (
     <li className={`transition-opacity ${borrando ? 'opacity-40 pointer-events-none' : ''}`}>
       <button type="button" onClick={onAlternar} aria-expanded={abierta} aria-controls={detalle}
-        className="w-full flex items-start gap-3 px-4 py-3.5 text-left text-sm hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
+        className="w-full flex items-start gap-3 px-4 py-3.5 text-left text-sm hover:bg-overlay/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
         <span className="mt-0.5 size-6 shrink-0"><ExchangeBadge exchange={imp.exchange ?? ''} size={24} /></span>
         <span className="flex-1 min-w-0 space-y-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
