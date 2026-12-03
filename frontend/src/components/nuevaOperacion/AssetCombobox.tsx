@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Loader2, Search } from 'lucide-react'
 import { fieldClasses } from '../ui'
+import { portfolioApi, type ActivoCatalogo } from '../../api/portfolio'
 import { useClickOutside } from '../../hooks/useClickOutside'
 import { formatAmount } from '../../utils/format'
 import { filtrarActivos, simboloValido, type OpcionActivo } from './activos'
@@ -10,18 +11,24 @@ import { filtrarActivos, simboloValido, type OpcionActivo } from './activos'
  * búsqueda en local por símbolo y nombre. No consulta nada al escribir: el valor
  * solo cambia al elegir una opción. «Otro activo» abre, en la misma lista, un
  * símbolo a mano que se valida al confirmar. En las salidas (`libre` falso) solo
- * se ofrecen las opciones dadas, con su saldo.
+ * se ofrecen las opciones dadas, con su saldo. Con `catalogo`, si lo buscado no
+ * está en la lista, «Buscar en el catálogo» hace una sola consulta a CoinGecko
+ * a través del backend (#677) y muestra símbolo, nombre e identificador; el
+ * activo elegido no se guarda hasta confirmar la operación.
  */
-export function AssetCombobox({ id, label, value, onChange, opciones, libre, vacio }: {
+export function AssetCombobox({ id, label, value, onChange, opciones, libre, vacio, catalogo = false }: {
   id: string
   label: string
   value: string
-  onChange: (symbol: string) => void
+  /** `catalogo`: el activo elegido en el catálogo de CoinGecko, si viene de ahí. */
+  onChange: (symbol: string, catalogo?: ActivoCatalogo) => void
   opciones: readonly OpcionActivo[]
   /** Permite «Otro activo» (símbolo a mano). */
   libre: boolean
   /** Texto cuando no hay opciones (p. ej. falta elegir la wallet). */
   vacio?: string
+  /** Ofrece buscar en el catálogo de CoinGecko lo que no está en la lista (#677). */
+  catalogo?: boolean
 }) {
   const listId = useId()
   const raiz = useRef<HTMLDivElement>(null)
@@ -36,10 +43,42 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   const [simbolo, setSimbolo] = useState('')
   const [errorManual, setErrorManual] = useState<string | null>(null)
 
+  const [cat, setCat] = useState<{ q: string; estado: 'buscando' | 'ok' | 'error'; resultados: ActivoCatalogo[]; error?: string } | null>(null)
+
   const visibles = useMemo(() => filtrarActivos(opciones, busqueda), [opciones, busqueda])
-  // La última fila es «Otro activo» cuando el campo lo permite.
-  const total = visibles.length + (libre ? 1 : 0)
+  // Resultados del catálogo de la búsqueda actual (no de una anterior).
+  const deCatalogo = cat && cat.q === busqueda.trim() && cat.estado === 'ok' ? cat.resultados : []
+  const puedeBuscar = catalogo && libre && busqueda.trim().length > 0 && !(cat && cat.q === busqueda.trim())
+  // Filas: activos locales, resultados del catálogo, «Buscar en el catálogo» y «Otro activo».
+  const filas: ({ tipo: 'local'; i: number } | { tipo: 'catalogo'; i: number } | { tipo: 'buscar' } | { tipo: 'otro' })[] = [
+    ...visibles.map((_, i) => ({ tipo: 'local' as const, i })),
+    ...deCatalogo.map((_, i) => ({ tipo: 'catalogo' as const, i })),
+    ...(puedeBuscar ? [{ tipo: 'buscar' as const }] : []),
+    ...(libre ? [{ tipo: 'otro' as const }] : []),
+  ]
+  const total = filas.length
   const idOpcion = (i: number) => `${listId}-${i}`
+
+  async function buscarEnCatalogo() {
+    const q = busqueda.trim()
+    if (!q) return
+    setCat({ q, estado: 'buscando', resultados: [] })
+    try {
+      const r = await portfolioApi.buscarCatalogo(q)
+      setCat({ q, estado: 'ok', resultados: r.resultados })
+      setActiva(visibles.length)
+    } catch (e) {
+      setCat({ q, estado: 'error', resultados: [], error: e instanceof Error ? e.message : 'El catálogo no responde ahora.' })
+    }
+  }
+  function activar(i: number) {
+    const f = filas[i]
+    if (!f) return
+    if (f.tipo === 'local') elegir(visibles[f.i].symbol)
+    else if (f.tipo === 'catalogo') elegir(deCatalogo[f.i].symbol, deCatalogo[f.i])
+    else if (f.tipo === 'buscar') void buscarEnCatalogo()
+    else { if (simboloValido(busqueda.trim().toUpperCase())) setSimbolo(busqueda.trim().toUpperCase()); setModoManual(true) }
+  }
 
   useClickOutside(raiz, () => cerrar(), abierto)
   useEffect(() => { if (modoManual) manual.current?.focus() }, [modoManual])
@@ -47,8 +86,8 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   function cerrar() {
     setAbierto(false); setModoManual(false); setBusqueda(''); setErrorManual(null)
   }
-  function elegir(symbol: string) {
-    onChange(symbol)
+  function elegir(symbol: string, delCatalogo?: ActivoCatalogo) {
+    onChange(symbol, delCatalogo)
     cerrar()
     sinAbrir.current = true
     entrada.current?.focus()
@@ -68,8 +107,7 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() }
     else if (e.key === 'Enter' && abierto) {
       e.preventDefault()
-      if (activa < visibles.length) elegir(visibles[activa].symbol)
-      else if (libre) setModoManual(true)
+      activar(activa)
     }
   }
 
@@ -113,22 +151,51 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
             </div>
           ) : (
             <ul id={listId} role="listbox" aria-label={label} className="max-h-60 overflow-y-auto py-1">
-              {total === 0 && <li role="presentation" className="px-3 py-3 text-sm text-fg-muted">{vacio ?? 'No hay activos que mostrar.'}</li>}
+              {visibles.length === 0 && deCatalogo.length === 0 && <li role="presentation" className="px-3 py-3 text-sm text-fg-muted">{busqueda.trim() && libre ? `Ninguno de tus activos coincide con «${busqueda.trim()}».` : (vacio ?? 'No hay activos que mostrar.')}</li>}
               {visibles.map((o, i) => (
                 <li key={o.symbol} id={idOpcion(i)} role="option" aria-selected={o.symbol === value}
-                  onMouseDown={e => e.preventDefault()} onClick={() => elegir(o.symbol)} onMouseEnter={() => setActiva(i)}
+                  onMouseDown={e => e.preventDefault()} onClick={() => activar(i)} onMouseEnter={() => setActiva(i)}
                   className={`flex items-center justify-between gap-3 px-3 py-2.5 text-base cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
                   <span className="min-w-0 truncate"><span className="mono font-medium text-fg">{o.symbol}</span>{o.name && o.name !== o.symbol && <span className="ml-2 text-fg-muted">{o.name}</span>}</span>
                   {o.saldo !== undefined && <span className="mono text-sm text-fg-muted shrink-0">{formatAmount(o.saldo)}</span>}
                 </li>
               ))}
-              {libre && (
-                <li id={idOpcion(visibles.length)} role="option" aria-selected={false}
-                  onMouseDown={e => e.preventDefault()} onClick={() => setModoManual(true)} onMouseEnter={() => setActiva(visibles.length)}
-                  className={`px-3 py-2.5 text-base cursor-pointer border-t border-border/60 text-brand-ink ${activa === visibles.length ? 'bg-background-tertiary' : ''}`}>
-                  Otro activo
+              {deCatalogo.length > 0 && <li role="presentation" className="px-3 pt-2 pb-1 text-xs font-medium text-fg-muted border-t border-border/60">En el catálogo de CoinGecko</li>}
+              {deCatalogo.map((o, j) => {
+                const i = visibles.length + j
+                return (
+                  <li key={o.id} id={idOpcion(i)} role="option" aria-selected={false}
+                    onMouseDown={e => e.preventDefault()} onClick={() => activar(i)} onMouseEnter={() => setActiva(i)}
+                    className={`flex items-center justify-between gap-3 px-3 py-2.5 text-base cursor-pointer ${i === activa ? 'bg-background-tertiary' : ''}`}>
+                    <span className="min-w-0 truncate"><span className="mono font-medium text-fg">{o.symbol}</span><span className="ml-2 text-fg-muted">{o.name}</span></span>
+                    <span className="mono text-xs text-fg-muted shrink-0">{o.id}{o.rank ? ` · n.º ${o.rank}` : ''}</span>
+                  </li>
+                )
+              })}
+              {cat && cat.q === busqueda.trim() && cat.estado === 'ok' && deCatalogo.length === 0 && (
+                <li role="presentation" className="px-3 py-2.5 text-sm text-fg-muted border-t border-border/60">El catálogo no tiene «{cat.q}». Prueba con el nombre completo o escribe el símbolo.</li>
+              )}
+              {cat && cat.q === busqueda.trim() && cat.estado === 'buscando' && (
+                <li role="presentation" aria-live="polite" className="flex items-center gap-2 px-3 py-2.5 text-sm text-fg-muted border-t border-border/60">
+                  <Loader2 size={14} aria-hidden="true" className="animate-spin" /> Buscando «{cat.q}» en el catálogo...
                 </li>
               )}
+              {cat && cat.q === busqueda.trim() && cat.estado === 'error' && (
+                <li role="alert" className="px-3 py-2.5 text-sm text-warning-ink border-t border-border/60">{cat.error}</li>
+              )}
+              {filas.map((f, i) => (f.tipo === 'buscar' ? (
+                <li key="buscar" id={idOpcion(i)} role="option" aria-selected={false}
+                  onMouseDown={e => e.preventDefault()} onClick={() => activar(i)} onMouseEnter={() => setActiva(i)}
+                  className={`flex items-center gap-2 px-3 py-2.5 text-base cursor-pointer border-t border-border/60 text-brand-ink ${i === activa ? 'bg-background-tertiary' : ''}`}>
+                  <Search size={14} aria-hidden="true" /> Buscar «{busqueda.trim()}» en el catálogo de CoinGecko
+                </li>
+              ) : f.tipo === 'otro' ? (
+                <li key="otro" id={idOpcion(i)} role="option" aria-selected={false}
+                  onMouseDown={e => e.preventDefault()} onClick={() => activar(i)} onMouseEnter={() => setActiva(i)}
+                  className={`px-3 py-2.5 text-base cursor-pointer border-t border-border/60 text-brand-ink ${i === activa ? 'bg-background-tertiary' : ''}`}>
+                  Otro activo (escribir el símbolo)
+                </li>
+              ) : null))}
             </ul>
           )}
         </div>

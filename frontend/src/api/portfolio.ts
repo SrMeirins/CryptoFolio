@@ -859,7 +859,12 @@ export interface OperationType {
   badgeColor: 'green' | 'red' | 'blue' | 'gray' | 'amber'
   /** Solo para editar importadas; no se ofrece al crear (#394). */
   editOnly?: boolean
+  /** Tipo de la base de datos con el que se guarda, si no es el propio id (#676: «Traspaso» se guarda como WITHDRAW). */
+  savedAs?: string
 }
+
+/** Activo del catálogo de CoinGecko (#677). */
+export interface ActivoCatalogo { id: string; symbol: string; name: string; rank: number | null }
 
 export interface CategoryMeta { label: string; description: string; icon: string }
 
@@ -912,8 +917,12 @@ export const portfolioApi = {
   runFifo: () => api.post<{ success: boolean } & FifoRunResult>('/fifo/run'),
   getLivePrices: () => api.get<Record<string, number>>('/prices/live'),
   /** Precio del día; `price_eur` es null si ninguna fuente lo tiene (nunca 0). */
-  getHistoricalPrice: (asset: string, date: string) =>
-    api.get<{ asset: string; date: string; price_eur: number | null; source: string | null }>(`/prices/historical?asset=${asset}&date=${date}`),
+  /** Precio del día; con `coingeckoId`, el de ese activo del catálogo (#677). */
+  getHistoricalPrice: (asset: string, date: string, coingeckoId?: string) =>
+    api.get<{ asset: string; date: string; price_eur: number | null; source: string | null }>(
+      `/prices/historical?asset=${encodeURIComponent(asset)}&date=${encodeURIComponent(date)}${coingeckoId ? `&coingeckoId=${encodeURIComponent(coingeckoId)}` : ''}`),
+  /** Búsqueda en el catálogo de CoinGecko (#677): una consulta por acción explícita, nunca al teclear. */
+  buscarCatalogo: (q: string) => api.get<{ resultados: ActivoCatalogo[] }>(`/prices/catalogo?q=${encodeURIComponent(q)}`),
   /** Saldo por activo y wallet, de una vez (#551). */
   getSaldosWallet: () => api.get<{ asset: string; wallet_id: string; saldo: number }[]>('/v1/saldos-wallet'),
   getImports: () => api.get<ImportRecord[]>('/imports'),

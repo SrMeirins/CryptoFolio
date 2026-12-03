@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountNetFor, buildTxData, textoPerdida, editFormType, savedOperationType } from './manualTxData'
+import { amountNetFor, buildTxData, camposDelTipo, textoPerdida, editFormType, savedOperationType } from './manualTxData'
 import type { Transaction } from '../api/portfolio'
 
 // Neto al editar (#378): editar sin cambiar la cantidad no altera el neto de
@@ -80,5 +80,63 @@ describe('textoPerdida (#551)', () => {
   it('un solo signo, venga la pérdida en positivo o en negativo', () => {
     expect(textoPerdida(-297, eur)).toBe('-297 €')
     expect(textoPerdida(297, eur)).toBe('-297 €')
+  })
+})
+
+// Traspaso, retirada y activo del catálogo (#676, #677). Datos sintéticos.
+describe('traspaso y retirada (#676)', () => {
+  const base = { timestamp: '2024-03-01T10:00:00.000Z', from_wallet: 'w-a', asset: 'BTC', amount: 0.4 }
+
+  it('el traspaso se guarda como WITHDRAW con destino y la comisión en el mismo activo, como los importadores', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, to_wallet: 'w-b', fee_amount: 0.001 } })
+    expect(d).toMatchObject({ operationType: 'WITHDRAW', asset: 'BTC', amount: 0.4, amountNet: 0.4, feeAsset: 'BTC', feeAmount: 0.001, wallet_id: 'w-a', destinationWalletId: 'w-b' })
+    expect(d).not.toHaveProperty('destinoExterno')
+  })
+
+  it('sin comisión no envía activo de comisión', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, to_wallet: 'w-b' } })
+    expect(d).toMatchObject({ feeAsset: null, feeAmount: null })
+  })
+
+  it('una retirada a una wallet externa lo pide al servidor sin id', () => {
+    const d = buildTxData({ operationTypeId: 'WITHDRAW', fields: { ...base, to_wallet: '__externa__' } })
+    expect(d).toMatchObject({ operationType: 'WITHDRAW', destinationWalletId: null, destinoExterno: true })
+  })
+
+  it('al editar, un retiro a una wallet propia se abre como traspaso y se guarda como WITHDRAW', () => {
+    const tx = { operation_type: 'WITHDRAW', cost_asset: null, destination_wallet_id: 'w-b', destination_wallet_name: 'Tangem' }
+    expect(editFormType(tx)).toBe('TRANSFER')
+    expect(savedOperationType('TRANSFER', tx)).toBe('WITHDRAW')
+    expect(editFormType({ ...tx, destination_wallet_name: 'Wallets externas' })).toBe('WITHDRAW')
+  })
+
+  it('depósito y retirada de EUR envían EUR como activo', () => {
+    expect(buildTxData({ operationTypeId: 'DEPOSIT_FIAT', fields: { timestamp: base.timestamp, from_wallet: 'w-a', amount: 1000 } })).toMatchObject({ asset: 'EUR', amount: 1000 })
+  })
+})
+
+describe('camposDelTipo (#676)', () => {
+  const traspaso = { fields: [{ name: 'from_wallet' }, { name: 'to_wallet' }, { name: 'asset' }, { name: 'amount' }] }
+  const compra = { fields: [{ name: 'from_wallet' }, { name: 'asset' }, { name: 'amount' }, { name: 'cost_amount' }] }
+
+  it('quita el destino y la comisión que quedaron de otro tipo elegido antes', () => {
+    expect(camposDelTipo(compra, { from_wallet: 'a', to_wallet: 'b', fee_amount: 1, asset: 'BTC' })).toEqual({ from_wallet: 'a', asset: 'BTC' })
+    expect(camposDelTipo(traspaso, { from_wallet: 'a', to_wallet: 'b' })).toEqual({ from_wallet: 'a', to_wallet: 'b' })
+  })
+
+  it('al editar solo quita el destino: lo demás puede venir del importador', () => {
+    expect(camposDelTipo(compra, { to_wallet: 'b', price_eur: 3, fee_amount: 1 }, true)).toEqual({ price_eur: 3, fee_amount: 1 })
+  })
+})
+
+describe('activo del catálogo (#677)', () => {
+  const fields = { timestamp: '2024-05-01T10:00:00.000Z', from_wallet: 'w-a', asset: 'MNV', amount: 100, activo_catalogo: { id: 'moneda-nueva', symbol: 'MNV', name: 'Moneda Nueva' } }
+
+  it('se envía con su id y nombre mientras sea el activo elegido', () => {
+    expect(buildTxData({ operationTypeId: 'BUY_FIAT', fields })).toMatchObject({ activoCatalogo: { id: 'moneda-nueva', name: 'Moneda Nueva' } })
+  })
+
+  it('si luego se elige otro activo, no se envía', () => {
+    expect(buildTxData({ operationTypeId: 'BUY_FIAT', fields: { ...fields, asset: 'BTC' } })).not.toHaveProperty('activoCatalogo')
   })
 })

@@ -8,7 +8,7 @@ import { campoDeSalida } from './tiposOperacion'
 
 export type Tono = 'positivo' | 'negativo' | 'neutro'
 
-export interface LineaCartera { etiqueta: string; valor: string; tono: Tono }
+export interface LineaCartera { etiqueta: string; valor: string; tono: Tono; /** De qué wallet sale o a cuál llega (#676). */ nota?: string }
 
 export interface EfectoFiscal {
   titulo: string
@@ -32,6 +32,20 @@ export interface EntradaResumen {
   calculando: boolean
   /** Saldo del activo que sale, en la wallet elegida; null si no se conoce. */
   saldo: number | null
+  /** Nombre de cada wallet por id, para decir de dónde sale y adónde llega (#676). */
+  nombreWallet?: (id: string) => string | null
+}
+
+/** Traspaso y retirada (#676): mueven lotes de una wallet a otra; la comisión de red va en el mismo activo. */
+export const MUEVE_LOTES = new Set(['TRANSFER', 'WITHDRAW'])
+
+/** Comisión en el activo que sale: también sale de la wallet (traspaso, retirada o una comisión pagada con lo vendido). */
+export function comisionEnSalida(t: Pick<OperationType, 'id' | 'fifoEffect'>, c: Record<string, unknown>): number {
+  const salida = campoDeSalida(t)
+  const fee = num(c.fee_amount)
+  if (!salida || !fee || fee <= 0 || t.id === 'FEE_NETWORK' || t.id === 'FEE_EXCHANGE') return 0
+  const activoFee = MUEVE_LOTES.has(t.id) ? texto(c.asset) : texto(c.fee_asset)
+  return activoFee && activoFee === texto(c[salida.asset]) ? fee : 0
 }
 
 const num = (v: unknown): number | null => {
@@ -41,7 +55,7 @@ const num = (v: unknown): number | null => {
 const texto = (v: unknown): string => (typeof v === 'string' ? v.toUpperCase() : '')
 const cantidad = (n: number, activo: string) => `${formatAmount(n)} ${activo}`.trim()
 
-function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: number | null): { lineas: LineaCartera[]; avisos: string[] } {
+function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: number | null, nombreWallet?: (id: string) => string | null): { lineas: LineaCartera[]; avisos: string[] } {
   const lineas: LineaCartera[] = []
   const avisos: string[] = []
   const activo = texto(c.asset)
@@ -65,6 +79,21 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
       entra(activo, cant); sale('EUR', costeCant); break
     case 'FEE_NETWORK': case 'FEE_EXCHANGE':
       sale(comisionActivo, comision); break
+    case 'TRANSFER': case 'WITHDRAW': {
+      // De la de origen sale lo que llega más la comisión; a la de destino llega lo indicado.
+      const fee = comisionEnSalida(t, c)
+      const de = typeof c.from_wallet === 'string' ? nombreWallet?.(c.from_wallet) : null
+      const a = c.to_wallet === '__externa__' ? 'una wallet externa' : typeof c.to_wallet === 'string' ? nombreWallet?.(c.to_wallet) : null
+      if (activo && cant) {
+        lineas.push({ etiqueta: 'Sale', valor: `−${cantidad(cant + fee, activo)}`, tono: 'negativo', ...(de ? { nota: `de ${de}` } : {}) })
+        lineas.push({ etiqueta: 'Entra', valor: `+${cantidad(cant, activo)}`, tono: 'positivo', ...(a ? { nota: `en ${a}` } : {}) })
+      }
+      break
+    }
+    case 'DEPOSIT_FIAT':
+      entra('EUR', cant); break
+    case 'WITHDRAW_FIAT':
+      sale('EUR', cant); break
     case 'TRANSFER_INTERNAL':
       if (activo && cant) lineas.push({ etiqueta: 'Mueve', valor: cantidad(cant, activo), tono: 'neutro' })
       break
@@ -74,7 +103,9 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
       else if (activo && cant) lineas.push({ etiqueta: 'Cantidad', valor: cantidad(cant, activo), tono: 'neutro' })
   }
 
-  if (comision && comisionActivo && t.id !== 'FEE_NETWORK' && t.id !== 'FEE_EXCHANGE') {
+  if (MUEVE_LOTES.has(t.id) && comision && activo) {
+    lineas.push({ etiqueta: 'Comisión de red', valor: `−${cantidad(comision, activo)}`, tono: 'negativo' })
+  } else if (comision && comisionActivo && t.id !== 'FEE_NETWORK' && t.id !== 'FEE_EXCHANGE') {
     lineas.push({ etiqueta: 'Comisión', valor: `−${cantidad(comision, comisionActivo)}`, tono: 'negativo' })
   }
 
@@ -83,21 +114,42 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
   const activoSalida = salida ? texto(c[salida.asset]) : ''
   const cantSalida = salida ? num(c[salida.amount]) : null
   if (salida && saldo !== null && cantSalida && activoSalida) {
-    const despues = saldo - cantSalida
+    const despues = saldo - cantSalida - comisionEnSalida(t, c)
     lineas.push({ etiqueta: `Saldo de ${activoSalida} tras la operación`, valor: cantidad(Math.max(despues, 0), activoSalida), tono: despues < 0 ? 'negativo' : 'neutro' })
     if (despues < -1e-9) avisos.push(`No hay saldo suficiente: faltan ${cantidad(-despues, activoSalida)} en esta wallet.`)
   }
   return { lineas, avisos }
 }
 
-function efectoFiscal(t: OperationType, preview: ManualTxPreview | null, calculando: boolean): EfectoFiscal {
+function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: ManualTxPreview | null, calculando: boolean): EfectoFiscal {
+  // Traspaso y retirada (#676): sin efecto, salvo la comisión de red en el mismo activo, que el motor consume.
+  if (MUEVE_LOTES.has(t.id)) {
+    const fee = num(c.fee_amount)
+    if (!fee || fee <= 0) return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal: los lotes conservan su coste y su fecha de compra.' }
+    const titulo = 'Efecto fiscal de la comisión'
+    if (!preview) return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'La comisión de red es una transmisión. Completa los campos obligatorios para estimarla.' }
+    const g = preview.efecto?.gananciaPerdidaEur
+    if (preview.efecto === null || preview.efecto === undefined) return { titulo, valor: null, tono: 'neutro', detalle: 'No se pudo calcular con el FIFO global ahora mismo. Se calculará al guardar.' }
+    // Con el criterio «Sumar al coste» la comisión no es transmisión: su coste pasa a lo que llega.
+    if (!preview.efecto.consumos.some(x => x.tipoFiscal !== 'NONE')) return { titulo, valor: formatEurSigned(0), tono: 'neutro', detalle: 'Con tu criterio de Ajustes, el coste de la comisión se suma al de lo que llega.' }
+    const v = g ?? 0
+    return { titulo, valor: formatEurSigned(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado con el FIFO global.' }
+  }
+  // Compra con EUR y depósito (#676): sin efecto fiscal, pero se ve el coste que tendrá el lote.
+  if (t.fiscalTreatment === 'NO_TAXABLE_EVENT' && t.fifoEffect === 'OPEN_LOT') {
+    const titulo = 'Coste del lote'
+    const coste = preview?.efecto?.lotesNuevos[0]?.costeBaseEur ?? null
+    if (coste !== null) return { titulo, valor: formatEur(coste), tono: 'neutro', detalle: t.id === 'DEPOSIT_CRYPTO' ? 'Sin efecto fiscal. Valor de mercado en la fecha: el coste con el que entra el lote.' : 'Sin efecto fiscal. Coste de adquisición del lote, con la comisión.' }
+    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'Sin efecto fiscal. Completa los campos obligatorios para ver el coste del lote.' }
+  }
   const sinEfecto = t.fiscalTreatment === 'NO_TAXABLE_EVENT'
   if (sinEfecto) return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: t.badge }
 
-  const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' ? 'Ganancia o pérdida estimada'
-    : t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Gasto deducible' : 'Rendimiento estimado'
+  // Fork: sin efecto al recibirlo; el lote entra con coste cero.
+  if (t.fiscalTreatment === 'COST_BASIS_ZERO') return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal al recibirlo: el lote entra con coste cero.' }
+  const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' || t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Ganancia o pérdida estimada' : 'Rendimiento estimado'
   if (!preview) {
-    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : `${t.badge.replace(/\.$/, '')}. Completa los campos obligatorios para estimarlo.` }
+    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'Completa los campos obligatorios para estimarlo.' }
   }
 
   const efecto = preview.efecto
@@ -105,23 +157,25 @@ function efectoFiscal(t: OperationType, preview: ManualTxPreview | null, calcula
   if (efecto === null) return { titulo, valor: null, tono: 'neutro', detalle: 'No se pudo calcular con el FIFO global ahora mismo. Se calculará al guardar.' }
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
     const g = efecto?.gananciaPerdidaEur ?? preview.estimatedGainLoss
-    if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: t.badge }
+    if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Se calculará al guardar.' }
     return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado con el FIFO global, igual que al guardar.' }
   }
   if (t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE') {
-    const g = efecto?.gananciaPerdidaEur ?? preview.estimatedGainLoss
-    return { titulo, valor: g == null ? null : formatEur(Math.abs(g)), tono: 'neutro', detalle: t.badge }
+    // Pagar una comisión con cripto es una transmisión: el motor da su ganancia o pérdida, no el gasto.
+    const g = efecto?.gananciaPerdidaEur ?? null
+    if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Pagar con cripto es una transmisión. Se calculará al guardar.' }
+    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: `Pagar con cripto es una transmisión: la comisión vale ${formatEur(efecto?.ingresosEur ?? 0)}. Calculado con el FIFO global.` }
   }
   // Ingresos (staking, minería...): valor de mercado de lo recibido.
   const valor = efecto?.lotesNuevos[0]?.costeBaseEur ?? preview.newLot?.costBasisEur ?? null
   return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${t.badge.replace(/\.$/, '')}. Valor de lo recibido en la fecha.` }
 }
 
-export function construirResumen({ tipo, campos, preview, calculando, saldo }: EntradaResumen): Resumen {
-  const { lineas, avisos } = lineasCartera(tipo, campos, saldo)
+export function construirResumen({ tipo, campos, preview, calculando, saldo, nombreWallet }: EntradaResumen): Resumen {
+  const { lineas, avisos } = lineasCartera(tipo, campos, saldo, nombreWallet)
   for (const f of preview?.efecto?.faltantes ?? []) {
     const aviso = `Faltan ${cantidad(f.cantidad, f.asset)} en lotes de esta wallet.`
     if (!avisos.some(a => a.startsWith('No hay saldo')) && !avisos.includes(aviso)) avisos.push(aviso)
   }
-  return { cartera: lineas, fiscal: efectoFiscal(tipo, preview, calculando), avisos }
+  return { cartera: lineas, fiscal: efectoFiscal(tipo, campos, preview, calculando), avisos }
 }

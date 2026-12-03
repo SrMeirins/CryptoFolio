@@ -74,3 +74,48 @@ describe('construirResumen: efecto fiscal', () => {
     expect(r.fiscal.detalle).toContain('No se pudo calcular')
   })
 })
+
+// Traspaso, retirada y depósito (#676). Datos sintéticos.
+describe('construirResumen: traspaso, retirada y depósito (#676)', () => {
+  const TRASPASO = tipo('TRANSFER', 'MOVE_LOT', 'NO_TAXABLE_EVENT', 'Sin efecto fiscal, salvo la comisión')
+  const nombres = (id: string) => ({ a: 'Binance', b: 'Tangem' }[id] ?? null)
+  const consumo = (tipoFiscal: string, g: number) => ({ loteAbiertoEn: '2024-01-01T00:00:00.000Z', cantidad: 0.001, costeEur: 10, ingresosEur: 10 + g, gananciaPerdidaEur: g, tipoFiscal })
+  const efecto = (consumos: ReturnType<typeof consumo>[]) => ({ gananciaPerdidaEur: consumos.reduce((s, c) => s + c.gananciaPerdidaEur, 0), ingresosEur: 0, costeEur: 0, consumos, lotesNuevos: [], faltantes: [], errores: [] })
+
+  it('de la de origen sale lo que llega más la comisión, y el saldo la descuenta', () => {
+    const r = construirResumen({ tipo: TRASPASO, campos: { asset: 'BTC', amount: 0.4, fee_amount: 0.001, from_wallet: 'a', to_wallet: 'b' }, preview: null, calculando: false, saldo: 1, nombreWallet: nombres })
+    expect(r.cartera.map(l => l.valor)).toEqual(['−0,401 BTC', '+0,4 BTC', '−0,001 BTC', '0,599 BTC'])
+    expect(r.cartera.slice(0, 2).map(l => l.nota)).toEqual(['de Binance', 'en Tangem'])
+  })
+
+  it('una retirada a una wallet externa lo dice', () => {
+    const r = construirResumen({ tipo: { ...TRASPASO, id: 'WITHDRAW' }, campos: { asset: 'BTC', amount: 0.1, to_wallet: '__externa__' }, preview: null, calculando: false, saldo: null })
+    expect(r.cartera[1]).toMatchObject({ valor: '+0,1 BTC', nota: 'en una wallet externa' })
+  })
+
+  it('con comisión en el mismo activo muestra su efecto fiscal, el del motor', () => {
+    const p = preview({ efecto: efecto([consumo('NONE', 0), consumo('GANANCIA', 2)]) })
+    const r = construirResumen({ tipo: TRASPASO, campos: { asset: 'BTC', amount: 0.4, fee_amount: 0.001 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Efecto fiscal de la comisión')
+    expect(r.fiscal.valor).toContain('2')
+    expect(r.fiscal.tono).toBe('positivo')
+  })
+
+  it('con el criterio «Sumar al coste» la comisión no tiene efecto fiscal', () => {
+    const p = preview({ efecto: efecto([consumo('NONE', 0)]) })
+    const r = construirResumen({ tipo: TRASPASO, campos: { asset: 'BTC', amount: 0.4, fee_amount: 0.001 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('se suma')
+  })
+
+  it('sin comisión, sin efecto fiscal', () => {
+    const r = construirResumen({ tipo: TRASPASO, campos: { asset: 'BTC', amount: 0.4 }, preview: null, calculando: false, saldo: null })
+    expect(r.fiscal).toMatchObject({ titulo: 'Efecto fiscal', valor: null })
+  })
+
+  it('un depósito muestra el coste que se asigna al lote', () => {
+    const p = preview({ efecto: { ...efecto([]), lotesNuevos: [{ asset: 'ETH', cantidad: 1, costeBaseEur: 2500, precioUnidadEur: 2500 }] } })
+    const r = construirResumen({ tipo: tipo('DEPOSIT_CRYPTO', 'OPEN_LOT', 'NO_TAXABLE_EVENT'), campos: { asset: 'ETH', amount: 1 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Coste del lote')
+    expect(r.fiscal.valor).toContain('2.500')
+  })
+})

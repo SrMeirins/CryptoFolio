@@ -1,4 +1,5 @@
 import { useState, useId } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { X, AlertTriangle, CheckCircle, ChevronLeft } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
 import { portfolioApi, type ManualTxPreview, type Transaction, type FifoRunResult } from '../api/portfolio'
@@ -7,6 +8,7 @@ import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
 import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
 import { buildTxData, txToInitialValues } from './manualTxData'
+import { recordar } from './nuevaOperacion/recordar'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
 interface ManualTxModalProps {
@@ -28,6 +30,10 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   const [fifoStats, setFifoStats]   = useState<FifoRunResult | null>(null)
 
   const titleId   = useId()
+  // Catálogo ya cargado por el asistente: el tipo elegido, para el resumen de la confirmación.
+  // consulta de fondo (#498): sin ella la confirmación sale igual, solo sin el resumen del tipo.
+  const catalogQ = useQuery({ queryKey: ['operation-catalog'], queryFn: portfolioApi.getCatalog })
+  const tipoElegido = catalogQ.data?.operations.find(o => o.id === wizardResult?.operationTypeId)
   // Escape cierra igual que la X (decisión del usuario): el riesgo de
   // perder el progreso del wizard ya existe hoy con la X/Cancelar, Escape
   // no añade ningún riesgo nuevo que no pueda darse ya con un click.
@@ -65,6 +71,8 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
         : await portfolioApi.createManualTx(data)
 
       if (result.fifo) setFifoStats(result.fifo)
+      // Operación nueva guardada: sus wallets y su comisión se proponen la próxima vez (#551).
+      if (!isEditMode) recordar(wizardResult.operationTypeId, wizardResult.fields)
       setStep('done')
       onSuccess()
 
@@ -116,7 +124,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
                   <Skeleton className="h-24 w-full" />
                 </SkeletonGroup>
               ) : preview ? (
-                <ManualTxPreviewPanel preview={preview} wizardResult={wizardResult} />
+                <ManualTxPreviewPanel preview={preview} wizardResult={wizardResult} tipo={tipoElegido} />
               ) : null}
 
               {error && (
@@ -136,7 +144,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
                 <ChevronLeft size={16} aria-hidden="true" />
                 {isEditMode ? 'Volver a editar' : <>Volver<span className="max-sm:sr-only"> al formulario</span></>}
               </button>
-              <Button variant="success" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
+              <Button variant="accion" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
                 icon={<CheckCircle size={14} aria-hidden="true" />}>
                 {step === 'saving'
                   ? (isEditMode ? 'Actualizando y recalculando FIFO...' : 'Guardando y recalculando FIFO...')

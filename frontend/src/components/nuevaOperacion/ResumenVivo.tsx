@@ -10,9 +10,11 @@ const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: '
  * cada zona están reservadas: nada de lo que aparece empuja el formulario. En
  * pantallas estrechas queda fijo abajo, siempre a la vista.
  */
-export function ResumenVivo({ resumen, calculando, ayuda }: {
+export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: {
   resumen: Resumen
   calculando: boolean
+  /** El tipo no mueve nada en la cartera (operación ignorada). */
+  sinCambios?: boolean
   /** Explicación del tipo y su tratamiento fiscal, en el detalle plegado. */
   ayuda: Ayuda
 }) {
@@ -26,12 +28,13 @@ export function ResumenVivo({ resumen, calculando, ayuda }: {
         <section aria-label="En tu cartera" className="rounded-xl border border-border bg-background-tertiary/50 p-4 max-md:p-3 md:min-h-[7.5rem]">
           <h3 className="text-sm font-medium text-fg-muted">En tu cartera</h3>
           {principales.length === 0
-            ? <p className="mt-1 text-sm text-fg-muted">Rellena el activo y la cantidad.</p>
+            ? <p className="mt-1 text-sm text-fg-muted">{sinCambios ? 'Sin cambios en tu cartera.' : 'Rellena el activo y la cantidad.'}</p>
             : <dl className="mt-1 space-y-0.5">
                 {principales.map((l, i) => (
-                  <div key={i} className="flex items-baseline justify-between gap-2">
+                  <div key={i}>
                     <dt className="sr-only">{l.etiqueta}</dt>
                     <dd className={`mono text-lg md:text-xl font-semibold ${COLOR[l.tono]}`}>{l.valor}</dd>
+                    {l.nota && <dd className="text-sm text-fg-muted truncate">{l.nota}</dd>}
                   </div>
                 ))}
               </dl>}

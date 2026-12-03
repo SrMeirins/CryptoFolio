@@ -1,5 +1,17 @@
 import type { Transaction } from '../api/portfolio'
-import { OP_META } from '../constants/operations'
+import { EXTERNAL_WALLET_NAME, OP_META } from '../constants/operations'
+
+/** Destino «Wallet externa» en el selector (#676): el servidor lo traduce a la wallet de sistema. */
+export const DESTINO_EXTERNO = '__externa__'
+
+/** Formularios que se guardan con otro tipo (#676), como en el catálogo (`savedAs`). */
+const GUARDADO_COMO: Record<string, string> = { TRANSFER: 'WITHDRAW' }
+
+/** Tipos de solo EUR: la cantidad es el importe en euros y el activo, EUR (como los importadores). */
+const SOLO_EUR = new Set(['DEPOSIT_FIAT', 'WITHDRAW_FIAT'])
+
+/** Activo elegido en el catálogo de CoinGecko (#677), guardado junto a los campos hasta confirmar. */
+export interface ActivoDelCatalogo { id: string; symbol: string; name: string }
 
 /**
  * Neto a enviar (#378): si se edita sin cambiar la cantidad, se conserva el
@@ -18,10 +30,12 @@ export function amountNetFor(amount: unknown, original?: Pick<Transaction, 'amou
  * catálogo según la contrapartida (EUR o sin ella con el de EUR; cualquier
  * otro activo con el de cripto, que muestra qué activo es).
  */
-export function editFormType(tx: Pick<Transaction, 'operation_type' | 'cost_asset'>): string {
+export function editFormType(tx: Pick<Transaction, 'operation_type' | 'cost_asset'> & Partial<Pick<Transaction, 'destination_wallet_id' | 'destination_wallet_name'>>): string {
   const fiat = !tx.cost_asset || tx.cost_asset.toUpperCase() === 'EUR'
   if (tx.operation_type === 'BUY')  return fiat ? 'BUY_FIAT' : 'BUY_CRYPTO'
   if (tx.operation_type === 'SELL') return fiat ? 'SELL_FIAT' : 'SELL_CRYPTO'
+  // Retiro a una wallet propia registrada: es un traspaso (#488, #676).
+  if (tx.operation_type === 'WITHDRAW' && tx.destination_wallet_id && tx.destination_wallet_name !== EXTERNAL_WALLET_NAME) return 'TRANSFER'
   return tx.operation_type
 }
 
@@ -30,8 +44,8 @@ export function editFormType(tx: Pick<Transaction, 'operation_type' | 'cost_asse
  * el tipo original (la etiqueta venta o permuta del detalle FIFO y los
  * contadores de importación dependen de él); si se eligió otro, ese.
  */
-export function savedOperationType(chosen: string, original?: Pick<Transaction, 'operation_type' | 'cost_asset'>): string {
-  return original && editFormType(original) === chosen ? original.operation_type : chosen
+export function savedOperationType(chosen: string, original?: Pick<Transaction, 'operation_type' | 'cost_asset'> & Partial<Pick<Transaction, 'destination_wallet_id' | 'destination_wallet_name'>>): string {
+  return original && editFormType(original) === chosen ? original.operation_type : (GUARDADO_COMO[chosen] ?? chosen)
 }
 
 function isFeeOperation(operationTypeId: string): boolean {
@@ -52,7 +66,7 @@ export function txToInitialValues(tx: Transaction): { operationTypeId: string; f
       fee_asset:   tx.fee_asset   ?? undefined,
       fee_amount:  tx.fee_amount  ?? undefined,
       from_wallet: tx.wallet_id,
-      to_wallet:   tx.destination_wallet_id ?? undefined,
+      to_wallet:   tx.destination_wallet_name === EXTERNAL_WALLET_NAME ? DESTINO_EXTERNO : (tx.destination_wallet_id ?? undefined),
       notes:       tx.notes ?? undefined,
       tx_hash:     tx.tx_hash ?? undefined,
     },
@@ -62,27 +76,51 @@ export function txToInitialValues(tx: Transaction): { operationTypeId: string; f
 export function buildTxData(result: { operationTypeId: string; fields: Record<string, unknown> }, original?: Transaction): Record<string, unknown> {
   const op = savedOperationType(result.operationTypeId, original)
   const isFeeOp = isFeeOperation(op)
+  const f = result.fields
 
-  const asset  = isFeeOp ? result.fields.fee_asset  : result.fields.asset
-  const amount = isFeeOp ? result.fields.fee_amount : result.fields.amount
+  const asset  = isFeeOp ? f.fee_asset  : (f.asset ?? (SOLO_EUR.has(op) ? 'EUR' : undefined))
+  const amount = isFeeOp ? f.fee_amount : f.amount
+  // En traspasos y retiradas la comisión de red va en el mismo activo (#676), como en los importadores.
+  const conComision = f.fee_amount !== undefined && f.fee_amount !== '' && f.fee_amount !== null
+  const feeAsset = f.fee_asset ?? (op === 'WITHDRAW' && conComision ? asset : undefined)
+  const externo = f.to_wallet === DESTINO_EXTERNO
+  const catalogo = f.activo_catalogo as ActivoDelCatalogo | undefined
 
   return {
     operationType:        op,
     asset:                asset  ?? null,
     amount:               amount ?? null,
     amountNet:            isFeeOp ? (amount ?? null) : amountNetFor(amount, original),
-    costAsset:            result.fields.cost_asset  ?? null,
-    costAmount:           result.fields.cost_amount ?? null,
-    pricePerUnit:         result.fields.price_eur   ?? null,
-    feeAsset:             result.fields.fee_asset   ?? null,
-    feeAmount:            result.fields.fee_amount  ?? null,
-    wallet_id:            result.fields.from_wallet ?? null,
-    destinationWalletId:  result.fields.to_wallet   ?? null,
-    timestamp:            result.fields.timestamp,
-    notes:                result.fields.notes ?? null,
+    costAsset:            f.cost_asset  ?? null,
+    costAmount:           f.cost_amount ?? null,
+    pricePerUnit:         f.price_eur   ?? null,
+    feeAsset:             conComision || isFeeOp ? (feeAsset ?? null) : (f.fee_asset ?? null),
+    feeAmount:            conComision ? f.fee_amount : null,
+    wallet_id:            f.from_wallet ?? null,
+    destinationWalletId:  externo ? null : (f.to_wallet ?? null),
+    ...(externo ? { destinoExterno: true } : {}),
+    // Activo nuevo del catálogo (#677): solo si sigue siendo el elegido.
+    ...(catalogo && typeof asset === 'string' && catalogo.symbol === asset.toUpperCase() ? { activoCatalogo: { id: catalogo.id, name: catalogo.name } } : {}),
+    timestamp:            f.timestamp,
+    notes:                f.notes ?? null,
     // Sin campo de hash, o sin tocarlo al editar, no se envía: se conserva el que tenía.
-    txHash:               result.fields.tx_hash === undefined || (original && (result.fields.tx_hash || null) === (original.tx_hash ?? null)) ? undefined : (result.fields.tx_hash || null),
+    txHash:               f.tx_hash === undefined || (original && (f.tx_hash || null) === (original.tx_hash ?? null)) ? undefined : (f.tx_hash || null),
   }
+}
+
+/**
+ * Campos que se envían para un tipo (#676): fuera los que el formulario no pide
+ * y quedaban de otro tipo elegido antes. Al editar solo se quita el destino: el
+ * resto puede venir del importador y se conserva aunque el formulario no lo muestre.
+ */
+export function camposDelTipo(tipo: { fields: readonly { name: string }[] }, campos: Record<string, unknown>, editando = false): Record<string, unknown> {
+  const pide = new Set(tipo.fields.map(f => f.name))
+  const candidatos = editando ? ['to_wallet'] : ['to_wallet', 'fee_amount', 'fee_asset', 'cost_asset', 'cost_amount', 'price_eur']
+  const fuera = candidatos.filter(n => !pide.has(n) && campos[n] !== undefined)
+  if (fuera.length === 0) return campos
+  const r = { ...campos }
+  for (const n of fuera) delete r[n]
+  return r
 }
 
 /** Pérdida de la pantalla final con un solo signo: el motor la guarda en negativo y alguna vez en positivo (#551). */

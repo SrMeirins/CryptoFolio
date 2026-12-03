@@ -78,3 +78,6 @@ export function campoDeSalida(op: Pick<OperationType, 'id' | 'fifoEffect'>): { a
   if (['CLOSE_LOT', 'REDUCE_LOT', 'OPEN_AND_CLOSE_LOT', 'MOVE_LOT'].includes(op.fifoEffect)) return { asset: 'asset', amount: 'amount' }
   return null
 }
+
+/** Compra y venta con EUR: el importe en euros se sugiere con el precio del día (#551). */
+export const FIAT_CON_IMPORTE: ReadonlySet<string> = new Set(['BUY_FIAT', 'SELL_FIAT'])

@@ -13,18 +13,35 @@ const ESTILO_GRUPO: Record<GrupoTipo, { icono: LucideIcon; tono: string }> = {
   ingresos: { icono: Coins, tono: 'bg-accent-purple/12 text-accent-purple' },
 }
 
+/** Efecto fiscal del tipo sin siglas ni abreviaturas («G/P Patrimonial»). */
+const SIN_SIGLAS: Record<string, string> = {
+  'G/P Patrimonial': 'Ganancia o pérdida patrimonial',
+  'Rendimiento Cap. Mob.': 'Rendimiento del capital mobiliario',
+  'Gasto Deducible': 'Gasto deducible',
+  'Pérdida Patrimonial': 'Pérdida patrimonial',
+  'Actividad Económica': 'Actividad económica',
+}
+function efectoBreve(op: OperationType): string {
+  return SIN_SIGLAS[op.badge] ?? op.badge
+}
+
 /**
  * Paso 1 de «Nueva operación» (#551): tipos agrupados en tarjetas con icono y
  * nombre, buscador y filtros por grupo. La explicación de cada tipo va en su
  * «?», no a la vista. Flechas para moverse; Intro en el buscador elige el primero.
  */
-export function TypeStep({ catalog, onSelect }: { catalog: CatalogData; onSelect: (op: OperationType) => void }) {
+export function TypeStep({ catalog, onSelect, soloTiposPropios = false }: {
+  catalog: CatalogData; onSelect: (op: OperationType) => void
+  /** Al catalogar una operación de un CSV solo valen los tipos de la base de datos (sin «Traspaso», #676). */
+  soloTiposPropios?: boolean
+}) {
   const [busqueda, setBusqueda] = useState('')
   const [grupo, setGrupo] = useState<GrupoTipo | null>(null)
   const [recientes] = useState(leerRecientes)
   const lista = useRef<HTMLDivElement>(null)
 
-  const resultados = useMemo(() => filtrarTipos(catalog.operations, busqueda, grupo), [catalog.operations, busqueda, grupo])
+  const tipos = useMemo(() => (soloTiposPropios ? catalog.operations.filter(o => !o.savedAs) : catalog.operations), [catalog.operations, soloTiposPropios])
+  const resultados = useMemo(() => filtrarTipos(tipos, busqueda, grupo), [tipos, busqueda, grupo])
   const recientesVisibles = useMemo(() => {
     if (busqueda || grupo) return []
     return recientes.map(id => resultados.find(o => o.id === id)).filter((o): o is OperationType => !!o)
@@ -65,11 +82,13 @@ export function TypeStep({ catalog, onSelect }: { catalog: CatalogData; onSelect
           <span aria-hidden="true" className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center ${tono}`}><Icono size={20} /></span>
           <span className="min-w-0">
             <span className="block text-base font-medium text-fg leading-snug">{op.label}</span>
-            <span className="block text-sm text-fg-muted">{fiscal === 'Permuta' ? `Permuta. ${op.badge}` : op.badge}</span>
+            {/* Qué es, en palabras llanas; el efecto fiscal, aparte y breve (#551). */}
+            <span className="block text-sm text-fg-muted line-clamp-1">{op.description}</span>
+            <span className="block text-xs text-fg-subtle">{fiscal === 'Permuta' ? `Permuta. ${efectoBreve(op)}` : efectoBreve(op)}</span>
           </span>
         </button>
         <span className="absolute right-3 top-1/2 -translate-y-1/2">
-          <InfoTooltip label={`Ayuda sobre ${op.label}`} direction="up"><p>{op.description}.</p></InfoTooltip>
+          <InfoTooltip label={`Ayuda sobre ${op.label}`} direction="up"><p>{op.helper}</p>{op.example && <p className="mt-1 italic">{op.example}</p>}</InfoTooltip>
         </span>
       </div>
     )

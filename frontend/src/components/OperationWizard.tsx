@@ -7,7 +7,10 @@ import { buttonClasses, iconButtonClasses, Skeleton, SkeletonGroup, QueryError }
 import { TypeStep } from './nuevaOperacion/TypeStep'
 import { FieldsStep } from './nuevaOperacion/FieldsStep'
 import { useSimulacion } from './nuevaOperacion/useSimulacion'
-import { guardarReciente, campoDeSalida } from './nuevaOperacion/tiposOperacion'
+import { guardarReciente, campoDeSalida, FIAT_CON_IMPORTE } from './nuevaOperacion/tiposOperacion'
+import { camposRecordados } from './nuevaOperacion/recordar'
+import { camposDelTipo, DESTINO_EXTERNO, type ActivoDelCatalogo } from './manualTxData'
+import { useWalletsQuery } from '../hooks/useWallets'
 import { hashValido } from './nuevaOperacion/activos'
 import { nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
 import { getAppTimezone } from '../constants/timezone'
@@ -89,12 +92,15 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
 
   // Precio del día del activo elegido (#551): solo cuando hay un activo elegido (no al teclear),
   // en la fecha de la operación según la zona de la app. Un precio escrito a mano no se pisa.
-  const conPrecioAuto = !!selectedType?.fields.some(f => f.name === 'price_eur' && f.auto)
+  const conPrecioAuto = !!selectedType && (selectedType.fields.some(f => f.name === 'price_eur' && f.auto) || FIAT_CON_IMPORTE.has(selectedType.id))
   const activoElegido = typeof fieldValues.asset === 'string' ? fieldValues.asset : ''
+  // Activo nuevo del catálogo (#677): su precio se busca por su id de CoinGecko.
+  const delCatalogo = fieldValues.activo_catalogo as ActivoDelCatalogo | undefined
+  const idCatalogo = delCatalogo && delCatalogo.symbol === activoElegido.toUpperCase() ? delCatalogo.id : undefined
   const marca = typeof fieldValues.timestamp === 'string' ? fieldValues.timestamp : ''
   const aMano = fieldValues.price_eur !== undefined && fieldValues.price_eur !== ''
   const diaPrecio = marca ? toZonedInput(marca, getAppTimezone()).slice(0, 10) : ''
-  const clavePrecio = `${activoElegido}|${diaPrecio}`
+  const clavePrecio = `${activoElegido}|${diaPrecio}|${idCatalogo ?? ''}`
   const consultar = conPrecioAuto && !aMano && !!activoElegido && !!diaPrecio
   useEffect(() => {
     if (!consultar) return
@@ -102,7 +108,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     const espera = setTimeout(async () => {
       let estado: EstadoPrecio
       try {
-        const r = await portfolioApi.getHistoricalPrice(activoElegido, diaPrecio)
+        const r = await portfolioApi.getHistoricalPrice(activoElegido, diaPrecio, idCatalogo)
         estado = r.price_eur && r.price_eur > 0
           ? { tipo: 'obtenido', precio: r.price_eur, fuente: nombreFuente(r.source), fecha: r.date }
           : { tipo: 'sin_precio' }
@@ -110,7 +116,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       if (vigente) setConsulta({ clave: clavePrecio, estado })
     }, 500)
     return () => { vigente = false; clearTimeout(espera) }
-  }, [consultar, activoElegido, diaPrecio, clavePrecio])
+  }, [consultar, activoElegido, diaPrecio, clavePrecio, idCatalogo])
   const precio: EstadoPrecio = aMano ? { tipo: 'a_mano' }
     : !consultar ? { tipo: 'pendiente' }
       : consulta?.clave === clavePrecio ? consulta.estado : { tipo: 'consultando' }
@@ -129,9 +135,24 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     })
   }
 
+  const wallets = useWalletsQuery()
   function handleSelectType(op: OperationType) {
     setSelectedType(op)
     guardarReciente(op.id)
+    // Operación nueva: las últimas wallets y el activo de la comisión de este tipo, sin pisar lo ya escrito.
+    if (!initialValues && !unknownOperation) {
+      const pide = new Set(op.fields.map(f => f.name))
+      const recordados: Record<string, unknown> = camposRecordados(op.id, pide, new Set(wallets.map(w => w.id)))
+      // Una retirada va, si no se dice otra cosa, a una wallet externa.
+      if (op.id === 'WITHDRAW' && !recordados.to_wallet) recordados.to_wallet = DESTINO_EXTERNO
+      setFieldValues(prev => {
+        const next = { ...prev }
+        for (const [k, v] of Object.entries(recordados)) if (next[k] === undefined || next[k] === '') next[k] = v
+        // Un destino que quedó de otro tipo no vale si coincide con el origen o es la wallet externa fuera de una retirada.
+        if (next.to_wallet && (next.to_wallet === next.from_wallet || (next.to_wallet === DESTINO_EXTERNO && op.id !== 'WITHDRAW'))) delete next.to_wallet
+        return next
+      })
+    }
     goToStep('fields')
   }
 
@@ -150,12 +171,25 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     if (f.type === 'number' && typeof v === 'number' && v < 0) errores.push(`«${f.label}» no puede ser negativo.`)
     if (f.name === 'tx_hash' && String(v ?? '') !== (original?.tx_hash ?? '') && !hashValido(String(v ?? ''))) errores.push('El hash de la transacción tiene caracteres no válidos.')
   }
+  // Una permuta cambia un activo por otro: el mismo a los dos lados no tiene sentido.
+  if (selectedType?.fields.some(f => f.name === 'cost_asset') && typeof fieldValues.asset === 'string' && fieldValues.asset
+    && String(fieldValues.cost_asset ?? '').toUpperCase() === fieldValues.asset.toUpperCase()) {
+    errores.push('El activo recibido y el entregado no pueden ser el mismo.')
+  }
+  if (typeof fieldValues.to_wallet === 'string' && fieldValues.to_wallet && fieldValues.to_wallet === fieldValues.from_wallet && selectedType?.fields.some(f => f.name === 'to_wallet')) {
+    errores.push('La wallet de destino no puede ser la misma que la de origen.')
+  }
   const valid = isFormValid() && errores.length === 0
+  // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
+  const faltan = (selectedType?.fields ?? []).filter(f => f.required && (fieldValues[f.name] === undefined || fieldValues[f.name] === null || fieldValues[f.name] === '')).map(f => f.label)
 
   function handleComplete() {
     if (!selectedType || !valid) return
-    const finalFields = { ...fieldValues }
-    if (precio.tipo === 'obtenido' && !finalFields.price_eur) finalFields.price_eur = precio.precio
+    const finalFields = camposDelTipo(selectedType, fieldValues, !!original)
+    // El precio del día obtenido se envía tal cual (lo guardado coincide con lo mostrado); en compra y venta
+    // con EUR, solo si no se escribió el importe (el servidor lo calcula con él).
+    const conImporte = finalFields.cost_amount !== undefined && finalFields.cost_amount !== ''
+    if (precio.tipo === 'obtenido' && !finalFields.price_eur && !(FIAT_CON_IMPORTE.has(selectedType.id) && conImporte)) finalFields.price_eur = precio.precio
     onComplete({ operationTypeId: selectedType.id, fields: finalFields, applyToAll })
   }
 
@@ -242,12 +276,13 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
 
       {/* Contenido */}
       <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44">
-        {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} />}
+        {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
             preview={preview} calculando={calculando} saldo={saldo}
             estadoPrecio={precio} salidaConSaldo={!unknownOperation} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
-            aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined} />
+            aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined}
+            onAhora={() => handleFieldChange('timestamp', new Date().toISOString())} />
         )}
       </div>
 
@@ -260,11 +295,16 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         </button>
 
         {step === 'fields' && (
-          <button type="button" onClick={handleComplete} disabled={!valid} aria-keyshortcuts="Control+Enter"
-            className={buttonClasses('primary', 'lg', 'flex')}>
-            {unknownOperation ? 'Catalogar' : 'Revisar y guardar'}
-            <ChevronRight size={14} aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-3 min-w-0">
+            <p id="nueva-operacion-falta" aria-live="polite" className="text-sm text-fg-muted text-right min-w-0 max-sm:max-w-[11rem] line-clamp-2">
+              {faltan.length > 0 ? `Falta: ${faltan.join(', ')}.` : errores.length > 0 ? 'Corrige lo que se indica en el resumen.' : ''}
+            </p>
+            <button type="button" onClick={handleComplete} disabled={!valid} aria-keyshortcuts="Control+Enter"
+              aria-describedby="nueva-operacion-falta" className={buttonClasses('accion', 'lg', 'flex shrink-0')}>
+              <span>{unknownOperation ? 'Catalogar' : <>Revisar<span className="max-sm:hidden"> y guardar</span></>}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
     </div>

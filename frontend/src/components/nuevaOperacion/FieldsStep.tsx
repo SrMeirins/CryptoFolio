@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { FieldDefinition, ManualTxPreview, OperationType } from '../../api/portfolio'
 import { DynamicField } from '../DynamicField'
-import { formatAmount } from '../../utils/format'
+import { formatAmount, formatEur } from '../../utils/format'
+import { useWalletsResult } from '../../hooks/useWallets'
 import { DetalleResumen, ResumenVivo } from './ResumenVivo'
-import { construirResumen } from './resumenVivo'
-import { campoDeSalida } from './tiposOperacion'
+import { comisionEnSalida, construirResumen, MUEVE_LOTES } from './resumenVivo'
+import { campoDeSalida, FIAT_CON_IMPORTE } from './tiposOperacion'
 import { opcionesConSaldo, opcionesConocidas, hashValido, type SaldoWallet } from './activos'
-import { bloqueDe, BLOQUES, type Bloque } from './bloques'
+import { bloqueDe, filasDe } from './bloques'
 import { textoPrecio, type EstadoPrecio } from './precio'
+import { opcionesWallet } from './opcionesWallet'
+import { comisionSugerida } from './recordar'
 import type { AssetMetadata } from '../../api/portfolio'
 
 interface FieldsStepProps {
@@ -18,7 +21,7 @@ interface FieldsStepProps {
   preview: ManualTxPreview | null
   calculando: boolean
   saldo: number | null
-  /** Estado del precio por unidad (hueco fijo bajo el campo). */
+  /** Estado del precio por unidad del día (hueco fijo bajo el campo). */
   estadoPrecio: EstadoPrecio
   /** En las salidas, el selector ofrece solo activos con saldo (no al catalogar una operación de un CSV). */
   salidaConSaldo: boolean
@@ -31,47 +34,87 @@ interface FieldsStepProps {
   errores: string[]
   /** Casilla «aplicar a todas» al catalogar una operación desconocida de un CSV. */
   aplicarATodas?: { etiqueta: string; valor: boolean; onChange: (v: boolean) => void }
+  /** Pone la fecha y hora actuales. */
+  onAhora: () => void
 }
 
-/** Paso 2 de «Nueva operación» (#551): formulario por bloques a la izquierda y resumen en vivo a la derecha. */
-export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, salidaConSaldo, conocidos, saldos, devuelto, errores, aplicarATodas }: FieldsStepProps) {
+const enlace = 'text-sm font-medium text-brand-ink rounded-md px-1 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:no-underline'
+
+/** Paso 2 de «Nueva operación» (#551): formulario en filas de dos a la izquierda y resumen en vivo a la derecha. */
+export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, salidaConSaldo, conocidos, saldos, devuelto, errores, aplicarATodas, onAhora }: FieldsStepProps) {
+  const { wallets, fallo: falloWallets } = useWalletsResult()
   const salida = campoDeSalida(tipo)
-  const activoSalida = salida && typeof valores[salida.asset] === 'string' ? (valores[salida.asset] as string).toUpperCase() : ''
+  const txt = (v: unknown) => (typeof v === 'string' ? v.toUpperCase() : '')
+  const activo = txt(valores.asset)
+  const activoSalida = salida ? txt(valores[salida.asset]) : ''
   const fechaFutura = valores.timestamp ? new Date(valores.timestamp as string) > new Date() : false
-  const resumen = construirResumen({ tipo, campos: valores, preview, calculando, saldo })
+  const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
+  const resumen = construirResumen({ tipo, campos: valores, preview, calculando, saldo, nombreWallet })
   resumen.avisos.unshift(...errores)
   const walletOrigen = typeof valores.from_wallet === 'string' ? valores.from_wallet : ''
   const conocidasOpc = opcionesConocidas(conocidos, saldos)
+  const comision = comisionEnSalida(tipo, valores)
 
   const hashMal = !hashValido(String(valores.tx_hash ?? ''))
   // «Más datos» se abre solo si ya trae algo (al editar) o si el hash tiene un error que corregir.
-  const mas = tipo.fields.filter(f => bloqueDe(f) === 'mas')
+  const mas = tipo.fields.filter(f => bloqueDe(f, tipo.id) === 'mas')
   const traeAlgo = mas.some(f => valores[f.name] !== undefined && valores[f.name] !== '' && valores[f.name] !== null)
-  // Lo que decide quien pulsa manda; sin tocarlo, se abre si ya trae datos. Con un hash inválido siempre se ve.
   const [masAbierto, setMasAbierto] = useState<boolean | null>(null)
   const abierto = hashMal || (masAbierto ?? traeAlgo)
+  const filas = filasDe(tipo.fields, tipo.id, !!salida)
 
-  // En las salidas, «Dónde» va primero: el selector de activo solo ofrece lo que tiene saldo en esa wallet.
-  const orden: Bloque[] = salida ? ['donde', 'que', 'cuanto', 'cuando'] : ['que', 'cuanto', 'cuando', 'donde']
+  // Saldo de un activo en una wallet (de la carga inicial), con lo que devuelve la operación que se edita.
+  function saldoEn(walletId: string, simbolo: string): number {
+    const base = saldos.filter(s => s.wallet_id === walletId && s.asset.toUpperCase() === simbolo).reduce((t, s) => t + s.saldo, 0)
+    return base + (devuelto && devuelto.walletId === walletId && devuelto.asset.toUpperCase() === simbolo ? devuelto.cantidad : 0)
+  }
 
   function activosDe(nombre: string) {
     if (salidaConSaldo && salida && nombre === salida.asset && tipo.fields.some(f => f.name === 'from_wallet')) {
       return { opciones: opcionesConSaldo(conocidos, saldos, walletOrigen, devuelto), libre: false,
-        vacio: walletOrigen ? 'Esta wallet no tiene activos con saldo.' : 'Elige antes la wallet para ver sus activos con saldo.' }
+        vacio: walletOrigen ? 'Esta wallet no tiene activos con saldo.' : 'Elige antes la wallet de origen para ver sus activos con saldo.' }
     }
-    return { opciones: conocidasOpc, libre: true }
+    return {
+      opciones: conocidasOpc, libre: true,
+      // Activo nuevo (#677): se puede buscar en el catálogo de CoinGecko; al catalogar un CSV, no.
+      catalogo: salidaConSaldo && nombre === 'asset',
+      onCatalogo: nombre === 'asset' ? (c: { id: string; symbol: string; name: string } | undefined) => onChange('activo_catalogo', c ? { id: c.id, symbol: c.symbol, name: c.name } : undefined) : undefined,
+    }
   }
 
-  function saldoDe(nombre: string) {
-    if (!salida || nombre !== salida.amount) return null
-    if (!activoSalida) return null
+  function walletsDe(nombre: string) {
+    if (falloWallets) return undefined
+    const destino = nombre === 'to_wallet'
+    const simbolo = destino ? activo : (activoSalida || activo)
+    return {
+      activo: simbolo || undefined,
+      opciones: opcionesWallet(wallets, {
+        excluir: destino ? walletOrigen : undefined,
+        externa: destino && tipo.id === 'WITHDRAW',
+        saldo: simbolo && simbolo !== 'EUR' ? (id: string) => saldoEn(id, simbolo) : undefined,
+      }),
+    }
+  }
+
+  function sufijoDe(nombre: string): string | undefined {
+    if (nombre === 'amount') return ['DEPOSIT_FIAT', 'WITHDRAW_FIAT'].includes(tipo.id) ? 'EUR' : (activo || undefined)
+    if (nombre === 'cost_amount') return FIAT_CON_IMPORTE.has(tipo.id) ? 'EUR' : (txt(valores.cost_asset) || undefined)
+    if (nombre === 'fee_amount') return MUEVE_LOTES.has(tipo.id) ? (activo || undefined) : (txt(valores.fee_asset) || undefined)
+    if (nombre === 'price_eur') return 'EUR'
+    return undefined
+  }
+
+  function saldoBajo(nombre: string) {
+    if (!salida || nombre !== salida.amount || !activoSalida) return null
     if (!valores.from_wallet) return <p className="text-sm text-fg-muted">Elige la wallet para ver tu saldo de {activoSalida}.</p>
     if (saldo === null) return null
+    // Con la comisión en el mismo activo, el máximo que puede llegar es el saldo menos la comisión.
+    const max = Math.max(saldo - comision, 0)
     return (
       <div className="flex items-center gap-2 text-sm text-fg-muted h-6">
         <span>Saldo: <span className="mono text-fg">{formatAmount(saldo)} {activoSalida}</span></span>
-        <button type="button" disabled={saldo <= 0} onClick={() => onChange(salida.amount, saldo)}
-          aria-label={`Usar todo el saldo: ${formatAmount(saldo)} ${activoSalida}`}
+        <button type="button" disabled={max <= 0} onClick={() => onChange(salida.amount, max)}
+          aria-label={`Usar todo el saldo: ${formatAmount(max)} ${activoSalida}${comision ? ', descontada la comisión' : ''}`}
           className="px-2 leading-5 rounded-md border border-border text-brand-ink hover:bg-background-tertiary disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
           Máx.
         </button>
@@ -79,44 +122,67 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
     )
   }
 
+  // Importe en EUR de una compra o venta con EUR (#551): el precio del día y el importe sugerido.
+  function importeSugerido() {
+    const cant = typeof valores.amount === 'number' ? valores.amount : null
+    const vacio = valores.cost_amount === undefined || valores.cost_amount === ''
+    const sugerido = estadoPrecio.tipo === 'obtenido' && cant ? Math.round(cant * estadoPrecio.precio * 100) / 100 : null
+    return (
+      <div aria-live="polite" className="flex flex-wrap items-center gap-x-2 text-sm text-fg-muted min-h-6">
+        <span>{estadoPrecio.tipo === 'pendiente' ? 'Elige el activo para ver el precio del día.' : textoPrecio(estadoPrecio)}</span>
+        {vacio && sugerido !== null && (
+          <button type="button" className={enlace} onClick={() => onChange('cost_amount', sugerido)}>Usar {formatEur(sugerido)}</button>
+        )}
+      </div>
+    )
+  }
+
   function campo(field: FieldDefinition) {
-    const esPrecio = field.name === 'price_eur'
+    const n = field.name
+    const esPrecio = n === 'price_eur'
+    const sugerida = n === 'fee_amount' && MUEVE_LOTES.has(tipo.id) && activo && (valores.fee_amount === undefined || valores.fee_amount === '') ? comisionSugerida(activo) : null
+    const accesorio = n === 'timestamp'
+      ? <button type="button" className={enlace} onClick={onAhora}>Ahora</button>
+      : sugerida !== null ? <button type="button" className={enlace} onClick={() => onChange('fee_amount', sugerida)}>Usar la última: {formatAmount(sugerida)}</button>
+        : undefined
     const extra = esPrecio ? <p aria-live="polite" className="text-sm text-fg-muted">{textoPrecio(estadoPrecio)}</p>
-      : field.name === 'timestamp' ? (fechaFutura ? <p className="text-sm text-warning-ink">La fecha es futura: comprueba que sea correcta.</p> : null)
-      : field.name === 'tx_hash' ? (hashMal ? <p role="alert" className="text-sm text-negative-ink">Solo letras, cifras y . _ : + / = -, hasta 128 caracteres.</p> : null)
-      : saldoDe(field.name)
-    const reserva = esPrecio || field.name === 'timestamp' || field.name === 'tx_hash' || (!!salida && field.name === salida.amount)
+      : n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id) ? importeSugerido()
+      : n === 'timestamp' ? (fechaFutura ? <p className="text-sm text-warning-ink">La fecha es futura: comprueba que sea correcta.</p> : null)
+      : n === 'tx_hash' ? (hashMal ? <p role="alert" className="text-sm text-negative-ink">Solo letras, cifras y . _ : + / = -, hasta 128 caracteres.</p> : null)
+      : saldoBajo(n)
+    const reserva = esPrecio || n === 'timestamp' || n === 'tx_hash' || (n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id)) || (!!salida && n === salida.amount)
     return (
       <DynamicField field={esPrecio ? { ...field, label: 'Precio por unidad en EUR', hint: 'Si lo dejas vacío, se usa el precio de mercado del día.' } : field}
-        value={valores[field.name]} onChange={v => onChange(field.name, v)} extra={reserva ? (extra ?? null) : undefined}
-        activos={field.type === 'asset' ? activosDe(field.name) : undefined} />
+        value={valores[n]} onChange={v => onChange(n, v)} extra={reserva ? (extra ?? null) : undefined}
+        activos={field.type === 'asset' ? activosDe(n) : undefined}
+        wallets={field.type === 'wallet' ? walletsDe(n) : undefined}
+        sufijo={field.type === 'number' ? sufijoDe(n) : undefined} accesorio={accesorio} />
     )
   }
 
   return (
     <div className="p-5 grid gap-6 md:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="min-w-0 space-y-6">
-        {orden.map(b => {
-          const campos = tipo.fields.filter(f => bloqueDe(f) === b)
-          if (campos.length === 0) return null
-          return (
-            <section key={b} aria-labelledby={`bloque-${b}`} className="space-y-3">
-              <h3 id={`bloque-${b}`} className="text-base font-semibold text-fg">{BLOQUES[b]}</h3>
-              <div className={`grid gap-4 ${b === 'cuanto' && campos.length > 1 ? 'sm:grid-cols-2' : ''}`}>{campos.map(f => <div key={f.name} className={f.name === 'price_eur' ? 'sm:col-span-2' : ''}>{campo(f)}</div>)}</div>
-            </section>
-          )
-        })}
+      <div className="min-w-0 space-y-5">
+        <div className="space-y-4">
+          {filas.map(fila => (
+            <div key={fila.map(f => f.name).join('-')} className={`grid gap-4 ${fila.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+              {fila.map(f => <div key={f.name} className="min-w-0">{campo(f)}</div>)}
+            </div>
+          ))}
+        </div>
 
         {mas.length > 0 && (
-          <section aria-labelledby="bloque-mas">
+          <section aria-labelledby="bloque-mas" className="border-t border-border pt-4">
             <h3 id="bloque-mas" className="text-base font-semibold text-fg">
               <button type="button" aria-expanded={abierto} aria-controls="bloque-mas-campos" onClick={() => setMasAbierto(!abierto)}
                 className="flex items-center gap-2 rounded-lg -mx-1 px-1 py-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
                 <ChevronDown size={18} aria-hidden="true" className={`transition-transform ${abierto ? '' : '-rotate-90'}`} />
-                Más datos <span className="text-sm font-normal text-fg-muted">(opcional)</span>
+                Más datos <span className="text-sm font-normal text-fg-muted">({mas.map(f => f.name === 'fee_asset' ? null : f.name === 'fee_amount' ? 'comisión' : f.name === 'tx_hash' ? 'hash' : f.name === 'notes' ? 'notas' : f.label.toLowerCase()).filter(Boolean).join(', ')}; opcional)</span>
               </button>
             </h3>
-            <div id="bloque-mas-campos" hidden={!abierto} className="grid gap-4 pt-3">{mas.map(f => <div key={f.name}>{campo(f)}</div>)}</div>
+            <div id="bloque-mas-campos" hidden={!abierto} className="grid gap-4 pt-3 sm:grid-cols-2">
+              {mas.map(f => <div key={f.name} className={`min-w-0 ${f.name === 'notes' || f.name === 'tx_hash' ? 'sm:col-span-2' : ''}`}>{campo(f)}</div>)}
+            </div>
           </section>
         )}
 
@@ -135,7 +201,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
         )}
       </div>
 
-      <ResumenVivo resumen={resumen} calculando={calculando}
+      <ResumenVivo resumen={resumen} calculando={calculando} sinCambios={tipo.fifoEffect === 'NO_EFFECT' && !['DEPOSIT_FIAT', 'WITHDRAW_FIAT'].includes(tipo.id)}
         ayuda={{ titulo: tipo.label, texto: tipo.helper, ejemplo: tipo.example, fiscal: tipo.fiscalHelper }} />
     </div>
   )

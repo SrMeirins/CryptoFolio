@@ -33,6 +33,14 @@ async function elegirActivo(dialog: Locator, etiqueta: RegExp, simbolo: string) 
   await dialog.getByRole('option', { name: new RegExp(`^${simbolo}`) }).click()
 }
 
+/** Elige una wallet en su selector con búsqueda (#551). */
+async function elegirWallet(dialog: Locator, etiqueta: RegExp, nombre: string) {
+  const combo = dialog.getByRole('combobox', { name: etiqueta })
+  await combo.click()
+  await combo.fill(nombre.slice(0, 8))
+  await dialog.getByRole('option', { name: new RegExp(`^${nombre}`) }).click()
+}
+
 async function limpiar(request: APIRequestContext, walletId: string) {
   const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
@@ -88,8 +96,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
 
     await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
     // La wallet va primero en las salidas: el selector solo ofrece activos con saldo en ella.
-    await dialog.getByRole('button', { name: /^Wallet/ }).click()
-    await dialog.getByRole('button', { name: /E2E nueva operación hardware/ }).click()
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
     await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
 
     // Saldo de la wallet con «Máx.».
@@ -141,7 +148,7 @@ test('selector de activo: busca en local, no consulta por tecla y admite «Otro 
   await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
   await page.keyboard.press('Enter')
   const combo = dialog.getByRole('combobox', { name: /^Activo comprado/ })
-  await expect(dialog.getByText('Sin precio: se calculará al guardar')).toBeVisible()
+  await expect(dialog.getByText('Elige el activo para ver el precio del día.')).toBeVisible()
   await expect.poll(() => consultas.filter(c => c.includes('saldos-wallet')).length).toBe(1)
 
   // Escribir busca en la lista local: ninguna consulta de precio ni de saldo por tecla.
@@ -152,7 +159,7 @@ test('selector de activo: busca en local, no consulta por tecla y admite «Otro 
 
   // «Otro activo»: aviso, símbolo validado al usarlo, y solo entonces se elige.
   await combo.fill('')
-  await dialog.getByRole('option', { name: 'Otro activo' }).click()
+  await dialog.getByRole('option', { name: /^Otro activo/ }).click()
   await expect(dialog.getByText(/no se guardará nada hasta que confirmes/)).toBeVisible()
   await dialog.getByLabel('Símbolo del activo').fill('no es valido')
   await dialog.getByRole('button', { name: 'Usar este símbolo' }).click()
@@ -166,18 +173,18 @@ test('precio por unidad: sin 0 de ejemplo, con estado explícito y se limpia al 
   await page.goto('/portfolio')
   await pulsarN(page)
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
+  await dialog.getByLabel('Buscar tipo de operación').fill('staking')
   await page.keyboard.press('Enter')
   const precio = dialog.getByLabel(/^Precio por unidad en EUR/)
   await expect(precio).toHaveAttribute('placeholder', '')
   await expect(precio).toHaveValue('')
 
-  await elegirActivo(dialog, /^Activo comprado/, 'BTC')
+  await elegirActivo(dialog, /^Token recibido/, 'BTC')
   await expect(dialog.getByText(/Obtenido: .*precio del día|No disponible, introdúcelo/)).toBeVisible({ timeout: 20_000 })
 
   await precio.fill('123')
   await expect(dialog.getByText('Introducido a mano')).toBeVisible()
-  await elegirActivo(dialog, /^Activo comprado/, 'ETH')
+  await elegirActivo(dialog, /^Token recibido/, 'ETH')
   await expect(precio).toHaveValue('')
 })
 
@@ -189,14 +196,13 @@ test('la pantalla no salta: el formulario no se mueve al aparecer saldo, precio 
     const dialog = page.getByRole('dialog')
     await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
     await page.keyboard.press('Enter')
-    const notas = dialog.getByLabel(/^Precio por unidad en EUR/)
-    await expect(notas).toBeVisible()
+    const fecha = dialog.getByLabel(/^Fecha y hora/)
+    await expect(fecha).toBeVisible()
     // Distancia entre dos campos: no depende de cuánto se haya desplazado el diálogo.
-    const fecha = dialog.getByRole('heading', { name: 'Dónde' })
-    const distancia = async () => (await notas.boundingBox())!.y - (await fecha.boundingBox())!.y
+    const wallet = dialog.getByRole('combobox', { name: /^Wallet/ })
+    const distancia = async () => (await fecha.boundingBox())!.y - (await wallet.boundingBox())!.y
     const antes = await distancia()
-    await dialog.getByRole('button', { name: /^Wallet/ }).click()
-    await dialog.getByRole('button', { name: /E2E nueva operación hardware/ }).click()
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
     await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
     await dialog.getByLabel(/^Cantidad vendida/).fill('4')
     await dialog.getByLabel(/^EUR recibidos/).fill('800')
@@ -218,8 +224,7 @@ test('el hash de la transacción se guarda', async ({ page, request }) => {
     await page.keyboard.press('Enter')
     await elegirActivo(dialog, /^Token recibido/, ACTIVO)
     await dialog.getByLabel(/^Cantidad recibida/).fill('1')
-    await dialog.getByRole('button', { name: /^Wallet de recepción/ }).click()
-    await dialog.getByRole('button', { name: /E2E nueva operación hardware/ }).click()
+    await elegirWallet(dialog, /^Wallet de recepción/, 'E2E nueva operación')
     await dialog.getByRole('button', { name: /^Más datos/ }).click()
     await dialog.getByLabel(/^Hash de transacción/).fill('hash con espacios')
     await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeDisabled()
@@ -232,5 +237,104 @@ test('el hash de la transacción se guarda', async ({ page, request }) => {
     expect(lista.transactions.find(t => t.operation_type === 'AIRDROP')?.tx_hash).toBe(hash)
   } finally {
     await limpiar(request, walletId)
+  }
+})
+
+// Traspaso entre wallets propias (#676): se guarda como el importado y mueve el saldo.
+test('traspaso: no ofrece el origen como destino y mueve el saldo entre las dos wallets', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  const destino = await request.post('/api/wallets', { data: { name: 'E2E destino traspaso', type: 'hardware' } })
+  const destinoId = (await destino.json() as { id: string }).id
+  try {
+    await page.goto('/history')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('traspaso')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
+    await elegirWallet(dialog, /^Wallet de origen/, 'E2E nueva operación')
+    // El destino no ofrece la wallet de origen.
+    const combo = dialog.getByRole('combobox', { name: /^Wallet de destino/ })
+    await combo.click()
+    await combo.fill('E2E')
+    await expect(dialog.getByRole('option', { name: /^E2E nueva operación/ })).toHaveCount(0)
+    await dialog.getByRole('option', { name: /^E2E destino traspaso/ }).click()
+    await elegirActivo(dialog, /^Activo/, ACTIVO)
+    await dialog.getByLabel(/^Cantidad que llega/).fill('3')
+    await dialog.getByLabel(/^Comisión de red/).fill('0.5')
+    const resumen = dialog.getByRole('complementary', { name: 'Resumen en vivo' })
+    await expect(resumen).toContainText('−3,5')
+    await expect(resumen).toContainText('en E2E destino traspaso')
+    await expect(resumen.getByText('Efecto fiscal de la comisión')).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    await expect(dialog.getByRole('button', { name: /Cerrar/ }).first()).toBeVisible({ timeout: 30_000 })
+
+    const saldos = await (await request.get('/api/v1/saldos-wallet')).json() as { asset: string; wallet_id: string; saldo: number }[]
+    const de = (id: string) => saldos.filter(s => s.asset === ACTIVO && s.wallet_id === id).reduce((t, s) => t + s.saldo, 0)
+    expect(de(walletId)).toBeCloseTo(6.5, 6)
+    expect(de(destinoId)).toBeCloseTo(3, 6)
+    const lista = await (await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)).json() as { transactions: { operation_type: string; destination_wallet_id: string | null; fee_asset: string | null }[] }
+    expect(lista.transactions.find(t => t.operation_type === 'WITHDRAW')).toMatchObject({ destination_wallet_id: destinoId, fee_asset: ACTIVO })
+  } finally {
+    await limpiar(request, walletId)
+    await request.delete(`/api/wallets/${destinoId}`)
+  }
+})
+
+// Catálogo de CoinGecko (#677): el proveedor se sirve con page.route; nada se guarda hasta confirmar.
+test('activo nuevo del catálogo: se busca con una acción, se distingue y se registra al guardar', async ({ page, request }) => {
+  const simbolo = `E2EC${Date.now().toString().slice(-5)}`
+  const wallet = await request.post('/api/wallets', { data: { name: 'E2E catálogo', type: 'hardware' } })
+  const walletId = (await wallet.json() as { id: string }).id
+  const busquedas: string[] = []
+  await page.route('**/api/prices/catalogo?**', route => {
+    busquedas.push(route.request().url())
+    return route.fulfill({ json: { resultados: [
+      { id: 'e2e-moneda-buena', symbol: simbolo, name: 'Moneda Buena', rank: 50 },
+      { id: 'e2e-moneda-copia', symbol: simbolo, name: 'Moneda Copia', rank: null },
+    ] } })
+  })
+  // El precio del día del activo del catálogo se pide por su id; el proveedor también se simula.
+  const precios: string[] = []
+  await page.route('**/api/prices/historical?**', route => {
+    precios.push(route.request().url())
+    return route.fulfill({ json: { asset: simbolo, date: '2024-01-01', price_eur: 10, source: 'coingecko' } })
+  })
+  try {
+    await page.goto('/history')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
+    await page.keyboard.press('Enter')
+    const combo = dialog.getByRole('combobox', { name: /^Activo comprado/ })
+    await combo.click()
+    await combo.pressSequentially('moneda', { delay: 40 })
+    // Escribir no consulta el catálogo: solo la acción explícita.
+    expect(busquedas).toEqual([])
+    await dialog.getByRole('option', { name: /Buscar «moneda» en el catálogo/ }).click()
+    await expect(dialog.getByRole('option', { name: /Moneda Copia/ })).toContainText('e2e-moneda-copia')
+    expect(busquedas).toHaveLength(1)
+    await dialog.getByRole('option', { name: /Moneda Buena/ }).click()
+    await expect(combo).toHaveValue(simbolo)
+    await expect.poll(() => precios.some(u => u.includes('coingeckoId=e2e-moneda-buena'))).toBe(true)
+
+    await dialog.getByLabel(/^Cantidad recibida/).fill('2')
+    await dialog.getByLabel(/^EUR pagados/).fill('20')
+    await elegirWallet(dialog, /^Wallet/, 'E2E catálogo')
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    // Antes de confirmar no existe el activo.
+    const antes = await (await request.get('/api/settings/assets')).json() as { symbol: string }[]
+    expect(antes.some(a => a.symbol === simbolo)).toBe(false)
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    await expect(dialog.getByRole('button', { name: /Cerrar/ }).first()).toBeVisible({ timeout: 30_000 })
+    const despues = await (await request.get('/api/settings/assets')).json() as { symbol: string; coingecko_id: string | null }[]
+    expect(despues.find(a => a.symbol === simbolo)?.coingecko_id).toBe('e2e-moneda-buena')
+  } finally {
+    const lista = await (await request.get(`/api/transactions?search=${simbolo}&limit=50`)).json() as { transactions: { id: string }[] }
+    for (const t of lista.transactions) await request.delete(`/api/transactions/${t.id}`)
+    await request.delete(`/api/settings/assets/${simbolo}`)
+    await request.delete(`/api/wallets/${walletId}`)
   }
 })
