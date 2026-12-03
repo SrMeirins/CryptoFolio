@@ -117,7 +117,16 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
 
   function handleFieldChange(name: string, value: unknown) {
     // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
-    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
+    setFieldValues(prev => {
+      const next: Record<string, unknown> = { ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }
+      // Al cambiar la wallet de origen, el activo de salida se descarta si ya no tiene saldo en ella.
+      const sal = selectedType ? campoDeSalida(selectedType) : null
+      if (sal && !unknownOperation && name === 'from_wallet' && typeof prev[sal.asset] === 'string' && prev[sal.asset]) {
+        const sigue = saldos.some(s => s.wallet_id === value && s.asset.toUpperCase() === String(prev[sal.asset]).toUpperCase() && s.saldo > 1e-9)
+        if (!sigue) next[sal.asset] = ''
+      }
+      return next
+    })
   }
 
   function handleSelectType(op: OperationType) {
@@ -139,7 +148,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     const v = fieldValues[f.name]
     if (f.type === 'number' && typeof v === 'number' && f.name !== 'price_eur' && f.name !== 'fee_amount' && f.name !== 'cost_amount' && v <= 0) errores.push(`«${f.label}» debe ser mayor que cero.`)
     if (f.type === 'number' && typeof v === 'number' && v < 0) errores.push(`«${f.label}» no puede ser negativo.`)
-    if (f.name === 'tx_hash' && !hashValido(String(v ?? ''))) errores.push('El hash de la transacción tiene caracteres no válidos.')
+    if (f.name === 'tx_hash' && String(v ?? '') !== (original?.tx_hash ?? '') && !hashValido(String(v ?? ''))) errores.push('El hash de la transacción tiene caracteres no válidos.')
   }
   const valid = isFormValid() && errores.length === 0
 
@@ -233,7 +242,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
             preview={preview} calculando={calculando} saldo={saldo}
-            estadoPrecio={precio} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
+            estadoPrecio={precio} salidaConSaldo={!unknownOperation} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
             aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined} />
         )}
       </div>

@@ -62,8 +62,9 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   }
 
   function teclas(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) setAbierto(true); else setActiva(a => Math.min(a + 1, Math.max(total - 1, 0))) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) { setAbierto(true); setActiva(0) } else setActiva(a => Math.min(a + 1, Math.max(total - 1, 0))) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiva(a => Math.max(a - 1, 0)) }
+    else if (e.key === 'Tab' && abierto && !modoManual) cerrar()
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() }
     else if (e.key === 'Enter' && abierto) {
       e.preventDefault()
@@ -76,7 +77,7 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
     <div ref={raiz} className="relative">
       <div className="relative">
         <input ref={entrada} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false}
-          aria-expanded={abierto} aria-controls={listId} aria-autocomplete="list" aria-label={label}
+          aria-expanded={abierto && !modoManual} aria-controls={abierto && !modoManual ? listId : undefined} aria-autocomplete="list" aria-label={label}
           aria-activedescendant={abierto && !modoManual && total > 0 ? idOpcion(activa) : undefined}
           placeholder="Buscar por símbolo o nombre" value={abierto ? busqueda : value}
           onFocus={() => { if (!sinAbrir.current) setAbierto(true) }} onClick={() => setAbierto(true)}

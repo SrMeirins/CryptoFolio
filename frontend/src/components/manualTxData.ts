@@ -80,7 +80,7 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
     destinationWalletId:  result.fields.to_wallet   ?? null,
     timestamp:            result.fields.timestamp,
     notes:                result.fields.notes ?? null,
-    // Sin campo de hash en el formulario no se envía: al editar se conserva el que tenía.
-    txHash:               result.fields.tx_hash === undefined ? undefined : (result.fields.tx_hash || null),
+    // Sin campo de hash, o sin tocarlo al editar, no se envía: se conserva el que tenía.
+    txHash:               result.fields.tx_hash === undefined || (original && (result.fields.tx_hash || null) === (original.tx_hash ?? null)) ? undefined : (result.fields.tx_hash || null),
   }
 }

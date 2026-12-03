@@ -18,7 +18,9 @@ const optionalWalletId = z.preprocess(v => (v === '' ? null : v), z.uuid('debe s
 // Símbolo de activo (#551): letras, cifras y . _ - , como en el resto de la API.
 const assetSymbol = (name: string) => z.string()
   .max(MAX_LENGTH_SHORT, `${name} no puede superar ${MAX_LENGTH_SHORT} caracteres`)
-  .regex(/^[A-Za-z0-9._-]*$/, `${name} no es un símbolo válido`);
+  .regex(/^[A-Za-z0-9._-]*$/, `${name} no es un símbolo válido`)
+  // En mayúsculas desde el límite: los símbolos se guardan y se consultan así.
+  .transform(v => v.toUpperCase());
 
 export const transactionFieldsSchema = z.object({
   operationType:        z.enum(DB_OPERATION_TYPES, { error: 'tipo de operación no válido' }),

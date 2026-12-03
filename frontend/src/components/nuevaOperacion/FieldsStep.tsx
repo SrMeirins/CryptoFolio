@@ -19,6 +19,8 @@ interface FieldsStepProps {
   saldo: number | null
   /** Estado del precio por unidad (hueco fijo bajo el campo). */
   estadoPrecio: EstadoPrecio
+  /** En las salidas, el selector ofrece solo activos con saldo (no al catalogar una operación de un CSV). */
+  salidaConSaldo: boolean
   /** Activos que conoce la app y saldos por wallet, cargados una vez al abrir el diálogo. */
   conocidos: readonly AssetMetadata[]
   saldos: readonly SaldoWallet[]
@@ -31,7 +33,7 @@ interface FieldsStepProps {
 }
 
 /** Paso 2 de «Nueva operación» (#551): formulario a la izquierda y resumen en vivo a la derecha. */
-export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, conocidos, saldos, devuelto, errores, aplicarATodas }: FieldsStepProps) {
+export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, salidaConSaldo, conocidos, saldos, devuelto, errores, aplicarATodas }: FieldsStepProps) {
   const [ayuda, setAyuda] = useState(false)
   const salida = campoDeSalida(tipo)
   const activoSalida = salida && typeof valores[salida.asset] === 'string' ? (valores[salida.asset] as string).toUpperCase() : ''
@@ -45,7 +47,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   function rangoCampo(n: string): number { return n === 'timestamp' ? 0 : n === 'from_wallet' ? 1 : 2 }
 
   function activosDe(nombre: string) {
-    if (salida && nombre === salida.asset && tipo.fields.some(f => f.name === 'from_wallet')) {
+    if (salidaConSaldo && salida && nombre === salida.asset && tipo.fields.some(f => f.name === 'from_wallet')) {
       return { opciones: opcionesConSaldo(conocidos, saldos, walletOrigen, devuelto), libre: false,
         vacio: walletOrigen ? 'Esta wallet no tiene activos con saldo.' : 'Elige antes la wallet para ver sus activos con saldo.' }
     }
