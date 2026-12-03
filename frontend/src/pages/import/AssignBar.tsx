@@ -21,11 +21,11 @@ export function AssignBar({ coldWallets, seleccion, total, pendientes, onToggleT
     <div className="flex items-center gap-3 flex-wrap rounded-xl border border-border bg-background-tertiary/60 px-4 py-2.5">
       <Casilla estado={seleccion === 0 ? false : seleccion === total ? true : 'mixed'} onChange={onToggleTodo}
         label={seleccion === total ? 'Quitar la selección' : 'Seleccionar todos los retiros'} />
-      <span className="text-xs text-fg-muted">Asignar a…</span>
+      <span className="text-sm text-fg-muted">Asignar a…</span>
       <WithdrawalSelector value={dest} coldWallets={coldWallets} onChange={setDest} label="Destino para asignar en bloque" placeholder="Elige un destino" />
       <button type="button" disabled={!dest || objetivo === 0} onClick={() => onAsignar(dest)} className={buttonClasses('primary', 'sm')}>{texto}</button>
       {seleccion > 0 && (
-        <button type="button" onClick={onLimpiar} className="text-xs text-fg-subtle hover:text-fg">Quitar selección</button>
+        <button type="button" onClick={onLimpiar} className="text-sm text-fg-subtle hover:text-fg">Quitar selección</button>
       )}
     </div>
   )

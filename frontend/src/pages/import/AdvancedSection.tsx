@@ -15,26 +15,26 @@ export function AdvancedSection() {
         aria-expanded={open}
         className="w-full flex items-center justify-between px-5 py-4 hover:bg-background-tertiary/50 transition-colors"
       >
-        <span className="text-xs text-fg-subtle font-medium uppercase tracking-wider">Opciones avanzadas</span>
-        {open ? <ChevronUp size={14} className="text-fg-subtle" /> : <ChevronDown size={14} className="text-fg-subtle" />}
+        <span className="text-sm text-fg-muted font-medium">Más opciones</span>
+        {open ? <ChevronUp size={16} className="text-fg-muted" aria-hidden="true" /> : <ChevronDown size={16} className="text-fg-muted" aria-hidden="true" />}
       </button>
 
       {open && (
         <div className="border-t border-border px-5 py-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-medium">Recalcular FIFO manualmente</p>
-              <p className="text-xs text-fg-subtle mt-0.5">
-                Util si modificaste datos directamente en la DB o borraste un import
+              <p className="text-sm font-medium">Recalcular ganancias y pérdidas</p>
+              <p className="text-sm text-fg-muted mt-0.5">
+                Vuelve a calcular el coste de cada venta (método FIFO). Normalmente no hace falta: se recalcula solo al importar o deshacer.
               </p>
             </div>
             <Button variant="ghost" onClick={run} loading={running} icon={<RefreshCw size={13} aria-hidden="true" />}
-              className="px-4 py-2 bg-background-tertiary hover:bg-border text-xs text-fg hover:text-fg">
-              {running ? 'Calculando...' : 'Recalcular'}
+              className="px-4 py-2 bg-background-tertiary hover:bg-border text-sm text-fg hover:text-fg">
+              {running ? 'Recalculando…' : 'Recalcular'}
             </Button>
           </div>
           {result && (
-            <p className={`text-xs ${result.startsWith('Error') ? 'text-negative' : 'text-positive'}`}>{result}</p>
+            <p className={`text-sm ${result.startsWith('Error') ? 'text-negative' : 'text-positive'}`}>{result}</p>
           )}
         </div>
       )}

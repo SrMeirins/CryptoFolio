@@ -48,7 +48,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-base font-semibold text-fg" aria-live="polite">{estado.titulo}</p>
-          <p className="text-xs text-fg-subtle mt-0.5">
+          <p className="text-sm text-fg-subtle mt-0.5">
             {estado.espera !== null
               ? <>Límite de peticiones de CoinGecko: reanuda en <span className="mono text-warning font-medium">{estado.espera} s</span>. No hace falta hacer nada.</>
               : error ? 'Revisa el detalle y vuelve a intentarlo.'
@@ -57,7 +57,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
         </div>
         <div className="text-right shrink-0">
           <p className="text-2xl font-bold mono tabular-nums text-fg">{estado.porcentaje} %</p>
-          <p className="text-[11px] text-fg-subtle inline-flex items-center gap-1"><Clock size={10} aria-hidden="true" />{formatoDuracion(duracion)}</p>
+          <p className="text-sm text-fg-subtle inline-flex items-center gap-1"><Clock size={10} aria-hidden="true" />{formatoDuracion(duracion)}</p>
         </div>
       </div>
 
@@ -70,13 +70,13 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
       <ol className="grid grid-cols-3 gap-2" aria-label="Fases de la importación">
         {estado.fases.map((f, i) => (
           <li key={f.key} aria-current={f.estado === 'actual' ? 'step' : undefined}
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
               f.estado === 'hecha' ? 'border-positive/30 bg-positive/5 text-positive'
                 : f.estado === 'actual' ? 'border-brand/40 bg-brand/5 text-brand'
                   : f.estado === 'error' ? 'border-negative/40 bg-negative/5 text-negative'
                     : 'border-border text-fg-subtle'}`}>
             <span className="grid place-items-center size-5 rounded-full bg-current/10 shrink-0" aria-hidden="true">
-              {f.estado === 'hecha' ? <Check size={11} /> : f.estado === 'error' ? <AlertTriangle size={11} /> : <span className="text-[10px] font-semibold">{i + 1}</span>}
+              {f.estado === 'hecha' ? <Check size={11} /> : f.estado === 'error' ? <AlertTriangle size={11} /> : <span className="text-sm font-semibold">{i + 1}</span>}
             </span>
             <span className="font-medium">{f.label}</span>
           </li>
@@ -88,7 +88,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
           <AlertTriangle size={16} className="text-negative shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-2">
             <p className="text-sm font-medium text-negative">Error durante la importación</p>
-            <p className="text-xs text-fg-muted">{error.message}</p>
+            <p className="text-sm text-fg-muted">{error.message}</p>
             <button type="button" onClick={onReset} className={buttonClasses('secondary', 'sm')}>Empezar de nuevo</button>
           </div>
         </div>
@@ -97,7 +97,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
       {/* Detalle técnico, plegado salvo si hay error */}
       <div>
         <button type="button" onClick={() => setVerLog(v => !v)} aria-expanded={verLog || !!error}
-          className="text-xs text-fg-subtle hover:text-fg flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
+          className="text-sm text-fg-subtle hover:text-fg flex items-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 rounded">
           <ChevronDown size={12} className={`transition-transform ${verLog || error ? 'rotate-180' : ''}`} aria-hidden="true" />
           {verLog || error ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos'}
         </button>

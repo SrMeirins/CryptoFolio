@@ -80,22 +80,22 @@ export function CorregirZonaDialog({ imp, onClose }: { imp: ImportRecord; onClos
           {fallo && <QueryError what="la zona horaria" error={fallo.error} onRetry={fallo.retry} className="rounded-xl border border-border" />}
           {estadoQ.isLoading
             ? <EsperaConTiempo texto="Comprobando la zona horaria con el precio de mercado de 20 órdenes…" estimadoSeg={10} />
-            : <p className="text-xs text-fg-muted" role="status">{textoDeteccion(estado?.deteccion, false)}</p>}
+            : <p className="text-sm text-fg-muted" role="status">{textoDeteccion(estado?.deteccion, false)}</p>}
           {/* Mientras se comprueba, solo el estado: ni zona elegible ni conclusiones. */}
           {estado && <>
             <Dropdown label="Zona horaria del CSV" value={desfase} options={OPCIONES_DESFASE} onChange={(d: number) => setElegido(d)} />
             {desfase === actual
-              ? <p className="text-xs text-fg-subtle">Es la zona con la que ya está importada: no cambia nada.</p>
+              ? <p className="text-sm text-fg-subtle">Es la zona con la que ya está importada: no cambia nada.</p>
               : impactoQ.isLoading
                 ? <EsperaConTiempo texto="Calculando qué cambia…" />
-                : impactoQ.data && <p className="text-xs text-fg-muted" role="status">{textoImpacto(impactoQ.data, desfase - actual)} Antes se guarda una copia previa y después se recalcula el FIFO, que descarga los precios del momento de las horas nuevas (la primera vez, unos minutos).</p>}
+                : impactoQ.data && <p className="text-sm text-fg-muted" role="status">{textoImpacto(impactoQ.data, desfase - actual)} Antes se guarda una copia previa y después se recalcula el FIFO, que descarga los precios del momento de las horas nuevas (la primera vez, unos minutos).</p>}
           </>}
         </>}
 
         {fase === 'desplazando' && <EsperaConTiempo texto={`Paso 1 de 2: guardando una copia previa y desplazando las horas a ${etiquetaDesfase(desfase)}…`} estimadoSeg={5} />}
 
         {fase === 'recalculando' && <>
-          <p className="text-xs text-fg-muted">Paso 2 de 2: recalculando el FIFO con los precios del momento de las horas corregidas. Puedes seguir esperando aquí; no cierres la aplicación.</p>
+          <p className="text-sm text-fg-muted">Paso 2 de 2: recalculando el FIFO con los precios del momento de las horas corregidas. Puedes seguir esperando aquí; no cierres la aplicación.</p>
           <FifoRunPanel state={fifo.state} />
         </>}
 

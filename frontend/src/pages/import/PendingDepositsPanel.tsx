@@ -75,7 +75,7 @@ export function PendingDepositsPanel({ deposits }: { deposits: PendingDeposit[] 
           <h3 className="font-semibold text-sm text-fg">
             Revisión obligatoria: depósitos sin coste de adquisición
           </h3>
-          <p className="text-xs text-fg-muted mt-1 leading-relaxed">
+          <p className="text-sm text-fg-muted mt-1 leading-relaxed">
             {deposits.length} depósito{deposits.length > 1 ? 's' : ''} recibido{deposits.length > 1 ? 's' : ''} desde fuera de Binance
             {deposits.length > 1 ? ' no tienen' : ' no tiene'} precio de adquisición registrado.
             Esto afecta al cálculo FIFO y a tu declaración fiscal.
@@ -88,7 +88,7 @@ export function PendingDepositsPanel({ deposits }: { deposits: PendingDeposit[] 
                 style={{ width: `${(reviewed.length / deposits.length) * 100}%` }}
               />
             </div>
-            <span className="text-xs text-fg-subtle shrink-0">{reviewed.length}/{deposits.length} revisados</span>
+            <span className="text-sm text-fg-subtle shrink-0">{reviewed.length}/{deposits.length} revisados</span>
           </div>
         </div>
       </div>
@@ -108,7 +108,7 @@ export function PendingDepositsPanel({ deposits }: { deposits: PendingDeposit[] 
       </div>
 
       <div className="flex items-center justify-between">
-        <p className="text-xs text-fg-subtle">
+        <p className="text-sm text-fg-subtle">
           {!allReviewed
             ? `Faltan ${deposits.length - reviewed.length} por revisar`
             : hasValues

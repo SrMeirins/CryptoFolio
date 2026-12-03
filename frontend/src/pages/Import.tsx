@@ -16,7 +16,7 @@ import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
 import { cardClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
-import { pasoDeStage, type Paso } from './import/wizard'
+import { pasoDeStage, tituloPaso, type Paso } from './import/wizard'
 import { navIcon } from '../constants/navigation'
 import { anadirASeleccion, clasificarArchivo, firmaLote, indicesAConfirmar, type ArchivoSel } from './import/lote'
 import { desfaseDetectado, type DeteccionZona } from './import/zonaHoraria'
@@ -330,23 +330,23 @@ export function ImportPage() {
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
       <PageHeader
         icon={navIcon('/import')}
-        title="Importar"
+        title={tituloPaso(stage)}
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
         actions={<>
           <NuevaOperacionButton />
           {stage !== 'upload' && stage !== 'progress' && (
-            <button type="button" onClick={handleReset} className="text-xs text-fg-subtle hover:text-fg transition-colors">
+            <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
               Empezar de nuevo
             </button>
           )}
         </>}
       />
 
+      <ImportStepper actual={pasoDeStage(stage)} onIr={irAPaso} />
+
       {/* Importaciones previas y depósitos pendientes (#498). */}
       {falloImport && <QueryError what="tus importaciones y depósitos pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
-
-      <ImportStepper actual={pasoDeStage(stage)} onIr={irAPaso} />
 
       {stage === 'upload' && hasPendingDeposits && (
         <PendingDepositsPanel deposits={pendingDeposits} />
@@ -439,7 +439,7 @@ export function ImportPage() {
         />
       )}
 
-      {stage === 'upload' && imports.length > 0 && (
+      {stage === 'upload' && importsQ.isSuccess && (
         <ImportsList imports={imports} onDelete={handleDelete} />
       )}
 

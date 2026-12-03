@@ -38,6 +38,14 @@ describe('cobertura de importaciones (#328)', () => {
     expect(b.meses.map((m: { mes: string }) => m.mes)).toEqual(['2024-01', '2024-02', '2024-04', '2024-06']);
   });
 
+  it('GET detalla la cuenta con sus meses y la última importación (#549)', async () => {
+    const b = (await request(app).get('/api/imports/cobertura')).body.find((c: { exchange: string }) => c.exchange === 'binance');
+    expect(b.cuentas).toHaveLength(1);
+    expect(b.cuentas[0]).toMatchObject({ cuenta: 'Spot', desde: '2024-01', hasta: '2024-06', transacciones: 4 });
+    expect(b.cuentas[0].meses.map((m: { mes: string }) => m.mes)).toEqual(['2024-01', '2024-02', '2024-04', '2024-06']);
+    expect(Number.isNaN(Date.parse(b.ultimaImportacion))).toBe(false);
+  });
+
   it('revisar un hueco persiste, se refleja y se puede deshacer; la validación rechaza lo inválido', async () => {
     const post = await request(app).post('/api/imports/cobertura/revisiones').send({ exchange: 'binance', tipo: 'hueco', desde: '2024-02-21', hasta: '2024-04-09' });
     expect(post.status).toBe(201);

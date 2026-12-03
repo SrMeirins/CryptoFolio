@@ -22,7 +22,7 @@ export function ArchivosSeleccion({ seleccion, loading, onQuitar, onAnadir, onAn
         <h2 id="seleccion-titulo" className="text-sm font-medium text-fg">
           Archivos elegidos <span className="text-fg-subtle font-normal">· {tx} de transacciones{seleccion.length > tx ? `, ${seleccion.length - tx} de retiradas` : ''}</span>
         </h2>
-        <span className="text-[11px] text-fg-subtle">Hasta {MAX_POR_TIPO} de cada tipo · 10 MB por archivo</span>
+        <span className="text-sm text-fg-subtle">Hasta {MAX_POR_TIPO} de cada tipo · 10 MB por archivo</span>
       </div>
       <ul className="space-y-1.5">
         {seleccion.map(s => (
@@ -32,7 +32,7 @@ export function ArchivosSeleccion({ seleccion, loading, onQuitar, onAnadir, onAn
               : s.exchange ? <ExchangeBadge exchange={s.exchange} size={18} /> : <FileText size={15} className="text-fg-subtle shrink-0" aria-hidden="true" />}
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-fg truncate">{s.file.name}</span>
-              <span className="block text-[11px] text-fg-subtle">
+              <span className="block text-sm text-fg-subtle">
                 {s.tipo === 'retiradas' ? 'Historial de retiradas de Binance'
                   : s.exchange ? `Transacciones de ${EXCHANGE_LABEL[s.exchange]}` : 'Formato sin reconocer: se comprobará al analizar'}
                 {' · '}{tamano(s.file.size)}
