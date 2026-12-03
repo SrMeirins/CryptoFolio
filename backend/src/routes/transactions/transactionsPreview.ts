@@ -89,7 +89,9 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
      FROM csv_imports ci JOIN transactions t ON t.import_id = ci.id
      GROUP BY ci.id, ci.filename`
   );
-  for (const range of importRanges.rows) {
+  // Al editar no se avisa de duplicar: la operación ya es una del rango (#551).
+  const editando = transactionIdSchema.safeParse(req.body.editId).success;
+  for (const range of editando ? [] : importRanges.rows) {
     const from = new Date(range.date_from);
     const to   = new Date(range.date_to);
     if (date >= from && date <= to) {

@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, Package, TrendingDown, TrendingUp } from 'lucide-react'
+import { AlertTriangle, Package, TrendingDown, TrendingUp } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import { type WizardResult } from './OperationWizard'
 import { formatAmount, formatEur, formatEurSigned, formatPrice, pnlColor } from '../utils/format'
@@ -28,11 +28,14 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
   // En un traspaso o una retirada el lote «nuevo» es el que se mueve, y el precio del día no cuenta.
   const mueve = tipo ? MUEVE_LOTES.has(tipo.id) : false
   const resumen = tipo ? construirResumen({ tipo, campos, preview, calculando: false, saldo: null, nombreWallet }) : null
-  const lineas = resumen?.cartera.filter(l => l.etiqueta === 'Entra' || l.etiqueta === 'Sale' || l.etiqueta === 'Mueve') ?? []
+  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale', 'Mueve', 'Comisión', 'Comisión de red'].includes(l.etiqueta)) ?? []
   // En un traspaso o una retirada, los consumos sin efecto son los lotes que se mueven; en el resto, consumos sin más.
   const consumos = efecto?.consumos.filter(c => !(mueve && c.tipoFiscal === 'NONE')) ?? []
   const movidos = mueve ? efecto?.consumos.filter(c => c.tipoFiscal === 'NONE') ?? [] : []
   const g = efecto?.gananciaPerdidaEur ?? null
+  // El precio que se envía (el del día obtenido o el escrito) manda sobre el que consulta la vista previa.
+  const precioMostrado = typeof campos.price_eur === 'number' ? campos.price_eur : preview.priceEur
+  const activoNuevo = !!campos.activo_catalogo
   const marca = typeof campos.timestamp === 'string'
     ? new Date(campos.timestamp).toLocaleString('es-ES', { timeZone: getAppTimezone(), day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
   const origen = typeof campos.from_wallet === 'string' ? nombreWallet(campos.from_wallet) : null
@@ -51,6 +54,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
                 <li key={l.etiqueta + l.valor} className="flex flex-wrap items-baseline gap-x-2">
                   <span className={`mono text-lg font-semibold ${l.tono === 'positivo' ? 'text-positive-ink' : l.tono === 'negativo' ? 'text-negative-ink' : 'text-fg'}`}>{l.valor}</span>
                   {l.nota && <span className="text-sm text-fg-muted">{l.nota}</span>}
+                  {l.etiqueta.startsWith('Comisión') && <span className="text-sm text-fg-muted">{l.etiqueta.toLowerCase()}</span>}
                 </li>
               ))}
             </ul>
@@ -66,16 +70,16 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         </div>
       ))}
 
-      {preview.priceEur != null && !mueve && (
+      {precioMostrado != null && !mueve && (
         <div className="flex items-center justify-between p-3 bg-background-tertiary rounded-lg text-sm">
-          <span className="text-fg-muted">Precio del día de {asset}</span>
-          <span className="mono text-fg font-medium">{formatPrice(preview.priceEur)}</span>
+          <span className="text-fg-muted">{typeof campos.price_eur === 'number' ? 'Precio por unidad' : 'Precio del día'} de {asset}</span>
+          <span className="mono text-fg font-medium">{formatPrice(precioMostrado)}</span>
         </div>
       )}
 
       {efecto === null && (
         <p className="p-3 bg-background-tertiary rounded-lg text-sm text-fg-muted">
-          El efecto en los lotes se calcula al guardar: ahora no se pudo simular con el FIFO global.
+          {activoNuevo ? 'Activo nuevo: el efecto en los lotes se calcula al guardar, cuando se registre.' : 'El efecto en los lotes se calcula al guardar: ahora no se pudo simular con el FIFO global.'}
         </p>
       )}
 
@@ -94,7 +98,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
 
       {movidos.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-sm font-medium text-fg-muted flex items-center gap-1.5"><ArrowRight size={12} aria-hidden="true" /> Lotes que salen de la wallet de origen, con su coste y su fecha (incluida la comisión si se suma al coste)</p>
+          <p className="text-sm font-medium text-fg-muted">Lotes que salen de la wallet de origen, con su coste y su fecha (incluida la comisión si se suma al coste)</p>
           {movidos.map((c, i) => (
             <div key={i} className="flex items-center justify-between gap-3 p-2.5 bg-background-tertiary rounded-lg text-sm">
               <span className="text-fg-muted mono">{fecha(c.loteAbiertoEn)}</span>

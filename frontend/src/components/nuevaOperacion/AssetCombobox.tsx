@@ -48,7 +48,7 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   const visibles = useMemo(() => filtrarActivos(opciones, busqueda), [opciones, busqueda])
   // Resultados del catálogo de la búsqueda actual (no de una anterior).
   const deCatalogo = cat && cat.q === busqueda.trim() && cat.estado === 'ok' ? cat.resultados : []
-  const puedeBuscar = catalogo && libre && busqueda.trim().length > 0 && !(cat && cat.q === busqueda.trim())
+  const puedeBuscar = catalogo && libre && busqueda.trim().length > 0 && !(cat && cat.q === busqueda.trim() && cat.estado !== 'error')
   // Filas: activos locales, resultados del catálogo, «Buscar en el catálogo» y «Otro activo».
   const filas: ({ tipo: 'local'; i: number } | { tipo: 'catalogo'; i: number } | { tipo: 'buscar' } | { tipo: 'otro' })[] = [
     ...visibles.map((_, i) => ({ tipo: 'local' as const, i })),
@@ -101,13 +101,13 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   }
 
   function teclas(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) { setAbierto(true); setActiva(0) } else setActiva(a => Math.min(a + 1, Math.max(total - 1, 0))) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) { setAbierto(true); setActiva(0) } else setActiva(a => Math.min(Math.max(a + 1, 0), Math.max(total - 1, 0))) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiva(a => Math.max(a - 1, 0)) }
     else if (e.key === 'Tab' && abierto && !modoManual) cerrar()
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() }
     else if (e.key === 'Enter' && abierto) {
       e.preventDefault()
-      activar(activa)
+      activar(Math.max(activa, 0))
     }
   }
 
@@ -116,9 +116,9 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
       <div className="relative">
         <input ref={entrada} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false}
           aria-expanded={abierto && !modoManual} aria-controls={abierto && !modoManual ? listId : undefined} aria-autocomplete="list" aria-label={label}
-          aria-activedescendant={abierto && !modoManual && total > 0 ? idOpcion(activa) : undefined}
+          aria-activedescendant={abierto && !modoManual && total > 0 && activa >= 0 ? idOpcion(activa) : undefined}
           placeholder="Buscar por símbolo o nombre" value={abierto ? busqueda : value}
-          onFocus={() => { if (!sinAbrir.current) setAbierto(true) }} onClick={() => setAbierto(true)}
+          onFocus={() => { if (!sinAbrir.current) { setAbierto(true); setActiva(-1) } }} onClick={() => { if (!abierto) setActiva(-1); setAbierto(true) }}
           onChange={e => { setBusqueda(e.target.value); setAbierto(true); setActiva(0) }}
           onKeyDown={teclas}
           className={`${fieldClasses()} h-11 text-base pr-9 ${abierto ? '' : 'mono tracking-wider'}`} />

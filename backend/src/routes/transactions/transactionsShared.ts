@@ -95,7 +95,9 @@ export async function resolveFinalPricePerUnit(
   if (pricePerUnit) return pricePerUnit;
   if (!finalAsset) return null;
   try {
-    return await getHistoricalPriceEur(finalAsset, new Date(timestamp));
+    // 0 es «sin precio» en las fuentes: se guarda null, no un precio cero (#677).
+    const p = await getHistoricalPriceEur(finalAsset, new Date(timestamp));
+    return p > 0 ? p : null;
   } catch {
     return null;
   }

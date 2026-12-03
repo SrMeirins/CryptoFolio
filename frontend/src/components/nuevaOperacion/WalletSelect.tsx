@@ -38,11 +38,11 @@ export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
     sinAbrir.current = true; entrada.current?.focus(); sinAbrir.current = false
   }
   function teclas(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) { setAbierto(true); setActiva(0) } else setActiva(a => Math.min(a + 1, Math.max(visibles.length - 1, 0))) }
+    if (e.key === 'ArrowDown') { e.preventDefault(); if (!abierto) { setAbierto(true); setActiva(0) } else setActiva(a => Math.min(Math.max(a + 1, 0), Math.max(visibles.length - 1, 0))) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActiva(a => Math.max(a - 1, 0)) }
     else if (e.key === 'Tab' && abierto) cerrar()
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() }
-    else if (e.key === 'Enter' && abierto) { e.preventDefault(); if (visibles[activa]) elegir(visibles[activa].id) }
+    else if (e.key === 'Enter' && abierto) { e.preventDefault(); const o = visibles[Math.max(activa, 0)]; if (o) elegir(o.id) }
   }
   const saldoTxt = (o: OpcionWallet) => (o.saldo === null || !activo ? null : `${formatAmount(o.saldo)} ${activo}`)
 
@@ -55,10 +55,10 @@ export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
         )}
         <input ref={entrada} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false}
           aria-expanded={abierto} aria-controls={abierto ? listId : undefined} aria-autocomplete="list" aria-label={label}
-          aria-activedescendant={abierto && visibles.length > 0 ? `${listId}-${activa}` : undefined}
+          aria-activedescendant={abierto && activa >= 0 && visibles.length > 0 ? `${listId}-${activa}` : undefined}
           placeholder={abierto ? 'Buscar wallet' : 'Elige una wallet'}
           value={abierto ? busqueda : (elegida?.nombre ?? '')}
-          onFocus={() => { if (!sinAbrir.current) setAbierto(true) }} onClick={() => setAbierto(true)}
+          onFocus={() => { if (!sinAbrir.current) { setAbierto(true); setActiva(-1) } }} onClick={() => { if (!abierto) setActiva(-1); setAbierto(true) }}
           onChange={e => { setBusqueda(e.target.value); setAbierto(true); setActiva(0) }}
           onKeyDown={teclas}
           className={`${fieldClasses()} h-11 text-base truncate ${!abierto && elegida ? 'pl-8' : ''} pr-9`} />

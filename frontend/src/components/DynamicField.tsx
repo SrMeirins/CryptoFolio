@@ -53,7 +53,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
             placeholder={field.placeholder ?? ''}
             value={(value as number) ?? ''}
             onChange={e => onChange(e.target.value ? parseFloat(e.target.value) : '')}
-            className={`${baseInput} mono ${sufijo ? 'pr-16' : ''}`}
+            className={`${baseInput} mono ${sufijo ? 'pr-16 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none' : ''}`}
           />
           {sufijo && <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 mono text-sm text-fg-muted">{sufijo}</span>}
         </div>

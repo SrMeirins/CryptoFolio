@@ -28,14 +28,17 @@ export interface FilaManual {
 /** `destinoId`: el destino ya resuelto (resolverDestino); sin él, el que venga en los datos. */
 export async function resolverFilaManual(data: TransactionFields, walletId: string, destinoId?: string | null): Promise<FilaManual> {
   const { finalAsset, finalAmount } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
-  const pricePerUnit = await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
+  let pricePerUnit = await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
+  // Sin precio de mercado, una compra o venta con EUR lo deduce del importe (#677: activo nuevo sin cotización).
+  const costAsset = resolveCostAsset(data.operationType, data.costAsset);
+  if (pricePerUnit === null && costAsset === 'EUR' && data.costAmount && finalAmount) pricePerUnit = data.costAmount / finalAmount;
   return {
     operationType: data.operationType,
     timestamp: new Date(data.timestamp),
     asset: (finalAsset ?? 'OTHER').toString().toUpperCase(),
     amount: finalAmount ?? 0,
     amountNet: data.amountNet ?? finalAmount ?? 0,
-    costAsset: resolveCostAsset(data.operationType, data.costAsset),
+    costAsset,
     costAmount: resolveFinalCostAmount(data.operationType, data.costAmount, pricePerUnit, finalAmount),
     pricePerUnit,
     feeAsset: data.feeAsset ?? null,

@@ -287,7 +287,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       </div>
 
       {/* Contenido */}
-      <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44">
+      <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
         {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
