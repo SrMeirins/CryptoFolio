@@ -46,7 +46,8 @@ describe('cobertura enriquecida (#549)', () => {
   })
 
   it('resume los meses con sus huecos', () => {
-    expect(textoMeses([{ mes: '2026-01' }, { mes: '2026-04' }])).toBe('2 meses con actividad, 2 sin ella: feb 2026, mar 2026')
+    expect(textoMeses([{ mes: '2026-01' }, { mes: '2026-04' }])).toBe('2 meses con actividad, sin ella: feb 2026, mar 2026')
+    expect(textoMeses([{ mes: '2026-01' }, { mes: '2026-06' }])).toBe('2 meses con actividad, 4 sin ella')
     expect(textoMeses([{ mes: '2026-01' }])).toBe('1 mes con actividad')
   })
 

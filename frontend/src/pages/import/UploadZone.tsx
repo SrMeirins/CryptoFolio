@@ -1,6 +1,5 @@
 import { useState } from 'react'
-import { Upload, FileText, RefreshCw, AlertCircle, ChevronDown } from 'lucide-react'
-import { cardClasses } from '../../components/ui'
+import { Upload, RefreshCw, AlertCircle } from 'lucide-react'
 import { validateFile } from './wizard'
 import { CoberturaPanel } from './CoberturaPanel'
 import { ArchivosSeleccion } from './ArchivosSeleccion'
@@ -27,8 +26,7 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
   onAnalizar: () => void
 }) {
   const [validationError, setValidationError] = useState<string | null>(null)
-  const [guiaAbierta, setGuiaAbierta] = useState(false)
-  const [guia, setGuia] = useState<ExchangeId>('binance')
+  const [guia, setGuia] = useState<ExchangeId | null>(null)
 
   function handleFiles(list: FileList | null | undefined) {
     const files = [...(list ?? [])]
@@ -40,7 +38,6 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
   // «Ver guía» desde la cobertura: abre la guía en la pestaña de ese exchange.
   function verGuia(ex: ExchangeId) {
     setGuia(ex)
-    setGuiaAbierta(true)
     requestAnimationFrame(() => document.getElementById('guia-exportar')?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
   }
   function openPicker() {
@@ -54,7 +51,7 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
         tabIndex={loading ? -1 : 0}
         aria-label="Elegir o arrastrar uno o varios CSV de Binance o Bitvavo"
         aria-busy={loading}
-        className={`relative overflow-hidden border-2 border-dashed rounded-2xl px-6 py-14 text-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60
+        className={`relative overflow-hidden border-2 border-dashed rounded-2xl px-6 py-10 text-center transition-all cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60
           ${dragOver ? 'border-brand bg-brand/8 scale-[1.01] motion-reduce:scale-100' : 'border-border hover:border-fg-subtle hover:bg-overlay/2'}
           ${loading ? 'opacity-60 pointer-events-none' : ''}`}
         onClick={openPicker}
@@ -77,13 +74,12 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
             <span className={`mx-auto mb-4 grid place-items-center size-14 rounded-2xl transition-colors ${dragOver ? 'bg-brand text-white' : 'bg-brand/10 text-brand-ink'}`} aria-hidden="true">
               <Upload size={26} />
             </span>
-            <p className="text-fg font-semibold text-base">{dragOver ? 'Suelta los archivos' : seleccion.length > 0 ? 'Arrastra más archivos aquí' : 'Arrastra tus CSV aquí'}</p>
-            <p className="text-fg-subtle text-sm mt-1">o haz clic para elegirlos · uno o varios, de Binance y Bitvavo · reconocemos el exchange de cada uno</p>
-            <p className="text-fg-subtle text-xs mt-1">Binance: puedes añadir también el historial de retiradas para reconocer tus wallets</p>
-            <div className="flex items-center justify-center gap-4 mt-5 text-xs text-fg-muted flex-wrap">
+            <p className="text-fg font-semibold text-lg">{dragOver ? 'Suelta los archivos' : seleccion.length > 0 ? 'Arrastra más archivos aquí' : 'Arrastra tus CSV aquí'}</p>
+            <p className="text-fg-muted text-sm mt-1">o haz clic para elegirlos</p>
+            <div className="flex items-center justify-center gap-x-4 gap-y-1 mt-4 text-sm text-fg-muted flex-wrap">
               <span className="inline-flex items-center gap-1.5"><ExchangeBadge exchange="binance" /> Binance</span>
               <span className="inline-flex items-center gap-1.5"><ExchangeBadge exchange="bitvavo" /> Bitvavo</span>
-              <span className="text-fg-subtle inline-flex items-center gap-1"><FileText size={11} aria-hidden="true" /> .csv · máximo 10 MB</span>
+              <span>CSV, máximo 10 MB</span>
             </div>
           </>
         )}
@@ -105,15 +101,7 @@ export function UploadZone({ dragOver, loading, error, fileRef, onDragOver, onFi
       {/* Cobertura por exchange: tramos, huecos y lo pendiente hasta hoy (#328) */}
       <CoberturaPanel onVerGuia={verGuia} />
 
-      {/* Guía de exportación plegable */}
-      <div className={cardClasses('none', 'overflow-hidden')}>
-        <button type="button" onClick={() => setGuiaAbierta(o => !o)} aria-expanded={guiaAbierta} aria-controls="guia-exportar"
-          className="w-full flex items-center justify-between gap-3 px-4 py-3 text-sm text-fg-muted hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60">
-          ¿Cómo exporto mi historial?
-          <ChevronDown size={15} className={`transition-transform ${guiaAbierta ? 'rotate-180' : ''}`} aria-hidden="true" />
-        </button>
-        {guiaAbierta && <GuiaExportacion guia={guia} onCambiar={setGuia} />}
-      </div>
+      <GuiaExportacion abierta={guia} onCambiar={setGuia} />
     </div>
   )
 }

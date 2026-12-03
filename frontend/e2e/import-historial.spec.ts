@@ -14,7 +14,7 @@ const COBERTURA = [{
   exchange: 'binance', desde: '2025-01-05', hasta: '2025-06-30', tramos: [], huecos: [], pendiente: null,
   meses: [{ mes: '2025-01', n: 5 }, { mes: '2025-04', n: 5 }], retiradas: null,
   cuentas: [{ cuenta: 'Spot', desde: '2025-01', hasta: '2025-04', transacciones: 10, meses: [{ mes: '2025-01', n: 5 }, { mes: '2025-04', n: 5 }] }],
-  ultimaImportacion: '2026-01-10T10:00:00Z',
+  ultimaImportacion: new Date().toISOString(),
 }]
 
 test.beforeEach(async ({ page }) => {
@@ -23,12 +23,14 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/imports/cobertura', r => r.fulfill({ json: COBERTURA }))
 })
 
-test('el historial muestra nuevas, repetidas y avisos, y deshacer pide confirmación con recuentos', async ({ page }) => {
+test('el historial lista fecha, fichero, nuevas y repetidas; el detalle trae avisos y deshacer pide confirmación con recuentos', async ({ page }) => {
   await page.goto('/import')
   await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible()
-  const lista = page.getByText('sintetico-binance.csv').first()
-  await expect(lista).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('10 operaciones vigentes')).toBeVisible()
+  const fila = page.getByRole('button', { name: /^sintetico-binance\.csv, importado el / })
+  await expect(fila).toBeVisible({ timeout: 15_000 })
+  await expect(fila).toContainText('10')
+  await expect(fila).toContainText('4')
+  await fila.click()
   await expect(page.getByRole('list', { name: 'Avisos de sintetico-binance.csv' })).toContainText('4 filas omitidas')
   await expect(page.getByRole('link', { name: 'Ver operaciones' })).toBeVisible()
 
@@ -40,14 +42,22 @@ test('el historial muestra nuevas, repetidas y avisos, y deshacer pide confirmac
   await expect(dialogo).toHaveCount(0)
 })
 
-test('la cobertura detalla cuentas y meses, y la guía lleva esquemas propios y es accesible', async ({ page }) => {
+test('la cobertura da el estado y la rejilla de meses, el detalle trae las cuentas y la guía se despliega por exchange', async ({ page }) => {
   await page.goto('/import')
-  const cuentas = page.getByRole('list', { name: 'Cuentas de Binance' })
-  await expect(cuentas).toContainText('Spot', { timeout: 15_000 })
-  await expect(cuentas).toContainText('2 meses con actividad, 2 sin ella: feb 2025, mar 2025')
-  await page.getByRole('button', { name: '¿Cómo exporto mi historial?' }).click()
+  await expect(page.getByText('Al día')).toBeVisible({ timeout: 15_000 })
+  const rejilla = page.getByRole('table', { name: 'Cobertura de Binance por mes' })
+  await expect(rejilla).toBeVisible()
+  await expect(rejilla.getByText('ene 2025: con operaciones')).toBeAttached()
+  await expect(rejilla.getByText('feb 2025: cubierto, sin operaciones')).toBeAttached()
+  await page.getByRole('button', { name: 'Ver detalle' }).click()
+  await expect(page.getByRole('list', { name: 'Cuentas de Binance' })).toContainText('Spot')
+
   const guia = page.locator('#guia-exportar')
-  await expect(guia.locator('svg[width="120"][aria-hidden="true"]')).toHaveCount(9)
+  await expect(guia.locator('svg[width="120"]')).toHaveCount(0)
+  await guia.getByRole('button', { name: 'Binance' }).click()
+  await expect(guia.locator('svg[width="120"]')).toHaveCount(9)
+  await guia.getByRole('button', { name: 'Bitvavo' }).click()
+  await expect(guia.locator('svg[width="120"]')).toHaveCount(4)
   await expect(guia.locator('img')).toHaveCount(0)
   const r = await (await axeEstable(page)).withTags(WCAG).analyze()
   expect(r.violations).toEqual([])

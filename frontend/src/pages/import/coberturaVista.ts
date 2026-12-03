@@ -96,11 +96,12 @@ export function etiquetaMes(mes: string): string {
   return `${corto} ${a}`
 }
 
-/** Resumen de meses: «14 meses con actividad, 2 sin: mar 2026, abr 2026». */
+/** Resumen de meses: «14 meses con actividad, sin ella: mar 2026, abr 2026» (hasta 3; si hay más, solo el recuento). */
 export function textoMeses(meses: readonly { mes: string }[]): string {
   const sin = mesesSinActividad(meses)
   const con = `${meses.length} ${meses.length === 1 ? 'mes con actividad' : 'meses con actividad'}`
-  return sin.length === 0 ? con : `${con}, ${sin.length} sin ella: ${sin.map(etiquetaMes).join(', ')}`
+  if (sin.length === 0) return con
+  return sin.length <= 3 ? `${con}, sin ella: ${sin.map(etiquetaMes).join(', ')}` : `${con}, ${sin.length} sin ella`
 }
 
 /** Días tras los cuales se aconseja volver a importar (#549). */
