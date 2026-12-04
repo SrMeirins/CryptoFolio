@@ -7,11 +7,13 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // POST /manual/preview no tenía NINGÚN test propio. getHistoricalPriceEur se
 // mockea para controlar el precio exacto y verificar la aritmética del
 // preview sin depender de red.
-const { getHistoricalPriceEurMock } = vi.hoisted(() => ({
-  getHistoricalPriceEurMock: vi.fn(() => Promise.resolve(100)),
+const { precioMock } = vi.hoisted(() => ({
+  precioMock: vi.fn(() => Promise.resolve(100)),
 }));
 vi.mock('../../modules/prices/binance', () => ({
-  getHistoricalPriceEur: getHistoricalPriceEurMock,
+  getHistoricalPriceEur: precioMock,
+  // La vista previa consulta sin registrar símbolos desconocidos (#551).
+  lookupHistoricalPriceEur: precioMock,
 }));
 
 let testDb: TestDatabase;
@@ -52,22 +54,30 @@ describe('POST /api/transactions/manual/preview', () => {
     expect(res.body.warnings.some((w: string) => w.includes('fecha introducida es futura'))).toBe(true);
   });
 
-  it('FORK nunca consulta precio histórico (coste 0 por ley)', async () => {
-    getHistoricalPriceEurMock.mockClear();
+  it('valida el cuerpo con el esquema de la operación (#551): 400 con una cantidad no numérica', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send({
-      operationType: 'FORK', asset: 'BTC', amount: 1, timestamp: '2024-01-01T00:00:00.000Z',
+      operationType: 'SELL', asset: 'BTC', amount: 'abc', timestamp: '2024-01-01T00:00:00.000Z',
     });
-    expect(res.body.priceEur).toBeNull();
-    expect(getHistoricalPriceEurMock).not.toHaveBeenCalled();
-    expect(res.body.newLot).toEqual({ asset: 'BTC', quantity: 1, costBasisEur: 0, pricePerUnit: 0 });
+    expect(res.status).toBe(400);
   });
 
-  it('BUY sin lotes previos: newLot con el coste estimado al precio histórico mockeado', async () => {
+  it('FORK sin precio histórico (coste 0 por ley)', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send({
-      operationType: 'BUY', asset: 'ETH', amount: 2, timestamp: '2024-01-01T00:00:00.000Z',
+      operationType: 'FORK', asset: 'BTC', amount: 1, wallet_id: walletId, timestamp: '2024-01-01T00:00:00.000Z',
+    });
+    expect(res.body.priceEur).toBeNull();
+    expect(res.body.efecto.lotesNuevos).toEqual([{ asset: 'BTC', cantidad: 1, costeBaseEur: 0, precioUnidadEur: 0 }]);
+    // Ya no se devuelve la aproximación heredada (#551).
+    expect(res.body).not.toHaveProperty('newLot');
+    expect(res.body).not.toHaveProperty('affectedLots');
+  });
+
+  it('BUY sin lotes previos: el lote nuevo del motor al precio histórico mockeado', async () => {
+    const res = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'BUY', asset: 'ETH', amount: 2, wallet_id: walletId, timestamp: '2024-01-01T00:00:00.000Z',
     });
     expect(res.body.priceEur).toBe(100);
-    expect(res.body.newLot).toEqual({ asset: 'ETH', quantity: 2, costBasisEur: 200, pricePerUnit: 100 });
+    expect(res.body.efecto.lotesNuevos[0]).toMatchObject({ asset: 'ETH', cantidad: 2, costeBaseEur: 200 });
   });
 
   it('SELL con lote abierto: estima la ganancia/pérdida consumiendo ese lote', async () => {
@@ -85,8 +95,8 @@ describe('POST /api/transactions/manual/preview', () => {
       timestamp: '2024-02-01T00:00:00.000Z',
     });
 
-    expect(res.body.affectedLots).toHaveLength(1);
-    expect(res.body.affectedLots[0].consumed).toBe(4);
+    expect(res.body.efecto.consumos).toHaveLength(1);
+    expect(res.body.efecto.consumos[0].cantidad).toBe(4);
     // coste consumido = 100 * (4/10) = 40; ganancia = 60 - 40 = 20
     expect(res.body.estimatedGainLoss).toBeCloseTo(20, 6);
   });
@@ -99,13 +109,35 @@ describe('POST /api/transactions/manual/preview', () => {
     expect(res.body.warnings.some((w: string) => w.includes('Lotes insuficientes'))).toBe(true);
   });
 
-  it('TRANSFER_INTERNAL con origen y destino iguales avisa, sin mover lotes', async () => {
+  it('el déficit es el de la fecha de la operación, no el de hoy (#551)', async () => {
+    // Antes de la compra del 2024-01-01 no había SOL: falta aunque hoy haya lotes.
+    const antes = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'SELL', asset: 'SOL', amount: 4, wallet_id: walletId, costAsset: 'EUR', costAmount: 60,
+      timestamp: '2023-06-01T00:00:00.000Z',
+    });
+    expect(antes.body.warnings.some((w: string) => w.includes('Lotes insuficientes'))).toBe(true);
+    // Con una venta posterior que hoy agota los lotes, una anterior con saldo en su fecha no avisa.
+    await pool.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, wallet_id)
+       VALUES ('SELL', '2024-03-01T00:00:00Z', 'SOL', 10, 10, 'EUR', 150, $1)`,
+      [walletId]
+    );
+    const { runFifoEngine } = await import('../../modules/fifo/engine');
+    await runFifoEngine();
+    const enFecha = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'SELL', asset: 'SOL', amount: 4, wallet_id: walletId, costAsset: 'EUR', costAmount: 60,
+      timestamp: '2024-02-01T00:00:00.000Z',
+    });
+    expect(enFecha.body.warnings.some((w: string) => w.includes('Lotes insuficientes'))).toBe(false);
+  });
+
+  it('TRANSFER_INTERNAL con origen y destino iguales: sin simular y con el motivo', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send({
       operationType: 'TRANSFER_INTERNAL', asset: 'SOL', amount: 1,
       wallet_id: walletId, destinationWalletId: walletId,
       timestamp: '2024-02-01T00:00:00.000Z',
     });
-    expect(res.body.warnings.some((w: string) => w.includes('mismo'))).toBe(true);
-    expect(res.body.transferLots).toEqual([]);
+    expect(res.body.efecto).toBeNull();
+    expect(res.body.motivoSinEfecto).toMatch(/misma/);
   });
 });

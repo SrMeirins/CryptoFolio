@@ -25,14 +25,14 @@ for (const ruta of ['/', '/portfolio', '/fiscal']) {
     const vacio = page.getByText('Aún no hay operaciones')
     await expect(vacio).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: 'Importar' })).toHaveAttribute('href', '/import')
-    await expect(page.getByRole('button', { name: 'Añadir a mano' })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button', { name: /^Nueva operación/ })).toBeVisible()
   })
 }
 
-test('«Añadir a mano» abre el diálogo en el sitio y Escape lo cierra', async ({ page }) => {
+test('«Nueva operación» abre el diálogo en el sitio y Escape lo cierra', async ({ page }) => {
   await baseVacia(page)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Añadir a mano' }).click()
+  await page.getByRole('main').getByRole('button', { name: /^Nueva operación/ }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
   await page.keyboard.press('Escape')

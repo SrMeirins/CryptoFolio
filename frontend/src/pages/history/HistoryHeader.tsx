@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Download, Plus } from 'lucide-react'
+import { NuevaOperacionButton } from '../../components/nuevaOperacion/NuevaOperacionButton'
+import { Download } from 'lucide-react'
 import type { TransactionFlows } from '../../api/portfolio'
 import { PageHeader, Skeleton, buttonClasses, Hint, TextTooltip } from '../../components/ui'
 import { navIcon } from '../../constants/navigation'
@@ -12,7 +13,7 @@ import { formatBalance } from './balance/balanceFormat'
  * operaciones que se exportarán (CSV de todo lo filtrado), «Nueva operación»
  * y el menú «Más». Las vistas guardadas van en pestañas bajo la cabecera.
  */
-export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, onExport, onNew, currentBalance }: {
+export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, onExport, currentBalance }: {
   loaded: boolean
   total: number
   filtered: boolean
@@ -21,7 +22,6 @@ export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, 
   /** Menú «Más» (#552). */
   menu: ReactNode
   onExport: () => void
-  onNew: () => void
   /** Saldo actual del activo filtrado (#380); de la wallet si se filtra una. */
   currentBalance?: { amount: number; asset: string; wallet: boolean } | null
 }) {
@@ -53,9 +53,7 @@ export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, 
             <Download size={13} aria-hidden="true" /><span className="max-sm:sr-only">Exportar</span>{total > 0 && <span className="mono text-fg-subtle max-sm:hidden">({formatNumber(total, 0)})</span>}
           </button>
         </Hint>
-        <button type="button" onClick={onNew} className={buttonClasses('primary', 'sm', 'flex gap-1.5 max-sm:flex-1')}>
-          <Plus size={14} aria-hidden="true" /> Nueva operación
-        </button>
+        <NuevaOperacionButton className="max-sm:flex-1" />
         {menu}
       </>}
     />

@@ -1,0 +1,100 @@
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import request from 'supertest';
+import { Pool } from 'pg';
+import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+
+// «Nueva operación» (#551): el efecto fiscal estimado en el preview es el del
+// motor FIFO real (se ejecuta y se deshace), y la validación del servidor
+// rechaza cantidades no positivas, fechas inválidas y activos que no existen.
+
+vi.mock('../../modules/prices/binance', () => ({
+  getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
+}));
+
+let testDb: TestDatabase;
+let pool: Pool;
+let app: import('express').Express;
+let walletId: string;
+
+const venta = (extra: Record<string, unknown> = {}) => ({
+  operationType: 'SELL', asset: 'BTC', amount: 0.5, costAsset: 'EUR', costAmount: 8000,
+  wallet_id: walletId, timestamp: '2024-01-01T12:00:00.000Z', ...extra,
+});
+
+describe('Nueva operación: simulación y validación (#551)', () => {
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    process.env.DATABASE_URL = testDb.connectionString;
+    pool = new Pool({ connectionString: testDb.connectionString });
+    walletId = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet simulación', 'hardware') RETURNING id`)).rows[0].id;
+    app = (await import('../../app')).default;
+    // Compra de 1 BTC por 10.000 EUR: la base de coste de la venta de abajo.
+    const compra = await request(app).post('/api/transactions/manual').send({
+      operationType: 'BUY', asset: 'BTC', amount: 1, costAsset: 'EUR', costAmount: 10000,
+      wallet_id: walletId, timestamp: '2023-01-01T12:00:00.000Z',
+    });
+    expect(compra.status).toBe(200);
+  });
+
+  afterAll(async () => {
+    await pool.end();
+    if (testDb) await testDb.teardown();
+  });
+
+  it('el efecto fiscal estimado coincide con el que da el motor tras guardar', async () => {
+    const preview = await request(app).post('/api/transactions/manual/preview').send(venta());
+    expect(preview.status).toBe(200);
+    expect(preview.body.estimatedGainLoss).toBeCloseTo(3000, 6);
+
+    const guardada = await request(app).post('/api/transactions/manual').send(venta());
+    expect(guardada.status).toBe(200);
+    const real = await pool.query(
+      `SELECT SUM(c.gain_loss_eur) AS g FROM fifo_lot_consumptions c
+       JOIN transactions t ON t.id = c.consuming_transaction_id WHERE t.operation_type = 'SELL'`);
+    expect(Number(real.rows[0].g)).toBeCloseTo(preview.body.estimatedGainLoss, 6);
+  });
+
+  it('la simulación no deja rastro: ni transacciones ni lotes nuevos', async () => {
+    const antes = await pool.query(`SELECT (SELECT COUNT(*) FROM transactions) AS t, (SELECT COUNT(*) FROM fifo_lot_consumptions) AS c`);
+    await request(app).post('/api/transactions/manual/preview').send(venta({ amount: 0.1, costAmount: 1000 }));
+    const despues = await pool.query(`SELECT (SELECT COUNT(*) FROM transactions) AS t, (SELECT COUNT(*) FROM fifo_lot_consumptions) AS c`);
+    expect(despues.rows[0]).toEqual(antes.rows[0]);
+  });
+
+  it('al editar, el preview retira la operación original antes de simular', async () => {
+    const id = (await pool.query(`SELECT id FROM transactions WHERE operation_type = 'SELL'`)).rows[0].id;
+    const preview = await request(app).post('/api/transactions/manual/preview').send(venta({ editId: id, costAmount: 9000 }));
+    expect(preview.body.estimatedGainLoss).toBeCloseTo(4000, 6);
+  });
+
+  it('con datos a medias el preview responde sin efecto (no 500)', async () => {
+    const res = await request(app).post('/api/transactions/manual/preview').send({ operationType: 'SELL', timestamp: '2024-01-01T00:00:00.000Z' });
+    expect(res.status).toBe(200);
+    expect(res.body.efecto).toBeNull();
+  });
+
+  it.each([
+    ['cantidad cero', { amount: 0 }],
+    ['cantidad negativa', { amount: -1 }],
+    ['fecha inválida', { timestamp: 'ayer por la tarde' }],
+    ['coste negativo', { costAmount: -5 }],
+    ['símbolo con caracteres raros', { asset: 'BTC; DROP TABLE' }],
+  ])('POST /manual rechaza con 400: %s', async (_nombre, cambio) => {
+    const res = await request(app).post('/api/transactions/manual').send(venta(cambio));
+    expect(res.status).toBe(400);
+  });
+
+  it('POST /manual rechaza vender un activo que no existe en la cartera', async () => {
+    const res = await request(app).post('/api/transactions/manual').send(venta({ asset: 'ZZZ' }));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('ZZZ');
+  });
+
+  it('una compra de un activo nuevo sí se permite', async () => {
+    const res = await request(app).post('/api/transactions/manual').send({
+      operationType: 'BUY', asset: 'NEWCOIN', amount: 5, costAsset: 'EUR', costAmount: 50,
+      wallet_id: walletId, timestamp: '2024-02-01T12:00:00.000Z',
+    });
+    expect(res.status).toBe(200);
+  });
+});

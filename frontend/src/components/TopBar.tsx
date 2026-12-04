@@ -11,6 +11,9 @@ import { useNavStore } from '../store/navStore'
 import { ShortcutsPanel } from './ShortcutsPanel'
 import { useShortcutsKey } from '../hooks/useShortcutsKey'
 import { useShortcutsStore } from '../store/shortcutsStore'
+import { useNuevaOperacionKey } from '../hooks/useNuevaOperacionKey'
+import { NuevaOperacionHost } from './NuevaOperacionHost'
+import { NuevaOperacionIcono } from './nuevaOperacion/NuevaOperacionButton'
 
 // Barra superior (#200): 64 px, igual que la cabecera de la barra lateral, para
 // que sus bordes inferiores coincidan. Solo estado, moneda, tema y avisos.
@@ -23,6 +26,7 @@ export function TopBar() {
   const [vistaOpen, setVistaOpen] = useState(false)
   const setShortcutsOpen = useShortcutsStore(s => s.setOpen)
   useShortcutsKey()
+  useNuevaOperacionKey()
   const vistaRef = useRef<HTMLButtonElement>(null)
 
   return (
@@ -33,6 +37,7 @@ export function TopBar() {
           <Menu size={18} aria-hidden="true" />
         </button>
       )}
+      <NuevaOperacionIcono />
       <StatusIndicator />
       {narrow ? (
         <>
@@ -54,9 +59,11 @@ export function TopBar() {
       )}
       <PrivacyToggle />
       {/* Atajos de teclado (#535): también con «?» en cualquier pantalla. */}
-      <IconButton label="Atajos de teclado" icon={<Keyboard size={16} aria-hidden="true" />} aria-keyshortcuts="?" onClick={() => setShortcutsOpen(true)} />
+      {/* Sin teclado físico no hace falta: en pantallas estrechas el espacio es para el menú y «Nueva operación». */}
+      <span className="max-sm:hidden inline-flex"><IconButton label="Atajos de teclado" icon={<Keyboard size={16} aria-hidden="true" />} aria-keyshortcuts="?" onClick={() => setShortcutsOpen(true)} /></span>
       <NotificationsBell />
       <ShortcutsPanel />
+      <NuevaOperacionHost />
     </div>
   )
 }

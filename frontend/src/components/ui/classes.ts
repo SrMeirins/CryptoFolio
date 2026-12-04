@@ -5,7 +5,7 @@
 import { twMerge } from 'tailwind-merge'
 
 // ── Button ──
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'accion'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 const BASE = 'inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors '
   + 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:cursor-not-allowed'
@@ -15,6 +15,8 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ghost: 'text-fg-muted hover:text-fg hover:bg-overlay/5',
   danger: 'bg-negative text-on-negative hover:bg-negative/90',
   success: 'bg-positive text-on-positive hover:bg-positive/90',
+  // Acción principal de «Nueva operación» (#551): morado de acento, el mismo en todos sus accesos.
+  accion: 'bg-accion text-on-accion hover:bg-accion/90',
 }
 const SIZES: Record<ButtonSize, string> = {
   sm: 'px-3 py-1.5 text-xs',

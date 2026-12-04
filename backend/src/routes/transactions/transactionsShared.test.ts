@@ -59,6 +59,11 @@ describe('resolveFinalPricePerUnit', () => {
     expect(result).toBe(42000);
   });
 
+  it('sin precio en ninguna fuente (0), devuelve null y no un precio cero (#677)', async () => {
+    getHistoricalPriceEurMock.mockResolvedValueOnce(0);
+    expect(await resolveFinalPricePerUnit('BUY', null, 'NUEVO', '2024-01-01')).toBeNull();
+  });
+
   it('si el histórico falla, devuelve null sin lanzar', async () => {
     getHistoricalPriceEurMock.mockRejectedValueOnce(new Error('sin red'));
     const result = await resolveFinalPricePerUnit('BUY', null, 'BTC', '2024-01-01');

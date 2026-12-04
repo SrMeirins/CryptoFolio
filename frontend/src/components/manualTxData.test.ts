@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { amountNetFor, editFormType, savedOperationType } from './manualTxData'
+import { amountNetFor, buildTxData, camposDelTipo, textoPerdida, editFormType, savedOperationType } from './manualTxData'
+import type { Transaction } from '../api/portfolio'
 
 // Neto al editar (#378): editar sin cambiar la cantidad no altera el neto de
 // una importada con la comisión descontada (antes se igualaba a la cantidad).
@@ -54,5 +55,111 @@ describe('editFormType y savedOperationType (#394)', () => {
     expect(savedOperationType('BUY_FIAT', tx('BUY', 'USDT'))).toBe('BUY_FIAT')
     expect(savedOperationType('AIRDROP', tx('BUY', 'EUR'))).toBe('AIRDROP')
     expect(savedOperationType('BUY_FIAT')).toBe('BUY_FIAT')
+  })
+})
+
+describe('hash de la transacción (#551)', () => {
+  const original = { operation_type: 'AIRDROP', cost_asset: null, amount: 1, amount_net: 1, tx_hash: 'abc123' } as unknown as Transaction
+  const campos = (tx_hash?: string) => ({ operationTypeId: 'AIRDROP', fields: { asset: 'ETH', amount: 1, from_wallet: 'w', timestamp: '2024-01-01T00:00:00Z', ...(tx_hash === undefined ? {} : { tx_hash }) } })
+  it('al crear lo envía, y vacío envía null', () => {
+    expect(buildTxData(campos('0xAB'), undefined).txHash).toBe('0xAB')
+    expect(buildTxData(campos(''), undefined).txHash).toBeNull()
+  })
+  it('sin campo de hash no lo envía', () => {
+    expect(buildTxData(campos(), undefined).txHash).toBeUndefined()
+  })
+  it('al editar sin tocarlo no lo envía, aunque sea atípico; si cambia, sí; si se vacía, lo borra', () => {
+    expect(buildTxData(campos('abc123'), original).txHash).toBeUndefined()
+    expect(buildTxData(campos('nuevo'), original).txHash).toBe('nuevo')
+    expect(buildTxData(campos(''), original).txHash).toBeNull()
+  })
+})
+
+describe('textoPerdida (#551)', () => {
+  const eur = (v: number) => `${v < 0 ? '-' : ''}${Math.abs(v)} €`
+  it('un solo signo, venga la pérdida en positivo o en negativo', () => {
+    expect(textoPerdida(-297, eur)).toBe('-297 €')
+    expect(textoPerdida(297, eur)).toBe('-297 €')
+  })
+})
+
+// Traspaso, retirada y activo del catálogo (#676, #677). Datos sintéticos.
+describe('traspaso y retirada (#676)', () => {
+  const base = { timestamp: '2024-03-01T10:00:00.000Z', from_wallet: 'w-a', asset: 'BTC', amount: 0.4 }
+
+  it('el traspaso se guarda como WITHDRAW con destino y la comisión en el mismo activo, como los importadores', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, to_wallet: 'w-b', fee_amount: 0.001 } })
+    expect(d).toMatchObject({ operationType: 'WITHDRAW', asset: 'BTC', amount: 0.4, amountNet: 0.4, feeAsset: 'BTC', feeAmount: 0.001, wallet_id: 'w-a', destinationWalletId: 'w-b' })
+    expect(d).not.toHaveProperty('destinoExterno')
+  })
+
+  it('la comisión va en el activo del traspaso aunque quedara otro de antes (el motor solo usa esa)', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, asset: 'BTC', to_wallet: 'w-b', fee_asset: 'XRP', fee_amount: 0.001 } })
+    expect(d).toMatchObject({ feeAsset: 'BTC', feeAmount: 0.001 })
+  })
+
+  it('sin comisión no envía activo de comisión', () => {
+    const d = buildTxData({ operationTypeId: 'TRANSFER', fields: { ...base, to_wallet: 'w-b' } })
+    expect(d).toMatchObject({ feeAsset: null, feeAmount: null })
+  })
+
+  it('una retirada a una wallet externa lo pide al servidor sin id', () => {
+    const d = buildTxData({ operationTypeId: 'WITHDRAW', fields: { ...base, to_wallet: '__externa__' } })
+    expect(d).toMatchObject({ operationType: 'WITHDRAW', destinationWalletId: null, destinoExterno: true })
+  })
+
+  it('al editar, un retiro a una wallet propia se abre como traspaso y se guarda como WITHDRAW', () => {
+    const tx = { operation_type: 'WITHDRAW', cost_asset: null, destination_wallet_id: 'w-b', destination_wallet_name: 'Tangem' }
+    expect(editFormType(tx)).toBe('TRANSFER')
+    expect(savedOperationType('TRANSFER', tx)).toBe('WITHDRAW')
+    expect(editFormType({ ...tx, destination_wallet_name: 'Wallets externas' })).toBe('WITHDRAW')
+  })
+
+  it('depósito y retirada de EUR envían EUR como activo', () => {
+    expect(buildTxData({ operationTypeId: 'DEPOSIT_FIAT', fields: { timestamp: base.timestamp, from_wallet: 'w-a', amount: 1000 } })).toMatchObject({ asset: 'EUR', amount: 1000 })
+  })
+})
+
+describe('camposDelTipo (#676)', () => {
+  const traspaso = { fields: [{ name: 'from_wallet' }, { name: 'to_wallet' }, { name: 'asset' }, { name: 'amount' }] }
+  const compra = { fields: [{ name: 'from_wallet' }, { name: 'asset' }, { name: 'amount' }, { name: 'cost_amount' }] }
+
+  it('quita el destino y la comisión que quedaron de otro tipo elegido antes', () => {
+    expect(camposDelTipo(compra, { from_wallet: 'a', to_wallet: 'b', fee_amount: 1, asset: 'BTC' })).toEqual({ from_wallet: 'a', asset: 'BTC' })
+    expect(camposDelTipo(traspaso, { from_wallet: 'a', to_wallet: 'b' })).toEqual({ from_wallet: 'a', to_wallet: 'b' })
+  })
+
+  it('sin nada que quitar devuelve los mismos campos (quien los use para enviar debe copiarlos)', () => {
+    const campos = { from_wallet: 'a' }
+    expect(camposDelTipo(traspaso, campos)).toBe(campos)
+  })
+
+  it('al editar solo quita el destino: lo demás puede venir del importador', () => {
+    expect(camposDelTipo(compra, { to_wallet: 'b', price_eur: 3, fee_amount: 1 }, true)).toEqual({ price_eur: 3, fee_amount: 1 })
+  })
+})
+
+describe('activo del catálogo (#677)', () => {
+  const fields = { timestamp: '2024-05-01T10:00:00.000Z', from_wallet: 'w-a', asset: 'MNV', amount: 100, activo_catalogo: { id: 'moneda-nueva', symbol: 'MNV', name: 'Moneda Nueva' } }
+
+  it('se envía con su id y nombre mientras sea el activo elegido', () => {
+    expect(buildTxData({ operationTypeId: 'BUY_FIAT', fields })).toMatchObject({ activoCatalogo: { id: 'moneda-nueva', name: 'Moneda Nueva' } })
+  })
+
+  it('si luego se elige otro activo, no se envía', () => {
+    expect(buildTxData({ operationTypeId: 'BUY_FIAT', fields: { ...fields, asset: 'BTC' } })).not.toHaveProperty('activoCatalogo')
+  })
+})
+
+// Al editar, las cantidades de la API llegan con 18 decimales: el campo muestra el número (#551).
+describe('txToInitialValues: cantidades como número (#551)', () => {
+  it('«123.000000000000000000» se carga como 123', async () => {
+    const { txToInitialValues } = await import('./manualTxData')
+    const tx = { operation_type: 'DEPOSIT_FIAT', timestamp: '2026-01-01T00:00:00Z', asset: 'EUR', amount: '123.000000000000000000', cost_asset: null, cost_amount: null,
+      price_per_unit: null, fee_asset: null, fee_amount: '0.500000000000000000', wallet_id: 'w', destination_wallet_id: null, notes: null, tx_hash: null } as unknown as Parameters<typeof txToInitialValues>[0]
+    const f = txToInitialValues(tx).fields
+    expect(f.amount).toBe(123)
+    expect(f.fee_amount).toBe(0.5)
+    expect(f.cost_amount).toBeUndefined()
   })
 })

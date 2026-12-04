@@ -137,6 +137,21 @@ export async function lookupHistoricalPriceEur(symbol: string, date: Date): Prom
   return getHistoricalPriceEur(symbol, date);
 }
 
+/**
+ * Precio de un día con su fuente (#551), para mostrarlo al registrar una
+ * operación. Misma consulta sin efectos para símbolos desconocidos que
+ * `lookupHistoricalPriceEur`; null si no hay precio (nunca 0). La fuente sale
+ * de la caché de precios, donde la anota quien lo obtiene.
+ */
+export async function lookupHistoricalPrice(symbol: string, date: Date): Promise<{ price: number; source: string; date: string } | null> {
+  const price = await lookupHistoricalPriceEur(symbol, date);
+  if (!(price > 0)) return null;
+  const day = date.toISOString().slice(0, 10);
+  if (symbol === 'EUR') return { price, source: 'fiat', date: day };
+  const row = await db.query('SELECT source FROM price_cache WHERE asset = $1 AND price_date = $2', [PRICE_ALIASES[symbol] ?? symbol, day]);
+  return { price, source: (row.rows[0]?.source as string | undefined) ?? 'binance', date: day };
+}
+
 async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<number> {
   const dateStr = date.toISOString().slice(0, 10);
   const key = `${symbol}|${dateStr}`;

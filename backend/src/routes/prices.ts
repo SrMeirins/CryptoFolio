@@ -3,11 +3,15 @@ import { z } from 'zod';
 import {
   getAllLivePrices, onPriceUpdate, offPriceUpdate,
   getAllOpen24Prices, onOpen24Update, offOpen24Update, getFeedStatus,
-  lookupHistoricalPriceEur,
+  lookupHistoricalPrice,
 } from '../modules/prices/binance';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import { sendInternalError } from '../middleware/errorHandler';
+import {
+  buscarEnCatalogo, consultaCatalogoSchema, idCoinGeckoSchema, precioDelCatalogo,
+  CatalogoNoDisponible, DemasiadasBusquedas,
+} from '../modules/prices/catalogoCoinGecko';
 
 const router = Router();
 
@@ -37,6 +41,8 @@ const historicalQuerySchema = z.object({
         && parsed.toISOString().startsWith(d)   // descarta fechas inexistentes (2025-02-30)
         && parsed.getTime() <= Date.now();
     }),
+  // Activo elegido en el catálogo (#677) que la app aún no conoce: su precio se busca por su id.
+  coingeckoId: idCoinGeckoSchema.optional(),
 });
 
 // GET /api/prices/historical?asset=XRP&date=2025-04-09
@@ -46,13 +52,46 @@ router.get('/historical', async (req, res) => {
     res.status(400).json({ error: 'Parámetros inválidos: asset (1-20 caracteres alfanuméricos) y date (YYYY-MM-DD, no futura) son obligatorios' });
     return;
   }
-  const { asset, date } = parsed.data;
+  const { asset, date, coingeckoId } = parsed.data;
 
   try {
-    const price = await lookupHistoricalPriceEur(asset, new Date(`${date}T00:00:00.000Z`));
-    res.json({ asset, date, price_eur: price });
+    // price_eur es null si ningún origen tiene el precio del día: nunca 0 (#551).
+    // Con un activo del catálogo se usa su id: otro activo puede tener el mismo símbolo.
+    if (coingeckoId) {
+      const precio = await precioDelCatalogo(coingeckoId, date);
+      res.json({ asset, date, price_eur: precio, source: precio ? 'coingecko' : null });
+      return;
+    }
+    const found = await lookupHistoricalPrice(asset, new Date(`${date}T00:00:00.000Z`));
+    res.json({ asset, date, price_eur: found?.price ?? null, source: found?.source ?? null });
   } catch (e) {
     sendInternalError(res, e, 'GET /api/prices/historical');
+  }
+});
+
+// GET /api/prices/catalogo?q=pepe (#677)
+// Busca activos en el catálogo de CoinGecko: solo por una acción explícita en
+// «Nueva operación», nunca al teclear. No escribe nada en la base de datos.
+router.get('/catalogo', async (req: Request, res: Response) => {
+  const q = consultaCatalogoSchema.safeParse(req.query.q);
+  if (!q.success) {
+    res.status(400).json({ error: q.error.issues[0]?.message ?? 'Búsqueda no válida' });
+    return;
+  }
+  try {
+    res.json({ resultados: await buscarEnCatalogo(q.data) });
+  } catch (e) {
+    if (e instanceof DemasiadasBusquedas) {
+      res.setHeader('Retry-After', String(e.esperaSeg));
+      res.status(429).json({ error: `Demasiadas búsquedas seguidas. Espera ${e.esperaSeg} s o escribe el símbolo a mano.` });
+      return;
+    }
+    if (e instanceof CatalogoNoDisponible) {
+      console.warn('[WARN] GET /api/prices/catalogo: CoinGecko no responde:', e.message);
+      res.status(503).json({ error: 'El catálogo de CoinGecko no responde ahora. Inténtalo más tarde o escribe el símbolo a mano.' });
+      return;
+    }
+    sendInternalError(res, e, 'GET /api/prices/catalogo');
   }
 });
 

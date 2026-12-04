@@ -1,16 +1,20 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  TrendingUp, TrendingDown, ArrowLeftRight, Coins, Receipt, Settings,
-  ChevronRight, ChevronLeft, ChevronDown, Info, AlertCircle, CheckCircle, X, Zap,
-} from 'lucide-react'
-import { portfolioApi, type OperationType, type CatalogData } from '../api/portfolio'
-import { DynamicField } from './DynamicField'
-import { WalletLabel } from './WalletPicker'
+import { ChevronRight, ChevronLeft, CheckCircle, X } from 'lucide-react'
+import { portfolioApi, type OperationType, type CatalogData, type Transaction } from '../api/portfolio'
 import { buildInitialFields } from '../utils/operationWizardFields'
-import { T } from '../utils/colors'
 import { buttonClasses, iconButtonClasses, Skeleton, SkeletonGroup, QueryError } from './ui'
-import { formatNumber } from '../utils/format'
+import { TypeStep } from './nuevaOperacion/TypeStep'
+import { FieldsStep } from './nuevaOperacion/FieldsStep'
+import { useSimulacion } from './nuevaOperacion/useSimulacion'
+import { guardarReciente, campoDeSalida, FIAT_CON_IMPORTE } from './nuevaOperacion/tiposOperacion'
+import { camposRecordados } from './nuevaOperacion/recordar'
+import { camposDelTipo, DESTINO_EXTERNO, type ActivoDelCatalogo } from './manualTxData'
+import { useWalletsQuery } from '../hooks/useWallets'
+import { devueltoDe, hashValido } from './nuevaOperacion/activos'
+import { diaUtc, nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
+import { TACTIL } from './nuevaOperacion/estilos'
+import { filasDe } from './nuevaOperacion/bloques'
 
 interface OperationWizardProps {
   unknownOperation?: {
@@ -24,6 +28,10 @@ interface OperationWizardProps {
   titleId?: string
   /** Aviso bajo el título (p. ej. al editar una importada, #378). */
   notice?: ReactNode
+  /** Operación que se edita: la simulación del efecto fiscal la retira antes de calcular (#551). */
+  original?: Transaction
+  /** Avisa de si hay algo escrito que se perdería al cerrar (#551). */
+  onCambios?: (hay: boolean) => void
 }
 
 export interface WizardResult {
@@ -31,37 +39,6 @@ export interface WizardResult {
   fields: Record<string, unknown>
   applyToAll?: boolean
 }
-
-// ── Constantes visuales ────────────────────────────────────────────────────
-const CATEGORY_ICONS: Record<string, React.ReactNode> = {
-  ACQUISITION:  <TrendingUp   size={14} />,
-  DISPOSITION:  <TrendingDown size={14} />,
-  MOVEMENT:     <ArrowLeftRight size={14} />,
-  INCOME:       <Coins        size={14} />,
-  FEE:          <Receipt      size={14} />,
-  SPECIAL:      <Settings     size={14} />,
-}
-
-const CATEGORY_COLORS: Record<string, string> = {
-  ACQUISITION: T.positive,
-  DISPOSITION: T.negative,
-  MOVEMENT:    T.brand,
-  INCOME:      T.purple,
-  FEE:         T.info,
-  SPECIAL:     T.muted,
-}
-
-// Mismos tonos que badgeClasses (#199); antes el gris era bg-overlay/50 y
-// quedaba casi blanco con texto claro en el tema oscuro.
-const BADGE_COLORS: Record<string, string> = {
-  green: 'bg-positive/12 text-positive-ink',
-  red:   'bg-negative/12 text-negative-ink',
-  blue:  'bg-brand/12 text-brand-ink',
-  gray:  'bg-overlay/8 text-fg-muted',
-  amber: 'bg-warning/12 text-warning-ink',
-}
-
-const CATEGORIES_ORDER = ['ACQUISITION', 'DISPOSITION', 'INCOME', 'MOVEMENT', 'FEE', 'SPECIAL']
 
 // ── Componente principal ───────────────────────────────────────────────────
 // Espera al catálogo y monta el formulario solo cuando está disponible.
@@ -82,394 +59,281 @@ export function OperationWizard(props: OperationWizardProps) {
   return <OperationWizardForm {...props} catalog={catalog} />
 }
 
-function OperationWizardForm({ catalog, unknownOperation, initialValues, onComplete, onCancel, titleId, notice }: OperationWizardProps & { catalog: CatalogData }) {
+function OperationWizardForm({ catalog, unknownOperation, initialValues, onComplete, onCancel, titleId, notice, original, onCambios }: OperationWizardProps & { catalog: CatalogData }) {
   // Modo edición: tipo y campos precargados desde initialValues. Si el tipo
   // no tiene formulario, se empieza en «Tipo» sin perder los campos (#394).
   const initialType = initialValues
     ? catalog.operations.find(op => op.id === initialValues.operationTypeId) ?? null
     : null
-  const [step, setStep]                 = useState<'type' | 'fields' | 'confirm'>(initialType ? 'fields' : 'type')
+  const [step, setStep]                 = useState<'type' | 'fields'>(initialType ? 'fields' : 'type')
   const [selectedType, setSelectedType] = useState<OperationType | null>(initialType)
-  const [expandedCat, setExpandedCat]   = useState<string | null>('ACQUISITION')
   const [fieldValues, setFieldValues]   = useState<Record<string, unknown>>(
     () => buildInitialFields(initialValues?.fields ?? {}, unknownOperation),
   )
-  const [showHelper, setShowHelper]     = useState(false)
   const [applyToAll, setApplyToAll]     = useState(false)
-  const [autoPrice, setAutoPrice]       = useState<number | null>(null)
-  const [autoPriceLoading, setAutoPriceLoading] = useState(false)
+  // Valores de partida (los de la operación que se edita y lo que se propone solo): no son cambios.
+  const iniciales = useRef(fieldValues)
+  // Resultado de la última consulta de precio, con la clave (activo y día) a la que responde.
+  const [consulta, setConsulta]         = useState<{ clave: string; estado: EstadoPrecio } | null>(null)
+
+  // Activos que conoce la app y saldos por wallet: una sola carga al abrir el diálogo (#551).
+  const activosQ = useQuery({
+    queryKey: ['nueva-operacion-activos'],
+    queryFn: async () => ({ conocidos: await portfolioApi.getAssets(), saldos: await portfolioApi.getSaldosWallet() }),
+    staleTime: Infinity, gcTime: 0, retry: false,
+  })
+  const conocidos = activosQ.data?.conocidos ?? []
+  const saldos = activosQ.data?.saldos ?? []
 
   // Al cambiar de paso, si el usuario vació la fecha, vuelve a "ahora"
   // (salvo que la operación venga de un CSV, que ya trae su propia fecha).
-  function goToStep(next: 'type' | 'fields' | 'confirm') {
+  function goToStep(next: 'type' | 'fields') {
     setStep(next)
     if (!fieldValues.timestamp && !unknownOperation) {
       setFieldValues(prev => ({ ...prev, timestamp: new Date().toISOString() }))
     }
   }
 
-  // Auto-precio en tiempo real. Deps sin fieldValues.price_eur a propósito:
-  // el guard `if (fieldValues.price_eur) return` ya cubre no pisar un precio
-  // que el usuario haya escrito a mano, sin necesidad de re-disparar el
-  // efecto cada vez que ese campo cambia.
+  // Precio del día del activo elegido (#551): solo cuando hay un activo elegido (no al teclear),
+  // del día UTC de la operación, como el motor y los importadores. Un precio escrito a mano no se pisa.
+  const conPrecioAuto = !!selectedType && (selectedType.fields.some(f => f.name === 'price_eur' && f.auto) || FIAT_CON_IMPORTE.has(selectedType.id))
+  const activoElegido = typeof fieldValues.asset === 'string' ? fieldValues.asset : ''
+  // Activo nuevo del catálogo (#677): su precio se busca por su id de CoinGecko.
+  const delCatalogo = fieldValues.activo_catalogo as ActivoDelCatalogo | undefined
+  const idCatalogo = delCatalogo && delCatalogo.symbol === activoElegido.toUpperCase() ? delCatalogo.id : undefined
+  const marca = typeof fieldValues.timestamp === 'string' ? fieldValues.timestamp : ''
+  const aMano = fieldValues.price_eur !== undefined && fieldValues.price_eur !== ''
+  const diaPrecio = marca ? diaUtc(marca) : ''
+  const clavePrecio = `${activoElegido}|${diaPrecio}|${idCatalogo ?? ''}`
+  const consultar = conPrecioAuto && !aMano && !!activoElegido && !!diaPrecio
   useEffect(() => {
-    if (!selectedType) return
-    const asset     = fieldValues.asset as string
-    const timestamp = fieldValues.timestamp as string
-    if (!asset || !timestamp) return
-
-    const hasPriceAuto = selectedType.fields.some(f => f.name === 'price_eur' && f.auto)
-    if (!hasPriceAuto) return
-    if (fieldValues.price_eur) return
-
-    const debounce = setTimeout(async () => {
-      setAutoPriceLoading(true)
+    if (!consultar) return
+    let vigente = true
+    const espera = setTimeout(async () => {
+      let estado: EstadoPrecio
       try {
-        const dateStr = new Date(timestamp).toISOString().slice(0, 10)
-        const { price_eur } = await portfolioApi.getHistoricalPrice(asset, dateStr)
-        setAutoPrice(price_eur > 0 ? price_eur : null)
-      } catch { setAutoPrice(null) }
-      finally { setAutoPriceLoading(false) }
-    }, 800)
-    return () => clearTimeout(debounce)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fieldValues.asset, fieldValues.timestamp, selectedType])
+        const r = await portfolioApi.getHistoricalPrice(activoElegido, diaPrecio, idCatalogo)
+        estado = r.price_eur && r.price_eur > 0
+          ? { tipo: 'obtenido', precio: r.price_eur, fuente: nombreFuente(r.source), fecha: r.date }
+          : { tipo: 'sin_precio' }
+      } catch { estado = { tipo: 'sin_precio' } }
+      if (vigente) setConsulta({ clave: clavePrecio, estado })
+    }, 500)
+    return () => { vigente = false; clearTimeout(espera) }
+  }, [consultar, activoElegido, diaPrecio, clavePrecio, idCatalogo])
+  const precio: EstadoPrecio = aMano ? { tipo: 'a_mano' }
+    : !consultar ? { tipo: 'pendiente' }
+      : consulta?.clave === clavePrecio ? consulta.estado : { tipo: 'consultando' }
 
   function handleFieldChange(name: string, value: unknown) {
-    setFieldValues(prev => ({ ...prev, [name]: value }))
-    if (name === 'price_eur') setAutoPrice(null)
+    // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
+    // El activo se elige antes que la wallet (#551): una wallet sin saldo de él no lo borra, se avisa junto al campo.
+    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
+    // Se avisa en el mismo evento (el efecto llega un render después): un clic fuera inmediato también pide confirmar.
+    if (value !== undefined && value !== '' && value !== null) onCambios?.(true)
   }
 
+  const wallets = useWalletsQuery()
   function handleSelectType(op: OperationType) {
     setSelectedType(op)
-    setAutoPrice(null)
+    guardarReciente(op.id)
+    // Operación nueva: las últimas wallets y el activo de la comisión de este tipo, sin pisar lo ya escrito.
+    if (!initialValues && !unknownOperation) {
+      const pide = new Set(op.fields.map(f => f.name))
+      const recordados: Record<string, unknown> = camposRecordados(op.id, pide, new Set(wallets.map(w => w.id)))
+      // Una retirada va, si no se dice otra cosa, a una wallet externa.
+      if (op.id === 'WITHDRAW' && !recordados.to_wallet) recordados.to_wallet = DESTINO_EXTERNO
+      setFieldValues(prev => {
+        const next = { ...prev }
+        for (const [k, v] of Object.entries(recordados)) if (next[k] === undefined || next[k] === '') next[k] = v
+        // Un destino que quedó de otro tipo no vale si coincide con el origen o es la wallet externa fuera de una retirada.
+        if (next.to_wallet && (next.to_wallet === next.from_wallet || (next.to_wallet === DESTINO_EXTERNO && op.id !== 'WITHDRAW'))) delete next.to_wallet
+        iniciales.current = { ...iniciales.current, ...Object.fromEntries(Object.keys(recordados).map(k => [k, next[k]])) }
+        return next
+      })
+    }
     goToStep('fields')
   }
 
-  function handleComplete() {
-    if (!selectedType) return
-    const finalFields = { ...fieldValues }
-    if (autoPrice && !finalFields.price_eur) finalFields.price_eur = autoPrice
-    onComplete({ operationTypeId: selectedType.id, fields: finalFields, applyToAll })
-  }
-
+  // Una retirada importada aún pendiente de destino se puede editar sin asignarlo (el servidor lo admite).
+  const destinoOpcional = !!original && original.operation_type === 'WITHDRAW' && !original.destination_wallet_id
+  const exigido = (f: { name: string; required: boolean }) => f.required && !(destinoOpcional && f.name === 'to_wallet')
   function isFormValid() {
     if (!selectedType) return false
-    return selectedType.fields.filter(f => f.required).every(f => {
+    return selectedType.fields.filter(exigido).every(f => {
       const val = fieldValues[f.name]
       return val !== undefined && val !== null && val !== ''
     })
   }
+  // Errores que bloquean el paso siguiente: cantidades que no sean mayores que cero y hash con caracteres no válidos.
+  const errores: string[] = []
+  for (const f of selectedType?.fields ?? []) {
+    const v = fieldValues[f.name]
+    if (f.type === 'number' && typeof v === 'number' && f.name !== 'price_eur' && f.name !== 'fee_amount' && f.name !== 'cost_amount' && v <= 0) errores.push(`«${f.label}» debe ser mayor que cero.`)
+    if (f.type === 'number' && typeof v === 'number' && v < 0) errores.push(`«${f.label}» no puede ser negativo.`)
+    if (f.name === 'tx_hash' && String(v ?? '') !== (original?.tx_hash ?? '') && !hashValido(String(v ?? ''))) errores.push('El hash de la transacción tiene caracteres no válidos.')
+  }
+  // Una permuta cambia un activo por otro: el mismo a los dos lados no tiene sentido.
+  if (selectedType?.fields.some(f => f.name === 'cost_asset') && typeof fieldValues.asset === 'string' && fieldValues.asset
+    && String(fieldValues.cost_asset ?? '').toUpperCase() === fieldValues.asset.toUpperCase()) {
+    errores.push('El activo recibido y el entregado no pueden ser el mismo.')
+  }
+  if (typeof fieldValues.to_wallet === 'string' && fieldValues.to_wallet && fieldValues.to_wallet === fieldValues.from_wallet && selectedType?.fields.some(f => f.name === 'to_wallet')) {
+    errores.push('La wallet de destino no puede ser la misma que la de origen.')
+  }
+  // Compra o venta con EUR sin precio del día ni escrito: el importe pasa a ser obligatorio (#551);
+  // sin él se guardaría con coste o ingreso 0 (el servidor también lo rechaza).
+  const campoImporte = selectedType && FIAT_CON_IMPORTE.has(selectedType.id) ? selectedType.fields.find(f => f.name === 'cost_amount') : undefined
+  const vacio = (v: unknown) => v === undefined || v === null || v === ''
+  const importeObligatorio = !unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'sin_precio'
+  // Mientras se consulta el precio, sin importe no se sigue: si la consulta falla, pasa a ser obligatorio.
+  const valid = isFormValid() && errores.length === 0 && !importeObligatorio
+    && !(!unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'consultando')
+  // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
+  // En el orden en que se ven en el formulario (#551).
+  const enPantalla = selectedType ? [...filasDe(selectedType.fields, selectedType.id).flat(), ...selectedType.fields] : []
+  const faltan = [...new Set(enPantalla)].filter(f => (exigido(f) || (importeObligatorio && f === campoImporte)) && vacio(fieldValues[f.name])).map(f => f.label)
 
-  const isFutureDate = fieldValues.timestamp
-    ? new Date(fieldValues.timestamp as string) > new Date()
-    : false
+  // Algo escrito que se perdería al cerrar: un campo distinto del inicial (la fecha puesta sola no cuenta).
+  useEffect(() => {
+    const ini = iniciales.current
+    onCambios?.(Object.entries(fieldValues).some(([k, v]) => k !== 'timestamp' && v !== undefined && v !== '' && v !== null && v !== ini[k])
+      || (fieldValues.timestamp !== ini.timestamp && !!ini.timestamp))
+  }, [fieldValues, onCambios])
+
+  /**
+   * Campos que se envían, los mismos para la simulación y al guardar: los del tipo y el precio del día
+   * obtenido tal cual (lo guardado coincide con lo mostrado); en compra y venta con EUR, solo si no se
+   * escribió el importe (el servidor lo calcula con él).
+   */
+  function camposFinales(tipo: OperationType): Record<string, unknown> {
+    // Copia: camposDelTipo puede devolver el mismo objeto del estado, que no se debe tocar.
+    const finalFields = { ...camposDelTipo(tipo, fieldValues, !!original) }
+    const conImporte = finalFields.cost_amount !== undefined && finalFields.cost_amount !== ''
+    if (precio.tipo === 'obtenido' && !finalFields.price_eur && !(FIAT_CON_IMPORTE.has(tipo.id) && conImporte)) finalFields.price_eur = precio.precio
+    return finalFields
+  }
+
+  function handleComplete() {
+    if (!selectedType || !valid) return
+    const finalFields = camposFinales(selectedType)
+    onComplete({ operationTypeId: selectedType.id, fields: finalFields, applyToAll })
+  }
+
+  // Al catalogar una operación de un CSV no hay nada que simular: el efecto
+  // se ve al importar. En el resto, el motor FIFO calcula el efecto en vivo.
+  const { preview, calculando } = useSimulacion({
+    tipo: selectedType, campos: selectedType ? camposFinales(selectedType) : fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
+  })
+
+  // Saldo actual del activo que sale, en la wallet de origen (de la carga inicial). Al editar, lo que
+  // la operación original ya sacaba vuelve al saldo; en una permuta, lo entregado.
+  const salida = selectedType ? campoDeSalida(selectedType) : null
+  const activoSalida = salida && typeof fieldValues[salida.asset] === 'string' ? (fieldValues[salida.asset] as string).toUpperCase() : ''
+  const walletSalida = typeof fieldValues.from_wallet === 'string' ? fieldValues.from_wallet : ''
+  const devuelto = original ? devueltoDe(original) : null
+  const saldo = activoSalida && walletSalida && activoSalida !== 'EUR' && activosQ.data
+    ? saldos.filter(s => s.asset.toUpperCase() === activoSalida && s.wallet_id === walletSalida).reduce((t, s) => t + s.saldo, 0)
+      + (devuelto && devuelto.walletId === walletSalida && devuelto.asset === activoSalida ? devuelto.cantidad : 0)
+    : null
+
+  // Atajo del diálogo (#551): Ctrl+Intro revisa y guarda.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (step !== 'fields') return
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleComplete() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // Cada paso empieza arriba: sin esto, el paso 2 heredaba el desplazamiento de la lista de tipos.
+  const contenido = useRef<HTMLDivElement>(null)
+  useEffect(() => { contenido.current?.scrollTo({ top: 0 }) }, [step])
+
+  const pasos = [{ key: 'type', label: 'Tipo' }, { key: 'fields', label: 'Detalles' }] as const
+  const titulo = unknownOperation ? 'Catalogar operación' : initialValues ? 'Editar operación' : 'Nueva operación'
 
   return (
-    <div className="flex flex-col h-full max-h-[85vh]">
+    <div className="flex flex-col h-full min-h-0">
 
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
         <div>
-          <h2 id={titleId} className="font-semibold text-lg">
-            {unknownOperation ? 'Catalogar operación' : initialValues ? 'Editar transacción' : 'Nueva transacción'}
-          </h2>
+          <h2 id={titleId} className="font-semibold text-xl">{titulo}</h2>
           {notice}
           {unknownOperation && (
-            <p className="text-xs text-fg-subtle mt-0.5">
+            <p className="text-sm text-fg-muted mt-0.5">
               Original: <span className="text-warning mono">{unknownOperation.originalLabel}</span>
               {' · '}{unknownOperation.asset} {unknownOperation.amount}
               {' · '}{new Date(unknownOperation.timestamp).toLocaleDateString('es-ES')}
             </p>
           )}
         </div>
-        <button type="button" onClick={onCancel} aria-label="Cerrar" className={iconButtonClasses('sm')}>
+        <button type="button" onClick={onCancel} aria-label="Cerrar" className={iconButtonClasses('sm', false, 'min-w-8 min-h-8 max-sm:min-w-11 max-sm:min-h-11')}>
           <X size={18} />
         </button>
       </div>
 
-      {/* Progress */}
+      {/* Progreso */}
       <div className="flex items-center gap-2 px-6 py-3 border-b border-border shrink-0 bg-background-primary/50">
-        {([
-          { key: 'type',    label: 'Tipo' },
-          { key: 'fields',  label: 'Detalles' },
-          { key: 'confirm', label: 'Confirmar' },
-        ] as const).map((s, i) => {
-          const steps = ['type', 'fields', 'confirm'] as const
-          const cur = steps.indexOf(step)
-          const idx = steps.indexOf(s.key)
+      <ol aria-label="Pasos" className="flex items-center gap-2">
+        {pasos.map((s, i) => {
+          const cur = step === 'type' ? 0 : 1
           return (
-            <div key={s.key} className="flex items-center gap-2">
-              {i > 0 && <ChevronRight size={11} className="text-fg-subtle" />}
-              <div className={`flex items-center gap-1.5 text-xs font-medium ${
-                idx === cur ? 'text-brand' : idx < cur ? 'text-positive' : 'text-fg-subtle'
-              }`}>
-                <div className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${
-                  idx === cur ? 'bg-brand-solid text-on-brand' :
-                  idx < cur  ? 'bg-positive text-on-positive' : 'bg-background-tertiary text-fg-subtle'
+            <li key={s.key} aria-current={i === cur ? 'step' : undefined} className="flex items-center gap-2">
+              {i > 0 && <ChevronRight size={11} aria-hidden="true" className="text-fg-subtle" />}
+              <div className={`flex items-center gap-2 text-sm font-medium ${i === cur ? 'text-brand' : i < cur ? 'text-positive' : 'text-fg-subtle'}`}>
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-sm ${
+                  i === cur ? 'bg-brand-solid text-on-brand' : i < cur ? 'bg-positive text-on-positive' : 'bg-background-tertiary text-fg-subtle'
                 }`}>
-                  {idx < cur ? <CheckCircle size={11} /> : i + 1}
+                  {i < cur ? <CheckCircle size={11} aria-hidden="true" /> : i + 1}
                 </div>
                 {s.label}
               </div>
-            </div>
+            </li>
           )
         })}
-        {selectedType && step !== 'type' && (
-          <span className={`ml-auto text-xs px-2 py-0.5 rounded-full font-medium ${BADGE_COLORS[selectedType.badgeColor]}`}>
-            {selectedType.label}
-          </span>
-        )}
+      </ol>
+      {selectedType && step !== 'type' && (
+        <span className="ml-auto text-sm px-3 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
+      )}
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto">
-
-        {/* ── PASO 1: Tipo (todos agrupados por categoría) ── */}
-        {step === 'type' && (
-          <div className="p-4 space-y-1.5">
-            <p className="text-xs text-fg-subtle px-1 pb-2">
-              Selecciona el tipo de operación que quieres registrar
-            </p>
-            {CATEGORIES_ORDER.map(catKey => {
-              const meta = catalog.categories[catKey]
-              if (!meta) return null
-              const ops = catalog.operations.filter(op => op.category === catKey && !op.editOnly)
-              if (ops.length === 0) return null
-              const isOpen = expandedCat === catKey
-              const color  = CATEGORY_COLORS[catKey]
-
-              return (
-                <div key={catKey} className="rounded-xl border border-border overflow-hidden">
-                  {/* Cabecera categoría */}
-                  <button
-                    type="button"
-                    onClick={() => setExpandedCat(isOpen ? null : catKey)}
-                    className="w-full flex items-center justify-between px-4 py-2.5 bg-background-tertiary hover:bg-border/40 transition-colors text-left"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span style={{ color }} className="opacity-80">{CATEGORY_ICONS[catKey]}</span>
-                      <span className="text-sm font-medium text-fg">{meta.label}</span>
-                      <span className="text-xs text-fg-subtle">{meta.description}</span>
-                    </div>
-                    <ChevronDown
-                      size={14}
-                      className={`text-fg-subtle transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                    />
-                  </button>
-
-                  {/* Tipos dentro de la categoría */}
-                  {isOpen && (
-                    <div className="divide-y divide-border/40">
-                      {ops.map(op => (
-                        <button
-                          type="button"
-                          key={op.id}
-                          onClick={() => handleSelectType(op)}
-                          className="w-full flex items-center justify-between px-4 py-3 hover:bg-background-tertiary/60 transition-colors text-left group"
-                        >
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-0.5">
-                              <span className="text-sm font-medium text-fg group-hover:text-fg">
-                                {op.label}
-                              </span>
-                              <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${BADGE_COLORS[op.badgeColor]}`}>
-                                {op.badge}
-                              </span>
-                            </div>
-                            <p className="text-xs text-fg-subtle">{op.description}</p>
-                          </div>
-                          <ChevronRight size={13} className="text-fg-subtle group-hover:text-brand shrink-0 ml-3" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {/* ── PASO 2: Campos ── */}
+      {/* Contenido */}
+      <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
+        {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
         {step === 'fields' && selectedType && (
-          <div className="p-5">
-            {/* Helper toggle */}
-            <button
-              type="button"
-              onClick={() => setShowHelper(!showHelper)}
-              className="flex items-center gap-2 text-xs text-brand hover:text-brand/80 transition-colors mb-4"
-            >
-              <Info size={12} />
-              {showHelper ? 'Ocultar ayuda fiscal' : 'Ver ayuda y tratamiento fiscal'}
-            </button>
-
-            {showHelper && (
-              <div className="mb-5 space-y-2">
-                <div className="bg-background-tertiary rounded-xl p-4 text-xs space-y-2">
-                  <div className="font-medium text-fg">{selectedType.label}</div>
-                  <p className="text-fg-muted leading-relaxed">{selectedType.helper}</p>
-                  {selectedType.example && (
-                    <div className="text-fg-subtle italic border-l-2 border-border pl-3">
-                      {selectedType.example}
-                    </div>
-                  )}
-                </div>
-                <div className="bg-warning/5 border border-warning/20 rounded-xl p-4 text-xs">
-                  <div className="flex items-center gap-1.5 text-warning font-medium mb-2">
-                    <AlertCircle size={12} />
-                    Tratamiento fiscal — España IRPF
-                  </div>
-                  <p className="text-fg-muted leading-relaxed">{selectedType.fiscalHelper}</p>
-                </div>
-              </div>
-            )}
-
-            {/* Precio auto */}
-            {(autoPrice || autoPriceLoading) && (
-              <div className="mb-4 flex items-center gap-2 p-2.5 bg-brand/5 border border-brand/20 rounded-lg text-xs">
-                <Zap size={11} className="text-brand shrink-0" />
-                {autoPriceLoading
-                  ? <span className="text-fg-muted">Consultando precio histórico...</span>
-                  : <span className="text-fg-muted">
-                      Precio detectado: <span className="text-fg font-medium mono">{formatNumber(autoPrice ?? 0, 6, 6)} EUR</span>
-                      <span className="text-fg-subtle ml-1">(se usará automáticamente)</span>
-                    </span>
-                }
-              </div>
-            )}
-
-            {/* Advertencia fecha futura */}
-            {isFutureDate && (
-              <div className="mb-4 flex items-center gap-2 p-2.5 bg-warning/5 border border-warning/20 rounded-lg text-xs text-warning">
-                <AlertCircle size={11} className="shrink-0" />
-                La fecha introducida es futura. Verifica que sea correcta.
-              </div>
-            )}
-
-            {/* Formulario dinámico */}
-            <div className="space-y-3.5">
-              {selectedType.fields.map(field => (
-                <DynamicField
-                  key={field.name}
-                  field={field}
-                  value={fieldValues[field.name]}
-                  onChange={val => handleFieldChange(field.name, val)}
-                />
-              ))}
-            </div>
-
-            {/* Apply to all (solo ops desconocidas) */}
-            {unknownOperation && (
-              <div className="mt-5 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="applyToAll"
-                  checked={applyToAll}
-                  onChange={e => setApplyToAll(e.target.checked)}
-                  className="w-4 h-4 rounded-lg accent-accent-blue"
-                />
-                <label htmlFor="applyToAll" className="text-xs text-fg-muted">
-                  Aplicar a todas las operaciones del tipo{' '}
-                  <span className="text-warning mono">{unknownOperation.originalLabel}</span>
-                </label>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ── PASO 3: Confirmar ── */}
-        {step === 'confirm' && selectedType && (
-          <div className="p-5 space-y-4">
-            <div className="bg-background-tertiary rounded-xl p-5 space-y-3">
-              <h3 className="font-medium text-sm text-fg">Resumen de la operación</h3>
-
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-fg-subtle">Tipo</span>
-                  <span className="font-medium text-fg">{selectedType.label}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-fg-subtle">Efecto fiscal</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${BADGE_COLORS[selectedType.badgeColor]}`}>
-                    {selectedType.badge}
-                  </span>
-                </div>
-              </div>
-
-              <div className="border-t border-border pt-3 space-y-2">
-                {selectedType.fields
-                  .filter(f => fieldValues[f.name] !== undefined && fieldValues[f.name] !== '' && fieldValues[f.name] !== null)
-                  .map(f => (
-                    <div key={f.name} className="flex justify-between text-sm">
-                      <span className="text-fg-subtle">{f.label}</span>
-                      <span className="mono text-fg text-xs">
-                        {f.type === 'wallet'
-                          ? <WalletLabel walletId={fieldValues[f.name] as string} />
-                          : f.type === 'datetime'
-                          ? new Date(fieldValues[f.name] as string).toLocaleString('es-ES')
-                          : String(fieldValues[f.name])
-                        }
-                      </span>
-                    </div>
-                  ))
-                }
-                {autoPrice && !fieldValues.price_eur && (
-                  <div className="flex justify-between text-sm">
-                    <span className="text-fg-subtle flex items-center gap-1">
-                      Precio EUR <Zap size={9} className="text-brand" />
-                    </span>
-                    <span className="mono text-brand text-xs">{formatNumber(autoPrice, 6, 6)} (auto)</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {selectedType.fiscalTreatment !== 'NO_TAXABLE_EVENT' && (
-              <div className="flex items-start gap-2 p-3 bg-warning/5 border border-warning/20 rounded-lg text-xs text-warning">
-                <AlertCircle size={12} className="shrink-0 mt-0.5" />
-                Esta operación generará un evento fiscal. Verifica los datos antes de confirmar.
-              </div>
-            )}
-          </div>
+          <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
+            preview={preview} calculando={calculando} saldo={saldo}
+            estadoPrecio={precio} salidaConSaldo={!unknownOperation} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
+            aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined}
+            onAhora={() => handleFieldChange('timestamp', new Date().toISOString())} />
         )}
       </div>
 
-      {/* Footer */}
+      {/* Pie */}
       <div className="flex items-center justify-between px-5 py-3.5 border-t border-border shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            if (step === 'type')    onCancel()
-            if (step === 'fields')  goToStep('type')
-            if (step === 'confirm') goToStep('fields')
-          }}
-          className="flex items-center gap-1.5 px-3 py-2 text-sm text-fg-muted hover:text-fg transition-colors"
-        >
-          <ChevronLeft size={14} />
+        <button type="button" onClick={() => (step === 'type' ? onCancel() : goToStep('type'))}
+          className={`flex items-center gap-1.5 px-3 ${TACTIL} text-sm text-fg-muted hover:text-fg transition-colors rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
+          <ChevronLeft size={14} aria-hidden="true" />
           {step === 'type' ? 'Cancelar' : 'Atrás'}
         </button>
 
         {step === 'fields' && (
-          <button
-            type="button"
-            onClick={() => goToStep('confirm')}
-            disabled={!isFormValid()}
-            className={buttonClasses('primary', 'lg', 'flex')}
-          >
-            Continuar
-            <ChevronRight size={14} />
-          </button>
-        )}
-
-        {step === 'confirm' && (
-          <button
-            type="button"
-            onClick={handleComplete}
-            className={buttonClasses('success', 'lg', 'flex')}
-          >
-            <CheckCircle size={14} />
-            Confirmar operación
-          </button>
+          <div className="flex items-center gap-3 min-w-0">
+            {/* En móvil, la cuenta («Faltan 2 campos»); la lista, para el lector y en escritorio. */}
+            <p id="nueva-operacion-falta" aria-live="polite" className="text-sm text-fg-muted text-right min-w-0">
+              {faltan.length > 0
+                ? <><span className="max-sm:sr-only">Falta: {faltan.join(', ')}.</span><span aria-hidden="true" className="sm:hidden">{faltan.length === 1 ? 'Falta 1 campo' : `Faltan ${faltan.length} campos`}</span></>
+                : errores.length > 0 ? 'Corrige lo que se indica en el resumen.' : ''}
+            </p>
+            <button type="button" onClick={handleComplete} disabled={!valid} aria-keyshortcuts="Control+Enter"
+              aria-describedby="nueva-operacion-falta" className={buttonClasses('accion', 'lg', 'flex shrink-0')}>
+              <span>{unknownOperation ? 'Catalogar' : <>Revisar<span className="max-sm:hidden"> y guardar</span></>}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         )}
       </div>
     </div>

@@ -1,8 +1,7 @@
 import { useState, useRef } from 'react'
+import { NuevaOperacionButton } from '../components/nuevaOperacion/NuevaOperacionButton'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
 import { OperationWizard } from '../components/OperationWizard'
-import { ManualTxModal } from '../components/ManualTxModal'
 import { useNavigate } from 'react-router-dom'
 import { UploadZone } from './import/UploadZone'
 import { PreviewStage } from './import/PreviewStage'
@@ -15,7 +14,7 @@ import { invalidateTransactionQueries } from '../utils/queryInvalidation'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
-import { cardClasses, buttonClasses, PageHeader, QueryError } from '../components/ui'
+import { cardClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
 import { pasoDeStage, tituloPaso, type Paso } from './import/wizard'
 import { navIcon } from '../constants/navigation'
@@ -59,7 +58,6 @@ export function ImportPage() {
   const [inicioImport, setInicioImport] = useState(0)
   const [showTxTable, setShowTxTable] = useState(false)
   const [txPage, setTxPage]           = useState(0)
-  const [showManualTx, setShowManualTx] = useState(false)
   // Detección de la zona horaria de los CSV de Binance en curso (#599).
   const [comprobandoZona, setComprobandoZona] = useState(false)
   const TX_PAGE_SIZE = 20
@@ -335,14 +333,7 @@ export function ImportPage() {
         title={tituloPaso(stage)}
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
         actions={<>
-          <button
-            type="button"
-            onClick={() => setShowManualTx(true)}
-            className={buttonClasses('secondary', 'md', 'flex')}
-          >
-            <Plus size={14} />
-            Nueva transacción
-          </button>
+          <NuevaOperacionButton />
           {stage !== 'upload' && stage !== 'progress' && (
             <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
               Empezar de nuevo
@@ -454,15 +445,6 @@ export function ImportPage() {
 
       {stage === 'upload' && <AdvancedSection />}
 
-      {showManualTx && (
-        <ManualTxModal
-          onClose={() => setShowManualTx(false)}
-          onSuccess={() => {
-            setShowManualTx(false)
-            invalidateTransactionQueries(queryClient)
-          }}
-        />
-      )}
       {/* Salir a medias (#497): diálogo común en lugar de window.confirm. */}
       {avisoSalida.destino && (
         <ConfirmDialog title="¿Salir de la importación?"
