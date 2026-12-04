@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MUTED_KEY, mutedSchema } from '../notifications/preferences';
 import { autoBackupSchemas } from '../backup/autoBackupSettings';
+import { importacionSchemas } from '../importar/ajustesImportacion';
 import { METAS_KEY, metasSchema } from './metas';
 import { DASHBOARD_DISENO_KEY, dashboardDisenoSchema } from './dashboardDiseno';
 
@@ -68,6 +69,8 @@ export const preferenceSchemas: Record<string, z.ZodType<string>> = {
   [MUTED_KEY]: mutedSchema,
   // Copias automáticas (#454).
   ...autoBackupSchemas,
+  // Importar (#550): copia previa y recordatorio de reimportar.
+  ...importacionSchemas,
   // Metas de inversión (#520): lista JSON validada.
   [METAS_KEY]: metasSchema,
   // Diseño del Dashboard (#521): orden, ocultos y contraídos.

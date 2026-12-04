@@ -11,6 +11,7 @@ import { PlanGuardadoCard } from './PlanGuardadoCard'
 import { formatNumber } from '../../utils/format'
 import { BackupCard } from './backup/BackupCard'
 import { AutoBackupCard } from './backup/AutoBackupCard'
+import { ImportacionCard } from './ImportacionCard'
 import { FifoRunPanel } from './FifoRunPanel'
 import { healthCards, type HealthCard } from '../../utils/dataHealth'
 import { failure } from '../../utils/queryFailure'
@@ -105,11 +106,13 @@ export function DatosSection() {
       {/* Copias de seguridad (#453) y automáticas (#454) */}
       <BackupCard index={1} />
       <AutoBackupCard index={2} />
+      {/* Copia previa y recordatorio de Importar (#550) */}
+      <ImportacionCard index={3} />
       {/* Plan de ventas de fin de año (#546) */}
-      <PlanGuardadoCard index={3} />
+      <PlanGuardadoCard index={4} />
 
       {/* Mantenimiento */}
-      <SettingsCard index={4} icon={Wrench} title="Mantenimiento">
+      <SettingsCard index={5} icon={Wrench} title="Mantenimiento">
         <div className="space-y-2">
 
           {/* Limpiar caché */}
@@ -146,7 +149,7 @@ export function DatosSection() {
       </SettingsCard>
 
       {/* Zona de peligro */}
-      <SettingsCard index={5} icon={AlertTriangle} title="Zona de peligro" tone="danger">
+      <SettingsCard index={6} icon={AlertTriangle} title="Zona de peligro" tone="danger">
 
         {!showResetConfirm ? (
           <div className="flex items-center justify-between">

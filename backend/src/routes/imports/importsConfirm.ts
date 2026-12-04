@@ -14,6 +14,7 @@ import { registrarRetiradas } from '../../modules/csv/retiradas/registro';
 import { agruparAvisosFifo, impactoPorEjercicio, type ArchivoImportado } from '../../modules/csv/resumenImportacion';
 import { localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
+import { copiaPreviaImportacion, CopiaPreviaError } from '../../modules/backup/copiaPrevia';
 import { db } from '../../db/client';
 
 const router = Router();
@@ -89,6 +90,11 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       totalParsed += gate0.preparse.transactions.length;
     }
 
+    // Copia de seguridad previa (#550): antes de escribir nada, con todos los gates ya superados.
+    const copia = await copiaPreviaImportacion();
+    if (copia.estado === 'hecha') send('importing', 'Copia de seguridad previa hecha');
+    else if (copia.estado === 'no-disponible') send('importing', '⚠ No se ha hecho copia previa: este equipo no tiene copias configuradas');
+
     // FASE 1: Importar transacciones
     send('importing', `Importando ${totalParsed} transacciones${lote ? ` de ${archivos.length} archivos` : ''}...`, 0, totalParsed);
 
@@ -157,7 +163,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    send('error', `Error: ${(err as Error).message}`);
+    send('error', err instanceof CopiaPreviaError ? err.message : `Error: ${(err as Error).message}`);
   } finally {
     clearInterval(heartbeat);
     res.end();

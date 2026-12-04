@@ -8,6 +8,6 @@ export default defineConfig({
       '**/dist/**',
     ],
     // Ningún test sale a internet (#359): ver src/test/blockExternalNetwork.ts.
-    setupFiles: ['./src/test/blockExternalNetwork.ts'],
+    setupFiles: ['./src/test/blockExternalNetwork.ts', './src/test/aislarCopias.ts'],
   },
 });

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { RefreshCw, ChevronUp, ChevronDown } from 'lucide-react'
 import { useRunFifo } from '../../hooks/useRunFifo'
 import { cardClasses, Button } from '../../components/ui'
+import { AjustesImportacion } from './AjustesImportacion'
 
 export function AdvancedSection() {
   const [open, setOpen] = useState(false)
@@ -21,6 +22,10 @@ export function AdvancedSection() {
 
       {open && (
         <div className="border-t border-border px-5 py-4 space-y-3">
+          <AjustesImportacion idPrefix="import-mas-opciones" />
+          <p className="text-sm text-fg-muted border-b border-border/50 pb-3">
+            Al terminar una importación puedes descargar su registro, sin importes, direcciones ni nombres de archivo, desde «Ver detalles técnicos».
+          </p>
           <div className="flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium">Recalcular ganancias y pérdidas</p>
