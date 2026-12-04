@@ -93,7 +93,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
     // Copia de seguridad previa (#550): antes de escribir nada, con todos los gates ya superados.
     const copia = await copiaPreviaImportacion();
     if (copia.estado === 'hecha') send('importing', 'Copia de seguridad previa hecha');
-    else if (copia.estado === 'no-disponible') send('importing', '⚠ No se ha hecho copia previa: este equipo no tiene copias configuradas');
+    else if (copia.estado === 'no-disponible') send('importing', 'No se ha hecho copia previa: este equipo no tiene copias configuradas');
 
     // FASE 1: Importar transacciones
     send('importing', `Importando ${totalParsed} transacciones${lote ? ` de ${archivos.length} archivos` : ''}...`, 0, totalParsed);

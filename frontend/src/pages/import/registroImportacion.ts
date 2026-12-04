@@ -14,6 +14,10 @@ export function sinDatosSensibles(texto: string, nombresArchivo: readonly string
     if (nombre) t = t.split(nombre).join(`archivo ${i + 1}`)
   })
   return t
+    .replace(/(Archivo \d+ de \d+):.*/, '$1')                          // nombre del archivo del lote
+    .replace(/«[^»]*»/g, '«archivo»')                                  // nombres citados entre comillas
+    .replace(/[^\s«»]+\.(?:csv|xlsx?)\b/gi, 'archivo')                  // cualquier nombre con extensión
+    .replace(/\b\d+(?:[.,]\d+)?\s+(?=[A-Z]{2,10}\b)/g, `${OCULTO} `)  // cantidad seguida de un activo
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, OCULTO)                    // correos
     .replace(/\b0x[0-9a-fA-F]{8,}\b/g, OCULTO)                         // direcciones y hashes hexadecimales
     .replace(/\b[A-Za-z0-9]{26,}\b/g, OCULTO)                          // direcciones y hashes largos
@@ -63,7 +67,9 @@ export function construirRegistro(log: readonly ProgressEvent[], opts: { duracio
     .filter(e => !esLineaDeResultado(e.message))
     .map(e => {
       const seg = primero !== undefined && e.t !== undefined ? `+${String(Math.round((e.t - primero) / 1000)).padStart(4, ' ')} s` : '       '
-      return `${seg} [${e.phase}] ${sinDatosSensibles(e.message, nombres)}`
+      // El detalle de un error puede traer texto de la base de datos o de una fila: no sale.
+      const texto = e.phase === 'error' ? 'La importación se detuvo con un error (detalle omitido)' : sinDatosSensibles(e.message, nombres)
+      return `${seg} [${e.phase}] ${texto}`
     })
 
   return [...cab, ...res, '', 'Eventos', ...eventos, ''].join('\n')

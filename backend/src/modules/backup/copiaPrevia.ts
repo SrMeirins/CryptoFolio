@@ -1,6 +1,6 @@
 import { db } from '../../db/client';
 import { readAjustesImportacion } from '../importar/ajustesImportacion';
-import { autoBackupAvailability, runAutoBackup } from './autoBackup';
+import { autoBackupAvailability, lastAutoBackupFailure, runAutoBackup } from './autoBackup';
 
 // Copia de seguridad previa a importar (#550). Se hace antes de escribir nada.
 // Sin carpeta o sin clave de copias no se puede hacer (nunca se guarda en claro):
@@ -13,9 +13,9 @@ export type CopiaPrevia =
   | { estado: 'no-disponible' };
 
 export class CopiaPreviaError extends Error {
-  constructor() {
+  constructor(motivo?: string) {
     super('No se pudo hacer la copia de seguridad previa, así que no se ha importado nada. '
-      + 'Revisa el espacio y los permisos de la carpeta de copias, o desactiva la copia previa en Importar, Más opciones.');
+      + (motivo ? `${motivo} ` : '') + 'Revisa el espacio y los permisos de la carpeta de copias, o desactiva la copia previa en Importar, Más opciones.');
     this.name = 'CopiaPreviaError';
   }
 }
@@ -28,6 +28,7 @@ export async function copiaPreviaImportacion(): Promise<CopiaPrevia> {
     const { name } = await runAutoBackup();
     return { estado: 'hecha', nombre: name };
   } catch {
-    throw new CopiaPreviaError();
+    // El motivo ya viene sin rutas ni detalles internos (autoBackup.failureMessage).
+    throw new CopiaPreviaError(lastAutoBackupFailure()?.message);
   }
 }

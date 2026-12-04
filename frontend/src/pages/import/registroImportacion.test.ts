@@ -36,11 +36,25 @@ describe('registro de la importación', () => {
     expect(texto).toContain('Copia de seguridad previa hecha')
     expect(texto).toContain('Archivo 1 (binance): 10 nuevas, 2 duplicadas')
     expect(texto).toContain('Precios históricos: 4 de 5 obtenidos, 1 sin precio')
-    expect(texto).toContain('archivo 1')
+    expect(texto).toContain('Archivo 1 de 1')
   })
 
   it('el texto es plano: sin emojis ni símbolos', () => {
     expect(texto).not.toMatch(/[⚠✓🔄—→]/u)
+  })
+})
+
+describe('registro de una importación fallida', () => {
+  it('no filtra nombres de archivo, cantidades enteras ni el detalle del error', () => {
+    const texto = construirRegistro([
+      { phase: 'importing', message: 'Archivo 1 de 2: kraken_JMarin_2026.csv', t: 1 },
+      { phase: 'importing', message: '«kraken_JMarin_2026.csv» ya estaba importado: se salta', t: 2 },
+      { phase: 'fifo', message: 'Retirada de 1500 BTC sin compras', t: 3 },
+      { phase: 'error', message: 'Error: fila 3 valor 987654321', t: 4 },
+    ], { duracionMs: 1000, ahora: new Date('2026-12-04T10:00:00Z') })
+    expect(texto).not.toMatch(/JMarin|1500|987654321/)
+    expect(texto).toContain('Resultado: con error')
+    expect(texto).toContain('Archivo 1 de 2')
   })
 })
 
