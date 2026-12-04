@@ -13,7 +13,7 @@ import { useShortcutsKey } from '../hooks/useShortcutsKey'
 import { useShortcutsStore } from '../store/shortcutsStore'
 import { useNuevaOperacionKey } from '../hooks/useNuevaOperacionKey'
 import { NuevaOperacionHost } from './NuevaOperacionHost'
-import { NuevaOperacionButton } from './nuevaOperacion/NuevaOperacionButton'
+import { NuevaOperacionIcono } from './nuevaOperacion/NuevaOperacionButton'
 
 // Barra superior (#200): 64 px, igual que la cabecera de la barra lateral, para
 // que sus bordes inferiores coincidan. Solo estado, moneda, tema y avisos.
@@ -37,7 +37,7 @@ export function TopBar() {
           <Menu size={18} aria-hidden="true" />
         </button>
       )}
-      <NuevaOperacionButton compacto={narrow} />
+      <NuevaOperacionIcono />
       <StatusIndicator />
       {narrow ? (
         <>

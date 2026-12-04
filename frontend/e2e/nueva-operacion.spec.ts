@@ -423,22 +423,38 @@ test('si falla el guardado, mensaje propio con «Reintentar»; un depósito de E
   }
 })
 
-test('móvil: el resumen es una barra de una línea que se despliega y el botón de la barra mide 44 px', async ({ page }) => {
+test('móvil: el resumen es una barra de una línea que se despliega y el «+» de la barra tiene 44 px de zona pulsable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/history')
-  const boton = page.getByRole('button', { name: 'Nueva operación' })
-  // Solo en la barra superior: la cabecera de Historial no lo repite.
-  await expect(boton).toHaveCount(1)
-  const caja = (await boton.boundingBox())!
-  expect(Math.min(caja.width, caja.height)).toBeGreaterThanOrEqual(44)
-  await boton.click()
+  const mas = page.getByRole('button', { name: 'Nueva operación' }).first()
+  // El «+» se ve como los demás iconos de la barra (28 px), pero su zona pulsable llega a 44 px.
+  const caja = (await mas.boundingBox())!
+  expect(Math.round(caja.height)).toBe(28)
+  const alBorde = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null,
+    [caja.x - 7, caja.y + caja.height / 2])
+  expect(alBorde).toBe('Nueva operación')
+  await mas.click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
   await page.keyboard.press('Enter')
-  const barra = dialog.getByRole('button', { name: /^Resumen/ })
-  await expect(barra).toHaveAttribute('aria-expanded', 'false')
-  expect((await barra.boundingBox())!.height).toBeLessThanOrEqual(56)
-  await barra.click()
-  await expect(barra).toHaveAttribute('aria-expanded', 'true')
+  const resumen = dialog.getByRole('button', { name: /^Resumen/ })
+  await expect(resumen).toHaveAttribute('aria-expanded', 'false')
+  expect((await resumen.boundingBox())!.height).toBeLessThanOrEqual(56)
+  await resumen.click()
+  await expect(resumen).toHaveAttribute('aria-expanded', 'true')
   await expect(dialog.getByRole('complementary', { name: 'Resumen en vivo' }).getByText('En tu cartera')).toBeVisible()
+})
+
+// Sexta ronda (#551): «+» compacto en la barra y botón completo solo en las cabeceras de Historial e Importar.
+test('el botón completo está en Historial e Importar y no en otras pestañas; el «+» de la barra lleva tooltip', async ({ page }) => {
+  for (const [ruta, completo] of [['/history', true], ['/import', true], ['/portfolio', false], ['/fiscal', false]] as const) {
+    await page.goto(ruta)
+    const botones = page.getByRole('button', { name: 'Nueva operación' })
+    await expect(botones.first()).toBeVisible()
+    await expect(page.getByRole('main').getByRole('button', { name: 'Nueva operación' }).filter({ hasText: 'Nueva operación' })).toHaveCount(completo ? 1 : 0)
+  }
+  const mas = page.getByRole('button', { name: 'Nueva operación' }).first()
+  await mas.hover()
+  await expect(page.getByRole('tooltip')).toHaveText('Nueva operación (N)')
+  await expect(mas).toHaveAttribute('aria-keyshortcuts', 'N')
 })
