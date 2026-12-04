@@ -3,10 +3,32 @@ import { portfolioApi, type ManualTxPreview, type OperationType, type Transactio
 import { useDebounce } from '../../hooks/useDebounce'
 import { buildTxData } from '../manualTxData'
 
+/** Cuerpo de la vista previa: los datos como al guardar y, al editar, el id de la operación. */
+export function payloadSimulacion(tipoId: string, campos: Record<string, unknown>, original?: Transaction): Record<string, unknown> {
+  return { ...buildTxData({ operationTypeId: tipoId, fields: campos }, original), editId: original?.id }
+}
+
+/** Clave de React Query de una simulación: la confirmación la reutiliza si los datos no cambiaron (#551). */
+export function claveSimulacion(payloadJson: string | null) {
+  return ['nueva-operacion-simulacion', payloadJson] as const
+}
+
+/** Otra simulación más reciente ocupó el turno en el servidor: se vuelve a pedir. */
+class SimulacionSustituida extends Error {}
+
+/** Pide la vista previa; si el servidor la descartó por otra más reciente, lo dice con un error que se reintenta. */
+export async function pedirSimulacion(payloadJson: string): Promise<ManualTxPreview> {
+  const r = await portfolioApi.previewManualTx(JSON.parse(payloadJson) as Record<string, unknown>)
+  if (r.motivoSinEfecto === 'sustituida') throw new SimulacionSustituida()
+  return r
+}
+
+/** Tiempo durante el que la confirmación reutiliza la simulación del formulario sin repetirla. */
+export const SIMULACION_VIGENTE_MS = 60_000
+
 /**
  * Datos vivos del paso 2 (#551): la simulación del motor FIFO con lo escrito
- * (se pide con el formulario completo, tras una pausa al teclear) y el saldo del
- * activo que sale de la wallet elegida.
+ * (se pide con el formulario completo, tras una pausa al teclear).
  */
 export function useSimulacion({ tipo, campos, completo, activa, original }: {
   tipo: OperationType | null
@@ -16,23 +38,23 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
   activa: boolean
   original?: Transaction
 }) {
-  const payload = tipo && completo && activa
-    ? { ...buildTxData({ operationTypeId: tipo.id, fields: campos }, original), editId: original?.id }
-    : null
-  const clave = useDebounce(payload ? JSON.stringify(payload) : null, 600)
+  const payload = tipo && completo && activa ? payloadSimulacion(tipo.id, campos, original) : null
+  const json = payload ? JSON.stringify(payload) : null
+  const clave = useDebounce(json, 600)
 
   const simulacion = useQuery<ManualTxPreview>({
-    queryKey: ['nueva-operacion-simulacion', clave],
-    queryFn: () => portfolioApi.previewManualTx(JSON.parse(clave as string) as Record<string, unknown>),
+    queryKey: claveSimulacion(clave),
+    queryFn: () => pedirSimulacion(clave as string),
     enabled: clave !== null && payload !== null,
-    staleTime: 0,
-    gcTime: 60_000,
-    retry: false,
+    staleTime: SIMULACION_VIGENTE_MS,
+    gcTime: SIMULACION_VIGENTE_MS,
+    retry: (intentos, error) => error instanceof SimulacionSustituida && intentos < 3,
+    retryDelay: 300,
     // Mientras se recalcula se sigue viendo el último valor, atenuado, en vez de parpadear.
     placeholderData: keepPreviousData,
   })
 
-  const obsoleta = clave !== (payload ? JSON.stringify(payload) : null)
+  const obsoleta = clave !== json
   return {
     preview: payload && !simulacion.isError ? simulacion.data ?? null : null,
     calculando: !!payload && (obsoleta || simulacion.isFetching),

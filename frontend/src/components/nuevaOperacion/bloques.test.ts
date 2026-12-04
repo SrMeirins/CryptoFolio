@@ -28,13 +28,18 @@ describe('filasDe (#551, #676)', () => {
   const c = (name: string, required = true) => campo(name, required)
   const nombres = (filas: FieldDefinition[][]) => filas.map(f => f.map(x => x.name))
 
-  it('traspaso: wallets juntas primero, activo y cantidad, comisión a la vista y fecha', () => {
+  it('traspaso: activo y cantidad, wallets juntas, y la comisión a la vista junto a la fecha', () => {
     const fields = [c('timestamp'), c('from_wallet'), c('to_wallet'), c('asset'), c('amount'), c('fee_amount', false), c('tx_hash', false)]
-    expect(nombres(filasDe(fields, 'TRANSFER', true))).toEqual([['from_wallet', 'to_wallet'], ['asset', 'amount'], ['fee_amount', 'timestamp']])
+    expect(nombres(filasDe(fields, 'TRANSFER'))).toEqual([['asset', 'amount'], ['from_wallet', 'to_wallet'], ['timestamp', 'fee_amount']])
   })
 
   it('compra: activo y cantidad, el importe, y la wallet junto a la fecha; la comisión plegada', () => {
     const fields = [c('timestamp'), c('asset'), c('amount'), c('cost_amount', false), c('fee_asset', false), c('fee_amount', false), c('from_wallet')]
-    expect(nombres(filasDe(fields, 'BUY_FIAT', false))).toEqual([['asset', 'amount'], ['cost_amount', 'from_wallet'], ['timestamp']])
+    expect(nombres(filasDe(fields, 'BUY_FIAT'))).toEqual([['asset', 'amount'], ['cost_amount', 'from_wallet'], ['timestamp']])
+  })
+
+  it('venta: el mismo orden que la compra, el activo antes que la wallet (#551)', () => {
+    const fields = [c('timestamp'), c('from_wallet'), c('asset'), c('amount'), c('cost_amount', false), c('fee_asset', false), c('fee_amount', false)]
+    expect(nombres(filasDe(fields, 'SELL_FIAT'))).toEqual([['asset', 'amount'], ['cost_amount', 'from_wallet'], ['timestamp']])
   })
 })

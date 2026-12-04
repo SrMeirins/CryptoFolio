@@ -4,7 +4,6 @@ import type { TransactionFlows } from '../../api/portfolio'
 import { PageHeader, Skeleton, buttonClasses, Hint, TextTooltip } from '../../components/ui'
 import { navIcon } from '../../constants/navigation'
 import { formatMoney, formatNumber, type Currency } from '../../utils/format'
-import { NuevaOperacionButton } from '../../components/nuevaOperacion/NuevaOperacionButton'
 import { formatBalance } from './balance/balanceFormat'
 
 /**
@@ -53,7 +52,6 @@ export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, 
             <Download size={13} aria-hidden="true" /><span className="max-sm:sr-only">Exportar</span>{total > 0 && <span className="mono text-fg-subtle max-sm:hidden">({formatNumber(total, 0)})</span>}
           </button>
         </Hint>
-        <NuevaOperacionButton className="max-sm:flex-1" />
         {menu}
       </>}
     />

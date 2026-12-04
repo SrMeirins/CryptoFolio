@@ -24,10 +24,20 @@ export function diaLegible(dia: string): string {
   return Number.isNaN(d.getTime()) ? dia : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
-export function textoPrecio(e: EstadoPrecio): string {
+/**
+ * Día UTC (AAAA-MM-DD) de un instante: el mismo criterio que el motor y los
+ * importadores para el precio del día (#551).
+ */
+export function diaUtc(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+}
+
+/** `activo`: el símbolo, para decir el precio «por BTC». */
+export function textoPrecio(e: EstadoPrecio, activo = ''): string {
   switch (e.tipo) {
-    case 'consultando': return 'Consultando...'
-    case 'obtenido': return `Obtenido: ${formatPrice(e.precio)} (${e.fuente}, precio del día ${diaLegible(e.fecha)})`
+    case 'consultando': return 'Consultando el precio del día…'
+    case 'obtenido': return `Precio del día: ${formatPrice(e.precio)}${activo ? ` por ${activo}` : ''} (${e.fuente}, ${diaLegible(e.fecha)} en UTC)`
     case 'sin_precio': return 'No disponible, introdúcelo'
     case 'a_mano': return 'Introducido a mano'
     default: return 'Sin precio: se calculará al guardar'

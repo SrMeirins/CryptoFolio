@@ -1,25 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import type { ManualTxPreview, OperationType } from '../../api/portfolio'
-import { construirResumen } from './resumenVivo'
+import { avisoSaldo, construirResumen } from './resumenVivo'
 
 const tipo = (id: string, fifoEffect: string, fiscalTreatment: string, badge = 'Etiqueta'): OperationType => ({
   id, category: 'X', label: id, description: '', helper: '', fiscalHelper: '', fiscalTreatment, fifoEffect, fields: [], badge, badgeColor: 'gray',
 })
-const preview = (p: Partial<ManualTxPreview> = {}): ManualTxPreview => ({ warnings: [], priceEur: null, estimatedGainLoss: null, affectedLots: [], ...p })
+const preview = (p: Partial<ManualTxPreview> = {}): ManualTxPreview => ({ warnings: [], priceEur: null, estimatedGainLoss: null, ...p })
 
 const VENTA = tipo('SELL_FIAT', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS', 'G/P Patrimonial')
 
 describe('construirResumen: efecto en la cartera', () => {
   it('una venta saca el activo, mete euros y deja el saldo restante', () => {
     const r = construirResumen({ tipo: VENTA, campos: { asset: 'btc', amount: 0.5, cost_amount: 8000 }, preview: null, calculando: false, saldo: 2 })
-    expect(r.cartera.map(l => l.etiqueta)).toEqual(['Sale', 'Entra', 'Saldo de BTC tras la operación'])
+    expect(r.cartera.map(l => l.etiqueta)).toEqual(['Sale', 'Entra', 'Saldo actual de BTC, tras la operación'])
     expect(r.cartera[0].valor).toBe('−0,5 BTC')
     expect(r.cartera[2].valor).toContain('1,5')
     expect(r.avisos).toEqual([])
   })
-  it('avisa si se vende más de lo que hay y no muestra saldo negativo', () => {
+  it('si se vende más de lo que hay no muestra saldo negativo, y el aviso va junto al campo (#551)', () => {
     const r = construirResumen({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: null, calculando: false, saldo: 2 })
-    expect(r.avisos[0]).toContain('No hay saldo suficiente')
+    expect(r.avisos).toEqual([])
     expect(r.cartera.at(-1)?.valor).toBe('0 BTC')
   })
   it('una permuta mete lo recibido y saca lo entregado', () => {
@@ -60,13 +60,13 @@ describe('construirResumen: efecto fiscal', () => {
     expect(r.fiscal).toMatchObject({ valor: null, detalle: 'Sin efecto fiscal' })
   })
   it('un ingreso muestra el valor de lo recibido', () => {
-    const p = preview({ newLot: { asset: 'ETH', quantity: 1, costBasisEur: 120, pricePerUnit: 120 } })
+    const p = preview({ efecto: { gananciaPerdidaEur: null, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [{ asset: 'ETH', cantidad: 1, costeBaseEur: 120, precioUnidadEur: 120 }], faltantes: [], errores: [] } })
     const r = construirResumen({ tipo: tipo('STAKING_REWARD', 'OPEN_LOT', 'CAPITAL_INCOME', 'Rendimiento'), campos: {}, preview: p, calculando: false, saldo: null })
     expect(r.fiscal.valor).toContain('120')
   })
-  it('traslada los faltantes de lotes del motor como aviso', () => {
-    const p = preview({ efecto: { gananciaPerdidaEur: 0, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [], faltantes: [{ asset: 'BTC', cantidad: 0.25 }], errores: [] } })
-    expect(construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null }).avisos[0]).toContain('0,25 BTC')
+  it('sin simulación da el motivo del servidor (#551)', () => {
+    const p = preview({ efecto: null, motivoSinEfecto: 'Falta el importe en euros' })
+    expect(construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null }).fiscal.detalle).toBe('Falta el importe en euros')
   })
   it('si el motor no pudo simular no enseña la aproximación', () => {
     const r = construirResumen({ tipo: VENTA, campos: {}, preview: preview({ estimatedGainLoss: 111, efecto: null }), calculando: false, saldo: null })
@@ -117,5 +117,31 @@ describe('construirResumen: traspaso, retirada y depósito (#676)', () => {
     const r = construirResumen({ tipo: tipo('DEPOSIT_CRYPTO', 'OPEN_LOT', 'NO_TAXABLE_EVENT'), campos: { asset: 'ETH', amount: 1 }, preview: p, calculando: false, saldo: null })
     expect(r.fiscal.titulo).toBe('Coste del lote')
     expect(r.fiscal.valor).toContain('2.500')
+  })
+})
+
+// Saldo insuficiente junto al campo (#551): avisa pero no bloquea. Datos sintéticos.
+describe('avisoSaldo (#551)', () => {
+  const efecto = (faltantes: { asset: string; cantidad: number }[]) => ({ gananciaPerdidaEur: 0, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [], faltantes, errores: [] })
+  it('sin simulación compara con el saldo actual, comisión incluida', () => {
+    expect(avisoSaldo({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: null, saldo: 2 })).toMatch(/^Supera tu saldo actual: faltan 1 BTC\. Puedes guardarla igualmente/)
+    expect(avisoSaldo({ tipo: VENTA, campos: { asset: 'BTC', amount: 1 }, preview: null, saldo: 2 })).toBeNull()
+  })
+  it('con simulación manda el motor en la fecha: sin faltantes no avisa aunque hoy no haya saldo', () => {
+    expect(avisoSaldo({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: preview({ efecto: efecto([]) }), saldo: 0 })).toBeNull()
+    expect(avisoSaldo({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: preview({ efecto: efecto([{ asset: 'BTC', cantidad: 0.5 }]) }), saldo: 9 }))
+      .toMatch(/^En esa fecha faltan 0,5 BTC en esta wallet/)
+  })
+  it('una entrada no avisa', () => {
+    expect(avisoSaldo({ tipo: tipo('BUY_FIAT', 'OPEN_LOT', 'NO_TAXABLE_EVENT'), campos: { asset: 'BTC', amount: 3 }, preview: null, saldo: 0 })).toBeNull()
+  })
+})
+
+describe('construirResumen: euros del precio del día (#551)', () => {
+  it('una venta sin importe escrito muestra los euros que da el motor', () => {
+    const p = preview({ efecto: { gananciaPerdidaEur: 10, ingresosEur: 724.4, costeEur: 714.4, consumos: [], lotesNuevos: [], faltantes: [], errores: [] } })
+    const r = construirResumen({ tipo: VENTA, campos: { asset: 'ETH', amount: 0.5 }, preview: p, calculando: false, saldo: null })
+    expect(r.cartera.map(l => l.etiqueta)).toEqual(['Sale', 'Entra'])
+    expect(r.cartera[1].valor).toContain('724,40')
   })
 })

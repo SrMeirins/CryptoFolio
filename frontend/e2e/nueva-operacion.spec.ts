@@ -95,12 +95,12 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
     await page.keyboard.press('Enter')
 
     await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
-    // La wallet va primero en las salidas: el selector solo ofrece activos con saldo en ella.
-    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
+    // El activo va antes que la wallet, como en la compra (#551): ofrece los activos con saldo.
     await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
 
-    // Saldo de la wallet con «Máx.».
-    await expect(dialog.getByText(/Saldo: /)).toContainText('10')
+    // Saldo actual de la wallet con «Máx.».
+    await expect(dialog.getByText(/Saldo actual: /)).toContainText('10')
     await dialog.getByRole('button', { name: /Usar todo el saldo/ }).click()
     await expect(dialog.getByLabel(/^Cantidad vendida/)).toHaveValue('10')
     await dialog.getByLabel(/^Cantidad vendida/).fill('4')
@@ -111,7 +111,7 @@ test('crear una venta: el efecto estimado coincide con el que da Fiscal tras gua
     await expect(efecto).toContainText('400,00', { timeout: 15_000 })
     // El saldo restante y la ayuda fiscal están en el detalle plegado.
     await dialog.getByRole('button', { name: 'Ver detalle y ayuda fiscal' }).click()
-    await expect(dialog.getByRole('complementary', { name: 'Resumen en vivo' }).getByText(/Saldo de E2ENUEVAOP tras la operación/)).toBeVisible()
+    await expect(dialog.getByRole('complementary', { name: 'Resumen en vivo' }).getByText(/Saldo actual de E2ENUEVAOP, tras la operación/)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
@@ -180,7 +180,7 @@ test('precio por unidad: sin 0 de ejemplo, con estado explícito y se limpia al 
   await expect(precio).toHaveValue('')
 
   await elegirActivo(dialog, /^Token recibido/, 'BTC')
-  await expect(dialog.getByText(/Obtenido: .*precio del día|No disponible, introdúcelo/)).toBeVisible({ timeout: 20_000 })
+  await expect(dialog.getByText(/Precio del día: .* por BTC|No disponible, introdúcelo/)).toBeVisible({ timeout: 20_000 })
 
   await precio.fill('123')
   await expect(dialog.getByText('Introducido a mano')).toBeVisible()
@@ -202,12 +202,17 @@ test('la pantalla no salta: el formulario no se mueve al aparecer saldo, precio 
     const wallet = dialog.getByRole('combobox', { name: /^Wallet/ })
     const distancia = async () => (await fecha.boundingBox())!.y - (await wallet.boundingBox())!.y
     const antes = await distancia()
-    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
     await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
     await dialog.getByLabel(/^Cantidad vendida/).fill('4')
     await dialog.getByLabel(/^EUR recibidos/).fill('800')
     await expect(dialog.getByTestId('efecto-fiscal')).toContainText('400,00', { timeout: 15_000 })
     expect(await distancia()).toBe(antes)
+    // El diálogo tampoco cambia de alto ni de posición al pasar a la confirmación (#551).
+    const caja = await dialog.boundingBox()
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Confirmar operación' })).toBeVisible()
+    expect(await dialog.boundingBox()).toEqual(caja)
   } finally {
     await limpiar(request, walletId)
   }
@@ -337,4 +342,98 @@ test('activo nuevo del catálogo: se busca con una acción, se distingue y se re
     await request.delete(`/api/settings/assets/${simbolo}`)
     await request.delete(`/api/wallets/${walletId}`)
   }
+})
+
+// Quinta ronda (#551): descartar con cambios, saldo insuficiente junto al campo, error al guardar y móvil.
+test('Escape con algo escrito pide confirmar el descarte; sin cambios cierra sin preguntar', async ({ page }) => {
+  await page.goto('/portfolio')
+  await pulsarN(page)
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' })
+  await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
+  await page.keyboard.press('Enter')
+  await dialog.getByLabel(/^Cantidad recibida/).fill('2')
+  await page.keyboard.press('Escape')
+  const confirmar = page.getByRole('alertdialog', { name: '¿Descartar la operación?' })
+  await expect(confirmar).toBeVisible()
+  await expect(confirmar.getByRole('button', { name: 'Seguir editando' })).toBeFocused()
+  // Escape vuelve al formulario con lo escrito.
+  await page.keyboard.press('Escape')
+  await expect(confirmar).toHaveCount(0)
+  await expect(dialog.getByLabel(/^Cantidad recibida/)).toHaveValue('2')
+  await dialog.getByRole('button', { name: 'Cerrar' }).click()
+  await confirmar.getByRole('button', { name: 'Descartar' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('vender más de lo que hay avisa junto a la cantidad pero deja guardar', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  try {
+    await page.goto('/portfolio')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
+    await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
+    const cantidad = dialog.getByLabel(/^Cantidad vendida/)
+    await cantidad.fill('25')
+    await dialog.getByLabel(/^EUR recibidos/).fill('100')
+    const idAviso = await cantidad.getAttribute('aria-describedby')
+    expect(idAviso).toBeTruthy()
+    await expect(dialog.locator(`[id="${idAviso}"]`)).toContainText(/faltan 15 E2ENUEVAOP.*Puedes guardarla igualmente/, { timeout: 15_000 })
+    await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeEnabled()
+  } finally {
+    await limpiar(request, walletId)
+  }
+})
+
+test('si falla el guardado, mensaje propio con «Reintentar»; un depósito de EUR no muestra precio del día', async ({ page, request }) => {
+  const wallet = await request.post('/api/wallets', { data: { name: 'E2E error guardado', type: 'exchange' } })
+  const walletId = (await wallet.json() as { id: string }).id
+  let fallar = true
+  await page.route('**/api/transactions/manual', route => (fallar && route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, json: { error: 'Internal Server Error' } }) : route.fallback()))
+  try {
+    await page.goto('/portfolio')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('depósito eur')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Importe en EUR/).fill('123')
+    await elegirWallet(dialog, /^Exchange o plataforma/, 'E2E error guardado')
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await expect(dialog.getByText(/^Precio (del día|por unidad) de/)).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    const alerta = dialog.getByRole('alert')
+    await expect(alerta).toContainText('No se ha guardado la operación')
+    await expect(alerta).not.toContainText('Internal Server Error')
+    fallar = false
+    await alerta.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
+  } finally {
+    const propias = await (await request.get(`/api/transactions?wallet_id=${walletId}&limit=50`)).json() as { transactions: { id: string; wallet_id: string }[] }
+    for (const t of propias.transactions.filter(x => x.wallet_id === walletId)) await request.delete(`/api/transactions/${t.id}`)
+    await request.delete(`/api/wallets/${walletId}`)
+  }
+})
+
+test('móvil: el resumen es una barra de una línea que se despliega y el botón de la barra mide 44 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/history')
+  const boton = page.getByRole('button', { name: 'Nueva operación' })
+  // Solo en la barra superior: la cabecera de Historial no lo repite.
+  await expect(boton).toHaveCount(1)
+  const caja = (await boton.boundingBox())!
+  expect(Math.min(caja.width, caja.height)).toBeGreaterThanOrEqual(44)
+  await boton.click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Buscar tipo de operación').fill('compra con eur')
+  await page.keyboard.press('Enter')
+  const barra = dialog.getByRole('button', { name: /^Resumen/ })
+  await expect(barra).toHaveAttribute('aria-expanded', 'false')
+  expect((await barra.boundingBox())!.height).toBeLessThanOrEqual(56)
+  await barra.click()
+  await expect(barra).toHaveAttribute('aria-expanded', 'true')
+  await expect(dialog.getByRole('complementary', { name: 'Resumen en vivo' }).getByText('En tu cartera')).toBeVisible()
 })

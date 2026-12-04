@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, Loader2, Search } from 'lucide-react'
 import { fieldClasses } from '../ui'
+import { CAMPO, CAMPO_AVISO } from './estilos'
 import { portfolioApi, type ActivoCatalogo } from '../../api/portfolio'
 import { useClickOutside } from '../../hooks/useClickOutside'
 import { formatAmount } from '../../utils/format'
@@ -16,7 +17,7 @@ import { filtrarActivos, simboloValido, type OpcionActivo } from './activos'
  * a través del backend (#677) y muestra símbolo, nombre e identificador; el
  * activo elegido no se guarda hasta confirmar la operación.
  */
-export function AssetCombobox({ id, label, value, onChange, opciones, libre, vacio, catalogo = false }: {
+export function AssetCombobox({ id, label, value, onChange, opciones, libre, vacio, catalogo = false, aviso }: {
   id: string
   label: string
   value: string
@@ -29,6 +30,8 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
   vacio?: string
   /** Ofrece buscar en el catálogo de CoinGecko lo que no está en la lista (#677). */
   catalogo?: boolean
+  /** Id de un aviso que no bloquea, asociado al campo (#551). */
+  aviso?: string
 }) {
   const listId = useId()
   const raiz = useRef<HTMLDivElement>(null)
@@ -120,8 +123,8 @@ export function AssetCombobox({ id, label, value, onChange, opciones, libre, vac
           placeholder="Buscar por símbolo o nombre" value={abierto ? busqueda : value}
           onFocus={() => { if (!sinAbrir.current) { setAbierto(true); setActiva(-1) } }} onClick={() => { if (!abierto) setActiva(-1); setAbierto(true) }}
           onChange={e => { setBusqueda(e.target.value); setAbierto(true); setActiva(0) }}
-          onKeyDown={teclas}
-          className={`${fieldClasses()} h-11 text-base pr-9 ${abierto ? '' : 'mono tracking-wider'}`} />
+          onKeyDown={teclas} aria-describedby={aviso}
+          className={`${fieldClasses('md', false, `${CAMPO} ${aviso ? CAMPO_AVISO : ''}`)} h-11 text-base pr-9 ${abierto ? '' : 'mono tracking-wider'}`} />
         <button type="button" tabIndex={-1} aria-label={abierto ? 'Cerrar la lista de activos' : 'Abrir la lista de activos'}
           onClick={() => (abierto ? cerrar() : (setAbierto(true), entrada.current?.focus()))}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg">

@@ -70,16 +70,19 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         </div>
       ))}
 
-      {precioMostrado != null && !mueve && (
+      {/* Precio por unidad del activo (una sola vez); no en depósitos y retiradas de EUR, que no lo tienen. */}
+      {precioMostrado != null && !mueve && asset && asset !== 'EUR' && (
         <div className="flex items-center justify-between p-3 bg-background-tertiary rounded-lg text-sm">
           <span className="text-fg-muted">{typeof campos.price_eur === 'number' ? 'Precio por unidad' : 'Precio del día'} de {asset}</span>
           <span className="mono text-fg font-medium">{formatPrice(precioMostrado)}</span>
         </div>
       )}
 
-      {efecto === null && (
+      {!efecto && (
         <p className="p-3 bg-background-tertiary rounded-lg text-sm text-fg-muted">
-          {activoNuevo ? 'Activo nuevo: el efecto en los lotes se calcula al guardar, cuando se registre.' : 'El efecto en los lotes se calcula al guardar: ahora no se pudo simular con el FIFO global.'}
+          {activoNuevo ? 'Activo nuevo: el efecto en los lotes se calcula al guardar, cuando se registre.'
+            : preview.motivoSinEfecto && preview.motivoSinEfecto !== 'sustituida' ? preview.motivoSinEfecto
+              : 'El efecto en los lotes se calcula al guardar: ahora no se pudo calcular.'}
         </p>
       )}
 
@@ -87,10 +90,9 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         <div className="p-3 bg-positive/5 border border-positive/20 rounded-lg">
           <p className="flex items-center gap-1.5 text-sm text-positive-ink font-medium mb-2"><Package size={14} aria-hidden="true" /> Lote que se abrirá</p>
           {efecto.lotesNuevos.map((l, i) => (
-            <dl key={i} className="grid grid-cols-3 gap-3 text-sm">
+            <dl key={i} className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-fg-muted mb-0.5">Cantidad</dt><dd className="mono text-fg font-medium">{formatAmount(l.cantidad)} {l.asset}</dd></div>
               <div><dt className="text-fg-muted mb-0.5">Coste</dt><dd className="mono text-fg font-medium">{formatEur(l.costeBaseEur)}</dd></div>
-              <div><dt className="text-fg-muted mb-0.5">Precio por unidad</dt><dd className="mono text-fg font-medium">{formatPrice(l.precioUnidadEur)}</dd></div>
             </dl>
           ))}
         </div>
@@ -121,7 +123,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
 
       {consumos.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-sm font-medium text-fg-muted">Lotes FIFO que se consumen</p>
+          <p className="text-sm font-medium text-fg-muted">Lotes que se consumen (los más antiguos primero)</p>
           {consumos.map((c, i) => (
             <div key={i} className="flex items-center justify-between gap-3 p-2.5 bg-background-tertiary rounded-lg text-sm">
               <span className="text-fg-muted mono">{fecha(c.loteAbiertoEn)}</span>

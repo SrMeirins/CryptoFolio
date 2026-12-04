@@ -24,8 +24,11 @@ test('los tipos de margen no se ofrecen al crear una operación', async ({ page 
   await page.goto('/history')
   await page.getByRole('button', { name: /Nueva/ }).first().click()
   const dialog = page.getByRole('dialog')
+  // «Ignorar» solo se ofrece al catalogar una fila de un CSV, no al crear (#551).
   await dialog.getByLabel('Buscar tipo de operación').fill('ignor')
-  await expect(dialog.getByRole('button', { name: /^Ignorar/ })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /^Ignorar/ })).toHaveCount(0)
+  await dialog.getByLabel('Buscar tipo de operación').fill('compra')
+  await expect(dialog.getByRole('button', { name: /^Compra con EUR/ })).toBeVisible()
   await dialog.getByLabel('Buscar tipo de operación').fill('margen')
   await expect(dialog.getByText('Préstamo de margen')).toHaveCount(0)
   await expect(dialog.getByText('Devolución de margen')).toHaveCount(0)

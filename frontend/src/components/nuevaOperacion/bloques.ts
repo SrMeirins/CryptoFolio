@@ -25,14 +25,15 @@ export function bloqueDe(f: FieldDefinition, tipoId?: string): Bloque {
 const PAREJA: Record<string, string> = { asset: 'amount', cost_asset: 'cost_amount', fee_asset: 'fee_amount', from_wallet: 'to_wallet' }
 
 /**
- * Filas de campos a la vista: en las salidas, primero las wallets (el activo solo
- * ofrece lo que hay en la de origen); en las entradas, primero qué entra. Cada
- * pareja comparte fila; los sueltos se juntan de dos en dos.
+ * Filas de campos a la vista, en el mismo orden en todos los tipos (#551): qué y
+ * cuánto, dónde y cuándo. Cada pareja comparte fila; los sueltos se juntan de dos
+ * en dos. La comisión de red suelta (traspaso, retirada) va junto a la fecha.
  */
-export function filasDe(fields: readonly FieldDefinition[], tipoId: string, salida: boolean): FieldDefinition[][] {
+export function filasDe(fields: readonly FieldDefinition[], tipoId: string): FieldDefinition[][] {
   const visibles = fields.filter(f => bloqueDe(f, tipoId) !== 'mas')
-  const orden: Bloque[] = salida ? ['donde', 'que', 'cuanto', 'cuando'] : ['que', 'cuanto', 'donde', 'cuando']
-  const peso = (f: FieldDefinition) => orden.indexOf(bloqueDe(f, tipoId))
+  const orden: Bloque[] = ['que', 'cuanto', 'donde', 'cuando']
+  const comisionSuelta = !visibles.some(f => f.name === 'fee_asset')
+  const peso = (f: FieldDefinition) => orden.indexOf(f.name === 'fee_amount' && comisionSuelta ? 'cuando' : bloqueDe(f, tipoId))
   const porNombre = new Map(visibles.map(f => [f.name, f]))
   const usados = new Set<string>()
   const unidades: FieldDefinition[][] = []

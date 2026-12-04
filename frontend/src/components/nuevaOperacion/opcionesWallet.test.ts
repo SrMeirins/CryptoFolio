@@ -11,9 +11,9 @@ describe('opcionesWallet', () => {
     expect(opcionesWallet(wallets, { excluir: 'a' }).map(o => o.id)).toEqual(['b', 'c'])
   })
 
-  it('con saldo, primero las que tienen saldo del activo', () => {
-    const saldo = (id: string) => (id === 'c' ? 2 : 0)
-    expect(opcionesWallet(wallets, { saldo }).map(o => [o.id, o.saldo])).toEqual([['c', 2], ['a', 0], ['b', 0]])
+  it('con saldo, de mayor a menor saldo y después las vacías por nombre', () => {
+    const saldo = (id: string) => (id === 'c' ? 2 : id === 'b' ? 5 : 0)
+    expect(opcionesWallet([...wallets, w('d', 'Aaa')], { saldo }).map(o => [o.id, o.saldo])).toEqual([['b', 5], ['c', 2], ['d', 0], ['a', 0]])
   })
 
   it('la retirada añade «Wallet externa» al final', () => {

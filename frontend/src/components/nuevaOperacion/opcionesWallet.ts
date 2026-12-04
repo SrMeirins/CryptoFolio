@@ -8,14 +8,14 @@ export interface OpcionWallet { id: string; nombre: string; tipo: string; color:
 /**
  * Opciones del selector de wallet (#551): las wallets con el saldo del activo
  * elegido, sin la que ya es el origen (#676) y, si se pide, «Wallet externa» al
- * final. Con saldo, las que tienen saldo van primero.
+ * final. Con saldo, de mayor a menor saldo; las vacías, después y por nombre.
  */
 export function opcionesWallet(
   wallets: readonly Wallet[], opts: { excluir?: string; externa?: boolean; saldo?: (walletId: string) => number | null },
 ): OpcionWallet[] {
   const lista = wallets.filter(w => w.id !== opts.excluir)
     .map(w => ({ id: w.id, nombre: w.name, tipo: TIPO[w.type] ?? w.type, color: w.color, saldo: opts.saldo ? opts.saldo(w.id) : null }))
-  if (opts.saldo) lista.sort((a, b) => Number((b.saldo ?? 0) > 1e-9) - Number((a.saldo ?? 0) > 1e-9))
+  if (opts.saldo) lista.sort((a, b) => (b.saldo ?? 0) - (a.saldo ?? 0) || a.nombre.localeCompare(b.nombre, 'es'))
   if (opts.externa) lista.push({ id: DESTINO_EXTERNO, nombre: 'Wallet externa', tipo: 'Fuera de la app', color: '', saldo: null })
   return lista
 }

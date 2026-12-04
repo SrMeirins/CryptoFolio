@@ -11,10 +11,9 @@ import { guardarReciente, campoDeSalida, FIAT_CON_IMPORTE } from './nuevaOperaci
 import { camposRecordados } from './nuevaOperacion/recordar'
 import { camposDelTipo, DESTINO_EXTERNO, type ActivoDelCatalogo } from './manualTxData'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { hashValido } from './nuevaOperacion/activos'
-import { nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
-import { getAppTimezone } from '../constants/timezone'
-import { toZonedInput } from '../utils/zonedDateTime'
+import { devueltoDe, hashValido } from './nuevaOperacion/activos'
+import { diaUtc, nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
+import { TACTIL } from './nuevaOperacion/estilos'
 
 interface OperationWizardProps {
   unknownOperation?: {
@@ -30,6 +29,8 @@ interface OperationWizardProps {
   notice?: ReactNode
   /** Operación que se edita: la simulación del efecto fiscal la retira antes de calcular (#551). */
   original?: Transaction
+  /** Avisa de si hay algo escrito que se perdería al cerrar (#551). */
+  onCambios?: (hay: boolean) => void
 }
 
 export interface WizardResult {
@@ -57,7 +58,7 @@ export function OperationWizard(props: OperationWizardProps) {
   return <OperationWizardForm {...props} catalog={catalog} />
 }
 
-function OperationWizardForm({ catalog, unknownOperation, initialValues, onComplete, onCancel, titleId, notice, original }: OperationWizardProps & { catalog: CatalogData }) {
+function OperationWizardForm({ catalog, unknownOperation, initialValues, onComplete, onCancel, titleId, notice, original, onCambios }: OperationWizardProps & { catalog: CatalogData }) {
   // Modo edición: tipo y campos precargados desde initialValues. Si el tipo
   // no tiene formulario, se empieza en «Tipo» sin perder los campos (#394).
   const initialType = initialValues
@@ -69,6 +70,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     () => buildInitialFields(initialValues?.fields ?? {}, unknownOperation),
   )
   const [applyToAll, setApplyToAll]     = useState(false)
+  // Valores de partida (los de la operación que se edita y lo que se propone solo): no son cambios.
+  const iniciales = useRef(fieldValues)
   // Resultado de la última consulta de precio, con la clave (activo y día) a la que responde.
   const [consulta, setConsulta]         = useState<{ clave: string; estado: EstadoPrecio } | null>(null)
 
@@ -91,7 +94,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   }
 
   // Precio del día del activo elegido (#551): solo cuando hay un activo elegido (no al teclear),
-  // en la fecha de la operación según la zona de la app. Un precio escrito a mano no se pisa.
+  // del día UTC de la operación, como el motor y los importadores. Un precio escrito a mano no se pisa.
   const conPrecioAuto = !!selectedType && (selectedType.fields.some(f => f.name === 'price_eur' && f.auto) || FIAT_CON_IMPORTE.has(selectedType.id))
   const activoElegido = typeof fieldValues.asset === 'string' ? fieldValues.asset : ''
   // Activo nuevo del catálogo (#677): su precio se busca por su id de CoinGecko.
@@ -99,7 +102,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const idCatalogo = delCatalogo && delCatalogo.symbol === activoElegido.toUpperCase() ? delCatalogo.id : undefined
   const marca = typeof fieldValues.timestamp === 'string' ? fieldValues.timestamp : ''
   const aMano = fieldValues.price_eur !== undefined && fieldValues.price_eur !== ''
-  const diaPrecio = marca ? toZonedInput(marca, getAppTimezone()).slice(0, 10) : ''
+  const diaPrecio = marca ? diaUtc(marca) : ''
   const clavePrecio = `${activoElegido}|${diaPrecio}|${idCatalogo ?? ''}`
   const consultar = conPrecioAuto && !aMano && !!activoElegido && !!diaPrecio
   useEffect(() => {
@@ -123,16 +126,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
 
   function handleFieldChange(name: string, value: unknown) {
     // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
-    setFieldValues(prev => {
-      const next: Record<string, unknown> = { ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }
-      // Al cambiar la wallet de origen, el activo de salida se descarta si ya no tiene saldo en ella.
-      const sal = selectedType ? campoDeSalida(selectedType) : null
-      if (sal && !unknownOperation && name === 'from_wallet' && typeof prev[sal.asset] === 'string' && prev[sal.asset]) {
-        const sigue = saldos.some(s => s.wallet_id === value && s.asset.toUpperCase() === String(prev[sal.asset]).toUpperCase() && s.saldo > 1e-9)
-        if (!sigue) next[sal.asset] = ''
-      }
-      return next
-    })
+    // El activo se elige antes que la wallet (#551): una wallet sin saldo de él no lo borra, se avisa junto al campo.
+    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
   }
 
   const wallets = useWalletsQuery()
@@ -150,6 +145,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         for (const [k, v] of Object.entries(recordados)) if (next[k] === undefined || next[k] === '') next[k] = v
         // Un destino que quedó de otro tipo no vale si coincide con el origen o es la wallet externa fuera de una retirada.
         if (next.to_wallet && (next.to_wallet === next.from_wallet || (next.to_wallet === DESTINO_EXTERNO && op.id !== 'WITHDRAW'))) delete next.to_wallet
+        iniciales.current = { ...iniciales.current, ...Object.fromEntries(Object.keys(recordados).map(k => [k, next[k]])) }
         return next
       })
     }
@@ -182,9 +178,21 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   if (typeof fieldValues.to_wallet === 'string' && fieldValues.to_wallet && fieldValues.to_wallet === fieldValues.from_wallet && selectedType?.fields.some(f => f.name === 'to_wallet')) {
     errores.push('La wallet de destino no puede ser la misma que la de origen.')
   }
-  const valid = isFormValid() && errores.length === 0
+  // Compra o venta con EUR sin precio del día ni escrito: el importe pasa a ser obligatorio (#551);
+  // sin él se guardaría con coste o ingreso 0 (el servidor también lo rechaza).
+  const campoImporte = selectedType && FIAT_CON_IMPORTE.has(selectedType.id) ? selectedType.fields.find(f => f.name === 'cost_amount') : undefined
+  const vacio = (v: unknown) => v === undefined || v === null || v === ''
+  const importeObligatorio = !unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'sin_precio'
+  const valid = isFormValid() && errores.length === 0 && !importeObligatorio
   // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
-  const faltan = (selectedType?.fields ?? []).filter(f => exigido(f) && (fieldValues[f.name] === undefined || fieldValues[f.name] === null || fieldValues[f.name] === '')).map(f => f.label)
+  const faltan = (selectedType?.fields ?? []).filter(f => (exigido(f) || (importeObligatorio && f === campoImporte)) && vacio(fieldValues[f.name])).map(f => f.label)
+
+  // Algo escrito que se perdería al cerrar: un campo distinto del inicial (la fecha puesta sola no cuenta).
+  useEffect(() => {
+    const ini = iniciales.current
+    onCambios?.(Object.entries(fieldValues).some(([k, v]) => k !== 'timestamp' && v !== undefined && v !== '' && v !== null && v !== ini[k])
+      || (fieldValues.timestamp !== ini.timestamp && !!ini.timestamp))
+  }, [fieldValues, onCambios])
 
   /**
    * Campos que se envían, los mismos para la simulación y al guardar: los del tipo y el precio del día
@@ -211,17 +219,15 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     tipo: selectedType, campos: selectedType ? camposFinales(selectedType) : fieldValues, completo: valid && step === 'fields', activa: !unknownOperation, original,
   })
 
-  // Saldo del activo que sale, en la wallet de origen (de la carga inicial). Al editar, lo que la
-  // operación original ya consumía vuelve al saldo.
+  // Saldo actual del activo que sale, en la wallet de origen (de la carga inicial). Al editar, lo que
+  // la operación original ya sacaba vuelve al saldo; en una permuta, lo entregado.
   const salida = selectedType ? campoDeSalida(selectedType) : null
   const activoSalida = salida && typeof fieldValues[salida.asset] === 'string' ? (fieldValues[salida.asset] as string).toUpperCase() : ''
   const walletSalida = typeof fieldValues.from_wallet === 'string' ? fieldValues.from_wallet : ''
-  const devuelto = original && original.wallet_id && original.asset
-    ? { asset: original.asset, walletId: original.wallet_id,
-        cantidad: (Number(original.amount) || 0) + (original.fee_asset && original.fee_asset.toUpperCase() === original.asset.toUpperCase() ? Number(original.fee_amount) || 0 : 0) } : null
+  const devuelto = original ? devueltoDe(original) : null
   const saldo = activoSalida && walletSalida && activoSalida !== 'EUR' && activosQ.data
     ? saldos.filter(s => s.asset.toUpperCase() === activoSalida && s.wallet_id === walletSalida).reduce((t, s) => t + s.saldo, 0)
-      + (devuelto && salida?.asset === 'asset' && devuelto.walletId === walletSalida && devuelto.asset.toUpperCase() === activoSalida ? devuelto.cantidad : 0)
+      + (devuelto && devuelto.walletId === walletSalida && devuelto.asset === activoSalida ? devuelto.cantidad : 0)
     : null
 
   // Atajo del diálogo (#551): Ctrl+Intro revisa y guarda.
@@ -242,7 +248,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const titulo = unknownOperation ? 'Catalogar operación' : initialValues ? 'Editar operación' : 'Nueva operación'
 
   return (
-    <div className="flex flex-col h-full max-h-[85vh]">
+    <div className="flex flex-col h-full min-h-0">
 
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
@@ -257,7 +263,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
             </p>
           )}
         </div>
-        <button type="button" onClick={onCancel} aria-label="Cerrar" className={iconButtonClasses('sm')}>
+        <button type="button" onClick={onCancel} aria-label="Cerrar" className={iconButtonClasses('sm', false, 'min-w-8 min-h-8 max-sm:min-w-11 max-sm:min-h-11')}>
           <X size={18} />
         </button>
       </div>
@@ -302,15 +308,18 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       {/* Pie */}
       <div className="flex items-center justify-between px-5 py-3.5 border-t border-border shrink-0">
         <button type="button" onClick={() => (step === 'type' ? onCancel() : goToStep('type'))}
-          className="flex items-center gap-1.5 px-3 py-2 text-sm text-fg-muted hover:text-fg transition-colors">
+          className={`flex items-center gap-1.5 px-3 ${TACTIL} text-sm text-fg-muted hover:text-fg transition-colors rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
           <ChevronLeft size={14} aria-hidden="true" />
           {step === 'type' ? 'Cancelar' : 'Atrás'}
         </button>
 
         {step === 'fields' && (
           <div className="flex items-center gap-3 min-w-0">
-            <p id="nueva-operacion-falta" aria-live="polite" className="text-sm text-fg-muted text-right min-w-0 max-sm:max-w-[11rem] line-clamp-2">
-              {faltan.length > 0 ? `Falta: ${faltan.join(', ')}.` : errores.length > 0 ? 'Corrige lo que se indica en el resumen.' : ''}
+            {/* En móvil, la cuenta («Faltan 2 campos»); la lista, para el lector y en escritorio. */}
+            <p id="nueva-operacion-falta" aria-live="polite" className="text-sm text-fg-muted text-right min-w-0">
+              {faltan.length > 0
+                ? <><span className="max-sm:sr-only">Falta: {faltan.join(', ')}.</span><span aria-hidden="true" className="sm:hidden">{faltan.length === 1 ? 'Falta 1 campo' : `Faltan ${faltan.length} campos`}</span></>
+                : errores.length > 0 ? 'Corrige lo que se indica en el resumen.' : ''}
             </p>
             <button type="button" onClick={handleComplete} disabled={!valid} aria-keyshortcuts="Control+Enter"
               aria-describedby="nueva-operacion-falta" className={buttonClasses('accion', 'lg', 'flex shrink-0')}>

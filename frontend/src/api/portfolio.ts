@@ -354,27 +354,10 @@ export interface ManualTxPreview {
   warnings: string[]
   priceEur: number | null
   estimatedGainLoss: number | null
-  affectedLots: {
-    lotId: string
-    openedAt: string
-    consumed: number
-    costConsumed: number
-    proceedsEur?: number
-    pricePerUnit: number
-  }[]
-  newLot?: {
-    asset: string
-    quantity: number
-    costBasisEur: number
-    pricePerUnit: number
-  }
-  transferLots?: {
-    openedAt: string
-    moved: number
-    pricePerUnit: number
-  }[]
-  /** Efecto que da el motor FIFO real con la operación dentro (#551); null con el formulario a medias. */
+  /** Efecto que da el motor FIFO real con la operación dentro (#551); null si no se pudo simular. */
   efecto?: EfectoSimulado | null
+  /** Por qué no hay efecto (p. ej. falta el importe en euros); «sustituida» si otra simulación más reciente ocupó el turno. */
+  motivoSinEfecto?: string | null
 }
 
 /** Lo que genera la operación en el motor FIFO, simulado sin guardar (#551). */

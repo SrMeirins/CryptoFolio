@@ -4,8 +4,9 @@ import type { FieldDefinition, ManualTxPreview, OperationType } from '../../api/
 import { DynamicField } from '../DynamicField'
 import { formatAmount, formatEur } from '../../utils/format'
 import { useWalletsResult } from '../../hooks/useWallets'
-import { DetalleResumen, ResumenVivo } from './ResumenVivo'
-import { comisionEnSalida, construirResumen, MUEVE_LOTES } from './resumenVivo'
+import { ResumenVivo } from './ResumenVivo'
+import { avisoSaldo, comisionEnSalida, construirResumen, MUEVE_LOTES } from './resumenVivo'
+import { ENLACE, TACTIL } from './estilos'
 import { campoDeSalida, FIAT_CON_IMPORTE } from './tiposOperacion'
 import { opcionesConSaldo, opcionesConocidas, hashValido, type SaldoWallet } from './activos'
 import { bloqueDe, filasDe } from './bloques'
@@ -38,7 +39,6 @@ interface FieldsStepProps {
   onAhora: () => void
 }
 
-const enlace = 'text-sm font-medium text-brand-ink rounded-md px-1 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:no-underline'
 
 /** Paso 2 de «Nueva operación» (#551): formulario en filas de dos a la izquierda y resumen en vivo a la derecha. */
 export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo, estadoPrecio, salidaConSaldo, conocidos, saldos, devuelto, errores, aplicarATodas, onAhora }: FieldsStepProps) {
@@ -61,7 +61,10 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   const traeAlgo = mas.some(f => valores[f.name] !== undefined && valores[f.name] !== '' && valores[f.name] !== null)
   const [masAbierto, setMasAbierto] = useState<boolean | null>(null)
   const abierto = hashMal || (masAbierto ?? traeAlgo)
-  const filas = filasDe(tipo.fields, tipo.id, !!salida)
+  const filas = filasDe(tipo.fields, tipo.id)
+  // Saldo insuficiente (#551): aviso junto a la cantidad, asociado al campo; no bloquea el guardado.
+  const textoAviso = avisoSaldo({ tipo, campos: valores, preview, saldo })
+  const idAviso = 'nueva-operacion-aviso-saldo'
 
   // Saldo de un activo en una wallet (de la carga inicial), con lo que devuelve la operación que se edita.
   function saldoEn(walletId: string, simbolo: string): number {
@@ -72,7 +75,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   function activosDe(nombre: string) {
     if (salidaConSaldo && salida && nombre === salida.asset && tipo.fields.some(f => f.name === 'from_wallet')) {
       return { opciones: opcionesConSaldo(conocidos, saldos, walletOrigen, devuelto), libre: false,
-        vacio: walletOrigen ? 'Esta wallet no tiene activos con saldo.' : 'Elige antes la wallet de origen para ver sus activos con saldo.' }
+        vacio: walletOrigen ? 'Esta wallet no tiene activos con saldo.' : 'No tienes activos con saldo.' }
     }
     return {
       opciones: conocidasOpc, libre: true,
@@ -106,34 +109,40 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
 
   function saldoBajo(nombre: string) {
     if (!salida || nombre !== salida.amount || !activoSalida) return null
-    if (!valores.from_wallet) return <p className="text-sm text-fg-muted">Elige la wallet para ver tu saldo de {activoSalida}.</p>
-    if (saldo === null) return null
+    const cant = typeof valores[salida.amount] === 'number' ? valores[salida.amount] as number : null
+    // En traspasos y retiradas se escribe lo que llega: se dice cuánto sale de la de origen con la comisión.
+    const sale = MUEVE_LOTES.has(tipo.id) && cant && comision ? <p className="text-sm text-fg-muted">Sale de la de origen: <span className="mono text-fg">{formatAmount(cant + comision)} {activoSalida}</span>, con la comisión.</p> : null
+    const aviso = textoAviso ? <p id={idAviso} className="text-sm text-warning-ink">{textoAviso}</p> : null
+    if (!valores.from_wallet) return <>{sale}<p className="text-sm text-fg-muted">Elige la wallet para ver tu saldo de {activoSalida}.</p></>
+    if (saldo === null) return <>{sale}{aviso}</>
     // Con la comisión en el mismo activo, el máximo que puede llegar es el saldo menos la comisión.
     const max = Math.max(saldo - comision, 0)
     return (
-      <div className="flex items-center gap-2 text-sm text-fg-muted h-6">
-        <span>Saldo: <span className="mono text-fg">{formatAmount(saldo)} {activoSalida}</span></span>
-        <button type="button" disabled={max <= 0} onClick={() => onChange(salida.amount, max)}
-          aria-label={`Usar todo el saldo: ${formatAmount(max)} ${activoSalida}${comision ? ', descontada la comisión' : ''}`}
-          className="px-2 leading-5 rounded-md border border-border text-brand-ink hover:bg-background-tertiary disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-          Máx.
-        </button>
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 text-sm text-fg-muted">
+          <span>Saldo actual: <span className="mono text-fg">{formatAmount(saldo)} {activoSalida}</span></span>
+          <button type="button" disabled={max <= 0} onClick={() => onChange(salida.amount, max)}
+            aria-label={`Usar todo el saldo: ${formatAmount(max)} ${activoSalida}${comision ? ', descontada la comisión' : ''}`}
+            className={`px-3 ${TACTIL} rounded-md border border-border text-brand-ink hover:bg-background-tertiary disabled:opacity-40 disabled:cursor-not-allowed focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
+            Máx.
+          </button>
+        </div>
+        {sale}
+        {aviso}
       </div>
     )
   }
 
-  // Importe en EUR de una compra o venta con EUR (#551): el precio del día y el importe sugerido.
+  // Importe en EUR de una compra o venta con EUR (#551): bajo el campo, el precio del día por unidad;
+  // junto a la etiqueta, el total sugerido. El hueco de las dos líneas está reservado: nada salta.
+  const cantidadEscrita = typeof valores.amount === 'number' ? valores.amount : null
+  const totalSugerido = estadoPrecio.tipo === 'obtenido' && cantidadEscrita ? Math.round(cantidadEscrita * estadoPrecio.precio * 100) / 100 : null
   function importeSugerido() {
-    const cant = typeof valores.amount === 'number' ? valores.amount : null
-    const vacio = valores.cost_amount === undefined || valores.cost_amount === ''
-    const sugerido = estadoPrecio.tipo === 'obtenido' && cant ? Math.round(cant * estadoPrecio.precio * 100) / 100 : null
     return (
-      <div aria-live="polite" className="flex flex-wrap items-center gap-x-2 text-sm text-fg-muted min-h-6">
-        <span>{estadoPrecio.tipo === 'pendiente' ? 'Elige el activo para ver el precio del día.' : textoPrecio(estadoPrecio)}</span>
-        {vacio && sugerido !== null && (
-          <button type="button" className={enlace} onClick={() => onChange('cost_amount', sugerido)}>Usar {formatEur(sugerido)}</button>
-        )}
-      </div>
+      <p aria-live="polite" className="text-sm text-fg-muted min-h-10">
+        {estadoPrecio.tipo === 'pendiente' ? 'Elige el activo para ver el precio del día.'
+          : estadoPrecio.tipo === 'sin_precio' ? 'Sin precio del día: escribe el importe, es obligatorio.' : textoPrecio(estadoPrecio, activo)}
+      </p>
     )
   }
 
@@ -141,11 +150,14 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
     const n = field.name
     const esPrecio = n === 'price_eur'
     const sugerida = n === 'fee_amount' && MUEVE_LOTES.has(tipo.id) && activo && (valores.fee_amount === undefined || valores.fee_amount === '') ? comisionSugerida(activo) : null
+    const importeFiat = n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id)
     const accesorio = n === 'timestamp'
-      ? <button type="button" className={enlace} onClick={onAhora}>Ahora</button>
-      : sugerida !== null ? <button type="button" className={enlace} onClick={() => onChange('fee_amount', sugerida)}>Usar la última: {formatAmount(sugerida)}</button>
-        : undefined
-    const extra = esPrecio ? <p aria-live="polite" className="text-sm text-fg-muted">{textoPrecio(estadoPrecio)}</p>
+      ? <button type="button" className={ENLACE} onClick={onAhora}>Ahora</button>
+      : sugerida !== null ? <button type="button" className={ENLACE} onClick={() => onChange('fee_amount', sugerida)}>Usar la última: {formatAmount(sugerida)}</button>
+        : importeFiat ? (totalSugerido !== null && valores.cost_amount !== totalSugerido
+          ? <button type="button" className={ENLACE} onClick={() => onChange('cost_amount', totalSugerido)}>Usar total: {formatEur(totalSugerido)}</button> : null)
+          : undefined
+    const extra = esPrecio ? <p aria-live="polite" className="text-sm text-fg-muted">{textoPrecio(estadoPrecio, activo)}</p>
       : n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id) ? importeSugerido()
       : n === 'timestamp' ? (fechaFutura ? <p className="text-sm text-warning-ink">La fecha es futura: comprueba que sea correcta.</p> : null)
       : n === 'tx_hash' ? (hashMal ? <p role="alert" className="text-sm text-negative-ink">Solo letras, cifras y . _ : + / = -, hasta 128 caracteres.</p> : null)
@@ -156,7 +168,8 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
         value={valores[n]} onChange={v => onChange(n, v)} extra={reserva ? (extra ?? null) : undefined}
         activos={field.type === 'asset' ? activosDe(n) : undefined}
         wallets={field.type === 'wallet' ? walletsDe(n) : undefined}
-        sufijo={field.type === 'number' ? sufijoDe(n) : undefined} accesorio={accesorio} />
+        sufijo={field.type === 'number' ? sufijoDe(n) : undefined} accesorio={accesorio}
+        aviso={textoAviso && salida && n === salida.amount ? idAviso : undefined} />
     )
   }
 
@@ -175,7 +188,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
           <section aria-labelledby="bloque-mas" className="border-t border-border pt-4">
             <h3 id="bloque-mas" className="text-base font-semibold text-fg">
               <button type="button" aria-expanded={abierto} aria-controls="bloque-mas-campos" onClick={() => setMasAbierto(!abierto)}
-                className="flex items-center gap-2 rounded-lg -mx-1 px-1 py-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+                className={`flex items-center gap-2 rounded-lg -mx-1 px-1 ${TACTIL} text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand`}>
                 <ChevronDown size={18} aria-hidden="true" className={`transition-transform ${abierto ? '' : '-rotate-90'}`} />
                 Más datos <span className="text-sm font-normal text-fg-muted">({mas.map(f => f.name === 'fee_asset' ? null : f.name === 'fee_amount' ? 'comisión' : f.name === 'tx_hash' ? 'hash' : f.name === 'notes' ? 'notas' : f.label.toLowerCase()).filter(Boolean).join(', ')}; opcional)</span>
               </button>
@@ -186,9 +199,6 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
           </section>
         )}
 
-        {/* En pantallas estrechas el resumen queda fijo abajo; su detalle y la ayuda fiscal, aquí. */}
-        <div className="md:hidden"><DetalleResumen id="resumen-detalle-movil" resumen={resumen}
-          ayuda={{ titulo: tipo.label, texto: tipo.helper, ejemplo: tipo.example, fiscal: tipo.fiscalHelper }} /></div>
 
         {aplicarATodas && (
           <div className="flex items-center gap-2">

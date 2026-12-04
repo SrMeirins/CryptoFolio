@@ -16,7 +16,7 @@ export const ACQUISITION_OPERATIONS: OperationType[] = [
     fields: [
       { name: 'timestamp',   label: 'Fecha y hora',           required: true,  type: 'datetime' },
       { name: 'asset',       label: 'Activo comprado',        required: true,  type: 'asset',   placeholder: 'XRP, BTC, ETH...' },
-      { name: 'amount',      label: 'Cantidad recibida',      required: true,  type: 'number',  placeholder: '100' },
+      { name: 'amount',      label: 'Cantidad recibida',      required: true,  type: 'number' },
       { name: 'cost_amount', label: 'EUR pagados',            required: false, type: 'number',  hint: 'Si lo dejas vacío, se calcula con el precio de mercado del día.', auto: true },
       { name: 'fee_asset',   label: 'Activo de la comisión',       required: false, type: 'asset' },
       { name: 'fee_amount',  label: 'Cantidad de la comisión',        required: false, type: 'number' },

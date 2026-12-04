@@ -21,6 +21,9 @@ const SIN_SIGLAS: Record<string, string> = {
   'Pérdida Patrimonial': 'Pérdida patrimonial',
   'Actividad Económica': 'Actividad económica',
 }
+/** Tipos que no se ofrecen para una operación nueva, solo al catalogar una de un CSV. */
+const SOLO_AL_CATALOGAR = new Set(['IGNORED'])
+
 function efectoBreve(op: OperationType): string {
   return SIN_SIGLAS[op.badge] ?? op.badge
 }
@@ -40,7 +43,8 @@ export function TypeStep({ catalog, onSelect, soloTiposPropios = false }: {
   const [recientes] = useState(leerRecientes)
   const lista = useRef<HTMLDivElement>(null)
 
-  const tipos = useMemo(() => (soloTiposPropios ? catalog.operations.filter(o => !o.savedAs) : catalog.operations), [catalog.operations, soloTiposPropios])
+  // «Ignorar» solo tiene sentido al catalogar una fila de un CSV: una operación nueva que no cuenta no se registra (#551).
+  const tipos = useMemo(() => (soloTiposPropios ? catalog.operations.filter(o => !o.savedAs) : catalog.operations.filter(o => !SOLO_AL_CATALOGAR.has(o.id))), [catalog.operations, soloTiposPropios])
   const resultados = useMemo(() => filtrarTipos(tipos, busqueda, grupo), [tipos, busqueda, grupo])
   const recientesVisibles = useMemo(() => {
     if (busqueda || grupo) return []
@@ -78,17 +82,17 @@ export function TypeStep({ catalog, onSelect, soloTiposPropios = false }: {
     return (
       <div key={clave} className="relative">
         <button type="button" data-tipo={op.id} onClick={() => onSelect(op)}
-          className="w-full flex items-center gap-3 rounded-xl border border-border bg-background-card px-3 py-3 pr-10 text-left transition-colors hover:border-brand/50 hover:bg-background-tertiary/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+          className="w-full flex items-center gap-3 rounded-xl border border-border bg-background-card px-3 py-3 pr-12 text-left transition-colors hover:border-brand/50 hover:bg-background-tertiary/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
           <span aria-hidden="true" className={`shrink-0 w-10 h-10 rounded-lg grid place-items-center ${tono}`}><Icono size={20} /></span>
           <span className="min-w-0">
             <span className="block text-base font-medium text-fg leading-snug">{op.label}</span>
             {/* Qué es, en palabras llanas; el efecto fiscal, aparte y breve (#551). */}
             <span className="text-sm text-fg-muted line-clamp-1">{op.description}</span>
-            <span className="block text-xs text-fg-subtle">{fiscal === 'Permuta' ? `Permuta. ${efectoBreve(op)}` : efectoBreve(op)}</span>
+            <span className="block text-sm text-fg-subtle">{fiscal === 'Permuta' ? `Permuta. ${efectoBreve(op)}` : efectoBreve(op)}</span>
           </span>
         </button>
         <span className="absolute right-3 top-1/2 -translate-y-1/2">
-          <InfoTooltip label={`Ayuda sobre ${op.label}`} direction="up"><p>{op.helper}</p>{op.example && <p className="mt-1 italic">{op.example}</p>}</InfoTooltip>
+          <InfoTooltip grande label={`Ayuda sobre ${op.label}`} direction="up"><p>{op.helper}</p>{op.example && <p className="mt-1 italic">{op.example}</p>}</InfoTooltip>
         </span>
       </div>
     )

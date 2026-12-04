@@ -11,11 +11,10 @@ import type { OpcionWallet } from './nuevaOperacion/opcionesWallet'
 import type { ActivoCatalogo } from '../api/portfolio'
 import { getAppTimezone } from '../constants/timezone'
 import { fromZonedInput, toZonedInput } from '../utils/zonedDateTime'
-
-const baseInput = fieldClasses('md', false, 'h-11 text-base')
+import { CAMPO, CAMPO_AVISO } from './nuevaOperacion/estilos'
 
 /** Renderiza el input adecuado (número, texto, fecha, wallet, select...) según `field.type`. */
-export function DynamicField({ field, value, onChange, extra, activos, wallets: walletsOpc, sufijo, accesorio }: {
+export function DynamicField({ field, value, onChange, extra, activos, wallets: walletsOpc, sufijo, accesorio, aviso }: {
   field: FieldDefinition; value: unknown; onChange: (val: unknown) => void
   /** Contenido bajo el campo, p. ej. el saldo y «Máx.» (#551). */
   extra?: ReactNode
@@ -25,23 +24,27 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
   wallets?: { opciones: readonly OpcionWallet[]; activo?: string }
   /** Unidad a la derecha de un número (el activo, EUR). */
   sufijo?: string
-  /** Acción junto a la etiqueta (p. ej. «Ahora» en la fecha). */
+  /** Acción junto a la etiqueta (p. ej. «Ahora» en la fecha). Con null se reserva su hueco aunque no haya acción. */
   accesorio?: ReactNode
+  /** Id del aviso que no bloquea (p. ej. saldo insuficiente, #551): marca el campo y lo asocia con aria-describedby. */
+  aviso?: string
 }) {
   const { wallets, fallo: falloWallets } = useWalletsResult()
   // Etiqueta asociada a su campo (#378): antes no lo estaba y el lector de
   // pantalla anunciaba campos sin nombre.
   const id = useId()
+  const baseInput = fieldClasses('md', false, `h-11 text-base ${CAMPO} ${aviso ? CAMPO_AVISO : ''}`)
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-1.5">
+      {/* Fila de la etiqueta de alto fijo: las dos columnas alinean sus campos aunque una tenga acción. */}
+      <div className={`flex items-center gap-1.5 min-h-8 ${accesorio !== undefined ? 'max-sm:min-h-11' : ''}`}>
         <label htmlFor={id} className="text-sm font-medium text-fg">
           {field.label}
           {field.required && <><span aria-hidden="true" className="text-negative-ink"> *</span><span className="sr-only"> (obligatorio)</span></>}
         </label>
         {/* La explicación larga va a la ayuda «?», no bajo el campo. */}
-        {field.hint && <InfoTooltip label={`Ayuda: ${field.label}`} direction="up"><p>{field.hint}</p></InfoTooltip>}
+        {field.hint && <InfoTooltip grande label={`Ayuda: ${field.label}`} direction="up"><p>{field.hint}</p></InfoTooltip>}
         {accesorio && <div className="ml-auto">{accesorio}</div>}
       </div>
 
@@ -53,6 +56,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
             placeholder={field.placeholder ?? ''}
             value={(value as number) ?? ''}
             onChange={e => onChange(e.target.value ? parseFloat(e.target.value) : '')}
+            aria-describedby={aviso}
             className={`${baseInput} mono ${sufijo ? 'pr-16 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none' : ''}`}
           />
           {sufijo && <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 mono text-sm text-fg-muted">{sufijo}</span>}
@@ -71,12 +75,12 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
       )}
 
       {field.type === 'datetime' && (
-        // Hora local de la app, no UTC ni la del navegador; con segundos (#378).
+        // Hora local de la app, no UTC ni la del navegador (#378); en horas y minutos (#551).
         <input
           id={id}
           type="datetime-local" required={field.required}
-          step={1}
-          value={value ? toZonedInput(value as string, getAppTimezone()) : ''}
+          step={60}
+          value={value ? toZonedInput(value as string, getAppTimezone()).slice(0, 16) : ''}
           onChange={e => onChange(e.target.value ? fromZonedInput(e.target.value, getAppTimezone()) : '')}
           className={`${baseInput} scheme-dark`}
         />
@@ -84,7 +88,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
 
       {field.type === 'asset' && activos && (
         <AssetCombobox id={id} label={field.label} value={(value as string) ?? ''} opciones={activos.opciones} libre={activos.libre} vacio={activos.vacio}
-          catalogo={activos.catalogo} onChange={(s, c) => { onChange(s); activos.onCatalogo?.(c) }} />
+          catalogo={activos.catalogo} aviso={aviso} onChange={(s, c) => { onChange(s); activos.onCatalogo?.(c) }} />
       )}
 
       {field.type === 'asset' && !activos && (
@@ -99,7 +103,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
       )}
 
       {field.type === 'wallet' && walletsOpc && (
-        <WalletSelect id={id} label={field.label} value={(value as string) ?? ''} onChange={onChange} opciones={walletsOpc.opciones} activo={walletsOpc.activo} />
+        <WalletSelect id={id} label={field.label} value={(value as string) ?? ''} onChange={onChange} opciones={walletsOpc.opciones} activo={walletsOpc.activo} aviso={aviso} />
       )}
 
       {field.type === 'wallet' && !walletsOpc && (
@@ -113,7 +117,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
           options={[{ value: '', label: 'Seleccionar...' }, ...field.options.map(opt => ({ value: opt.value, label: opt.label }))]} />
       )}
 
-      {extra !== undefined && <div className="min-h-6">{extra}</div>}
+      {extra !== undefined && <div className="min-h-8">{extra}</div>}
 
     </div>
   )

@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { OperationWizard } from '../components/OperationWizard'
-import { NuevaOperacionButton } from '../components/nuevaOperacion/NuevaOperacionButton'
 import { useNavigate } from 'react-router-dom'
 import { UploadZone } from './import/UploadZone'
 import { PreviewStage } from './import/PreviewStage'
@@ -332,14 +331,11 @@ export function ImportPage() {
         icon={navIcon('/import')}
         title={tituloPaso(stage)}
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
-        actions={<>
-          <NuevaOperacionButton />
-          {stage !== 'upload' && stage !== 'progress' && (
-            <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
-              Empezar de nuevo
-            </button>
-          )}
-        </>}
+        actions={stage !== 'upload' && stage !== 'progress' ? (
+          <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
+            Empezar de nuevo
+          </button>
+        ) : undefined}
       />
 
       <ImportStepper actual={pasoDeStage(stage)} onIr={irAPaso} />

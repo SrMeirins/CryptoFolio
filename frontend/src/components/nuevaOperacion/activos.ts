@@ -1,4 +1,4 @@
-import type { AssetMetadata } from '../../api/portfolio'
+import type { AssetMetadata, Transaction } from '../../api/portfolio'
 import { normalizar } from './tiposOperacion'
 
 // Selector de activo de «Nueva operación» (#551): opciones y búsqueda en local
@@ -21,17 +21,20 @@ export function opcionesConocidas(conocidos: readonly Pick<AssetMetadata, 'symbo
   return [...mapa.values()].sort((a, b) => a.symbol.localeCompare(b.symbol))
 }
 
-/** Para un campo de salida: solo los activos con saldo en la wallet de origen, con su saldo. Sin wallet, vacío. */
+/**
+ * Para un campo de salida: solo los activos con saldo, con su saldo. Con wallet de
+ * origen, el saldo en ella; sin ella, el total en todas (el activo se elige antes
+ * que la wallet, #551).
+ */
 export function opcionesConSaldo(
   conocidos: readonly Pick<AssetMetadata, 'symbol' | 'name'>[], saldos: readonly SaldoWallet[], walletId: string | null | undefined,
   devuelto?: { asset: string; walletId: string; cantidad: number } | null,
 ): OpcionActivo[] {
-  if (!walletId) return []
   const nombres = new Map(conocidos.map(a => [a.symbol.toUpperCase(), a.name ?? '']))
   const saldo = new Map<string, number>()
-  for (const s of saldos) if (s.wallet_id === walletId) saldo.set(s.asset.toUpperCase(), (saldo.get(s.asset.toUpperCase()) ?? 0) + s.saldo)
+  for (const s of saldos) if (!walletId || s.wallet_id === walletId) saldo.set(s.asset.toUpperCase(), (saldo.get(s.asset.toUpperCase()) ?? 0) + s.saldo)
   // Al editar, lo que ya consumía la operación original vuelve al saldo.
-  if (devuelto && devuelto.walletId === walletId && devuelto.cantidad > 0) {
+  if (devuelto && (!walletId || devuelto.walletId === walletId) && devuelto.cantidad > 0) {
     const a = devuelto.asset.toUpperCase()
     saldo.set(a, (saldo.get(a) ?? 0) + devuelto.cantidad)
   }
@@ -58,4 +61,23 @@ export function filtrarActivos(opciones: readonly OpcionActivo[], busqueda: stri
 /** Hash de la transacción en la cadena: lo que acepta el servidor (#551). */
 export function hashValido(h: string): boolean {
   return h === '' || (h.length <= 128 && /^[A-Za-z0-9._:+/=-]+$/.test(h))
+}
+
+/** Tipos guardados cuya salida es `asset` (más la comisión si va en el mismo activo). */
+const SACAN_ASSET = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'WITHDRAW', 'TRANSFER_INTERNAL', 'GIFT_SENT', 'LOST', 'FEE', 'FEE_NETWORK', 'FEE_EXCHANGE'])
+
+/**
+ * Al editar, lo que la operación original ya saca de su wallet vuelve al saldo
+ * (#551). En una compra con cripto (permuta) sale lo entregado (`cost_asset`).
+ */
+export function devueltoDe(o: Pick<Transaction, 'operation_type' | 'wallet_id' | 'asset' | 'amount' | 'cost_asset' | 'cost_amount' | 'fee_asset' | 'fee_amount'>):
+  { asset: string; walletId: string; cantidad: number } | null {
+  if (!o.wallet_id) return null
+  const tipo = o.operation_type
+  if ((tipo === 'BUY' || tipo === 'BUY_CRYPTO') && o.cost_asset && o.cost_asset.toUpperCase() !== 'EUR') {
+    return { asset: o.cost_asset.toUpperCase(), walletId: o.wallet_id, cantidad: Number(o.cost_amount) || 0 }
+  }
+  if (!SACAN_ASSET.has(tipo) || !o.asset) return null
+  const comision = o.fee_asset && o.fee_asset.toUpperCase() === o.asset.toUpperCase() ? Number(o.fee_amount) || 0 : 0
+  return { asset: o.asset.toUpperCase(), walletId: o.wallet_id, cantidad: (Number(o.amount) || 0) + comision }
 }

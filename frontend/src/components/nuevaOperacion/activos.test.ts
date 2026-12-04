@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { filtrarActivos, hashValido, opcionesConSaldo, opcionesConocidas, simboloValido } from './activos'
+import { devueltoDe, filtrarActivos, hashValido, opcionesConSaldo, opcionesConocidas, simboloValido } from './activos'
 
 const CONOCIDOS = [{ symbol: 'BTC', name: 'Bitcoin' }, { symbol: 'ETH', name: 'Ethereum' }, { symbol: 'WBTC', name: 'Wrapped Bitcoin' }, { symbol: 'XRP', name: 'XRP' }]
 const SALDOS = [
@@ -18,8 +18,10 @@ describe('opcionesConSaldo', () => {
     expect(opcionesConSaldo(CONOCIDOS, SALDOS, 'w1')).toEqual([{ symbol: 'BTC', name: 'Bitcoin', saldo: 0.5 }, { symbol: 'ETH', name: 'Ethereum', saldo: 3 }])
     expect(opcionesConSaldo(CONOCIDOS, SALDOS, 'w2').map(o => o.symbol)).toEqual(['BTC', 'NUEVO'])
   })
-  it('sin wallet elegida no ofrece nada', () => {
-    expect(opcionesConSaldo(CONOCIDOS, SALDOS, '')).toEqual([])
+  it('sin wallet elegida, los activos con saldo en alguna, con el total (el activo va antes que la wallet, #551)', () => {
+    expect(opcionesConSaldo(CONOCIDOS, SALDOS, '')).toEqual([
+      { symbol: 'BTC', name: 'Bitcoin', saldo: 2.5 }, { symbol: 'ETH', name: 'Ethereum', saldo: 3 }, { symbol: 'NUEVO', name: '', saldo: 1 },
+    ])
   })
   it('al editar devuelve al saldo lo que consumía la operación original', () => {
     const o = opcionesConSaldo(CONOCIDOS, SALDOS, 'w1', { asset: 'XRP', walletId: 'w1', cantidad: 10 })
@@ -57,5 +59,20 @@ describe('validaciones', () => {
     expect(hashValido('con espacios')).toBe(false)
     expect(hashValido('<script>')).toBe(false)
     expect(hashValido('a'.repeat(129))).toBe(false)
+  })
+})
+
+// Al editar, lo que la operación original saca vuelve al saldo (#551). Datos sintéticos.
+describe('devueltoDe (#551)', () => {
+  const base = { wallet_id: 'w1', asset: 'ETH', amount: '2', cost_asset: null, cost_amount: null, fee_asset: null, fee_amount: null }
+  it('una permuta devuelve lo entregado, no lo recibido', () => {
+    expect(devueltoDe({ ...base, operation_type: 'BUY', cost_asset: 'usdc', cost_amount: '5000' })).toEqual({ asset: 'USDC', walletId: 'w1', cantidad: 5000 })
+  })
+  it('una venta o retirada devuelve el activo y la comisión en el mismo activo', () => {
+    expect(devueltoDe({ ...base, operation_type: 'WITHDRAW', fee_asset: 'ETH', fee_amount: '0.01' })).toEqual({ asset: 'ETH', walletId: 'w1', cantidad: 2.01 })
+  })
+  it('una compra con EUR o un ingreso no devuelven nada', () => {
+    expect(devueltoDe({ ...base, operation_type: 'BUY', cost_asset: 'EUR', cost_amount: '100' })).toBeNull()
+    expect(devueltoDe({ ...base, operation_type: 'STAKING_REWARD' })).toBeNull()
   })
 })

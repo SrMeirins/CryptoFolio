@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown, Globe } from 'lucide-react'
 import { fieldClasses } from '../ui'
+import { CAMPO, CAMPO_AVISO } from './estilos'
 import { useClickOutside } from '../../hooks/useClickOutside'
 import { formatAmount } from '../../utils/format'
 import { DESTINO_EXTERNO } from '../manualTxData'
@@ -12,11 +13,13 @@ import { normalizar } from './tiposOperacion'
  * nombre y, si hay activo elegido, su saldo en cada wallet. Accesible con
  * teclado (flechas, Intro, Escape y Tab), como el selector de activo.
  */
-export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
+export function WalletSelect({ id, label, value, onChange, opciones, activo, aviso }: {
   id: string; label: string; value: string; onChange: (v: string) => void
   opciones: readonly OpcionWallet[]
   /** Símbolo del activo cuyo saldo se muestra. */
   activo?: string
+  /** Id de un aviso que no bloquea, asociado al campo (#551). */
+  aviso?: string
 }) {
   const listId = useId()
   const raiz = useRef<HTMLDivElement>(null)
@@ -44,7 +47,10 @@ export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
     else if (e.key === 'Escape' && abierto) { e.preventDefault(); e.stopPropagation(); cerrar() }
     else if (e.key === 'Enter' && abierto) { e.preventDefault(); const o = visibles[Math.max(activa, 0)]; if (o) elegir(o.id) }
   }
-  const saldoTxt = (o: OpcionWallet) => (o.saldo === null || !activo ? null : `${formatAmount(o.saldo)} ${activo}`)
+  // Solo el saldo que hay: una wallet vacía se atenúa en vez de repetir «0 BTC» (#551).
+  const conSaldo = (o: OpcionWallet) => o.saldo !== null && o.saldo > 1e-9
+  const saldoTxt = (o: OpcionWallet) => (conSaldo(o) && activo ? `${formatAmount(o.saldo as number)} ${activo}` : null)
+  const vacia = (o: OpcionWallet) => !!activo && o.saldo !== null && !conSaldo(o)
 
   return (
     <div ref={raiz} className="relative">
@@ -60,8 +66,8 @@ export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
           value={abierto ? busqueda : (elegida?.nombre ?? '')}
           onFocus={() => { if (!sinAbrir.current) { setAbierto(true); setActiva(-1) } }} onClick={() => { if (!abierto) setActiva(-1); setAbierto(true) }}
           onChange={e => { setBusqueda(e.target.value); setAbierto(true); setActiva(0) }}
-          onKeyDown={teclas}
-          className={`${fieldClasses()} h-11 text-base truncate ${!abierto && elegida ? 'pl-8' : ''} pr-9`} />
+          onKeyDown={teclas} aria-describedby={aviso}
+          className={`${fieldClasses('md', false, `${CAMPO} ${aviso ? CAMPO_AVISO : ''}`)} h-11 text-base truncate ${!abierto && elegida ? 'pl-8' : ''} pr-9`} />
         <button type="button" tabIndex={-1} aria-label={abierto ? 'Cerrar la lista de wallets' : 'Abrir la lista de wallets'}
           onClick={() => (abierto ? cerrar() : (setAbierto(true), entrada.current?.focus()))}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg">
@@ -79,8 +85,12 @@ export function WalletSelect({ id, label, value, onChange, opciones, activo }: {
               {o.color
                 ? <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: o.color }} />
                 : <Globe size={14} aria-hidden="true" className="shrink-0 text-fg-subtle" />}
-              <span className="min-w-0 flex-1 truncate text-base text-fg">{o.nombre}<span className="ml-2 text-sm text-fg-muted">{o.tipo}</span></span>
-              {saldoTxt(o) && <span className={`mono text-sm shrink-0 ${(o.saldo ?? 0) > 1e-9 ? 'text-fg' : 'text-fg-muted'}`}>{saldoTxt(o)}</span>}
+              <span className={`min-w-0 flex-1 break-words text-base ${vacia(o) ? 'text-fg-muted' : 'text-fg'}`}>
+                {o.nombre}
+                {o.id === DESTINO_EXTERNO && <span className="block text-sm text-fg-muted">{o.tipo}</span>}
+                {vacia(o) && <span className="sr-only">, sin saldo de {activo}</span>}
+              </span>
+              {saldoTxt(o) && <span className="mono text-sm shrink-0 text-fg">{saldoTxt(o)}</span>}
             </li>
           ))}
         </ul>

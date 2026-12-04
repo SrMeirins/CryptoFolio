@@ -113,12 +113,41 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
   const salida = campoDeSalida(t)
   const activoSalida = salida ? texto(c[salida.asset]) : ''
   const cantSalida = salida ? num(c[salida.amount]) : null
+  // Es el saldo actual de la wallet, no el de la fecha de la operación; el aviso de
+  // saldo insuficiente va junto al campo de la cantidad (#551).
   if (salida && saldo !== null && cantSalida && activoSalida) {
     const despues = saldo - cantSalida - comisionEnSalida(t, c)
-    lineas.push({ etiqueta: `Saldo de ${activoSalida} tras la operación`, valor: cantidad(Math.max(despues, 0), activoSalida), tono: despues < 0 ? 'negativo' : 'neutro' })
-    if (despues < -1e-9) avisos.push(`No hay saldo suficiente: faltan ${cantidad(-despues, activoSalida)} en esta wallet.`)
+    lineas.push({ etiqueta: `Saldo actual de ${activoSalida}, tras la operación`, valor: cantidad(Math.max(despues, 0), activoSalida), tono: despues < 0 ? 'negativo' : 'neutro' })
   }
   return { lineas, avisos }
+}
+
+/**
+ * Aviso de saldo insuficiente junto al campo de la cantidad que sale (#551). No
+ * bloquea: puede faltar historial por importar. Con la simulación manda el motor,
+ * que mira los lotes en la fecha de la operación; sin ella, el saldo actual.
+ */
+export function avisoSaldo({ tipo, campos, preview, saldo }: Pick<EntradaResumen, 'tipo' | 'campos' | 'preview' | 'saldo'>): string | null {
+  const salida = campoDeSalida(tipo)
+  const activo = salida ? texto(campos[salida.asset]) : ''
+  const cant = salida ? num(campos[salida.amount]) : null
+  if (!salida || !activo || !cant) return null
+  const guardable = 'Puedes guardarla igualmente si falta historial por importar.'
+  if (preview?.efecto) {
+    const falta = preview.efecto.faltantes.filter(f => f.asset.toUpperCase() === activo).reduce((t, f) => t + f.cantidad, 0)
+    return falta > 1e-9 ? `En esa fecha faltan ${cantidad(falta, activo)} en esta wallet. ${guardable}` : null
+  }
+  if (saldo === null) return null
+  const falta = cant + comisionEnSalida(tipo, campos) - saldo
+  return falta > 1e-9 ? `Supera tu saldo actual: faltan ${cantidad(falta, activo)}. ${guardable}` : null
+}
+
+const CALCULANDO = 'Calculando…'
+
+/** Por qué no hay simulación: el motivo del servidor (p. ej. falta el importe) o que se calculará al guardar. */
+function motivoSinSimulacion(preview: ManualTxPreview): string {
+  const m = preview.motivoSinEfecto
+  return m && m !== 'sustituida' ? m : 'No se pudo calcular ahora. Se calculará al guardar.'
 }
 
 function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: ManualTxPreview | null, calculando: boolean): EfectoFiscal {
@@ -127,20 +156,21 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
     const fee = num(c.fee_amount)
     if (!fee || fee <= 0) return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal: los lotes conservan su coste y su fecha de compra.' }
     const titulo = 'Efecto fiscal de la comisión'
-    if (!preview) return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'La comisión de red es una transmisión. Completa los campos obligatorios para estimarla.' }
+    if (!preview) return { titulo, valor: null, tono: 'neutro', detalle: calculando ? CALCULANDO : 'La comisión de red es una transmisión. Completa los campos obligatorios para estimarla.' }
     const g = preview.efecto?.gananciaPerdidaEur
-    if (preview.efecto === null || preview.efecto === undefined) return { titulo, valor: null, tono: 'neutro', detalle: 'No se pudo calcular con el FIFO global ahora mismo. Se calculará al guardar.' }
+    if (preview.efecto === null || preview.efecto === undefined) return { titulo, valor: null, tono: 'neutro', detalle: motivoSinSimulacion(preview) }
     // Con el criterio «Sumar al coste» la comisión no es transmisión: su coste pasa a lo que llega.
     if (!preview.efecto.consumos.some(x => x.tipoFiscal !== 'NONE')) return { titulo, valor: formatEurSigned(0), tono: 'neutro', detalle: 'Con tu criterio de Ajustes, el coste de la comisión se suma al de lo que llega.' }
     const v = g ?? 0
-    return { titulo, valor: formatEurSigned(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado con el FIFO global.' }
+    return { titulo, valor: formatEurSigned(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado igual que al guardar.' }
   }
   // Compra con EUR y depósito (#676): sin efecto fiscal, pero se ve el coste que tendrá el lote.
   if (t.fiscalTreatment === 'NO_TAXABLE_EVENT' && t.fifoEffect === 'OPEN_LOT') {
     const titulo = 'Coste del lote'
     const coste = preview?.efecto?.lotesNuevos[0]?.costeBaseEur ?? null
     if (coste !== null) return { titulo, valor: formatEur(coste), tono: 'neutro', detalle: t.id === 'DEPOSIT_CRYPTO' ? 'Sin efecto fiscal. Valor de mercado en la fecha: el coste con el que entra el lote.' : 'Sin efecto fiscal. Coste de adquisición del lote, con la comisión.' }
-    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'Sin efecto fiscal. Completa los campos obligatorios para ver el coste del lote.' }
+    if (preview && !preview.efecto) return { titulo, valor: null, tono: 'neutro', detalle: motivoSinSimulacion(preview) }
+    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? CALCULANDO : 'Sin efecto fiscal. Completa los campos obligatorios para ver el coste del lote.' }
   }
   const sinEfecto = t.fiscalTreatment === 'NO_TAXABLE_EVENT'
   if (sinEfecto) return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: t.badge }
@@ -149,33 +179,36 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
   if (t.fiscalTreatment === 'COST_BASIS_ZERO') return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal al recibirlo: el lote entra con coste cero.' }
   const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' || t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Ganancia o pérdida estimada' : 'Rendimiento estimado'
   if (!preview) {
-    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? 'Calculando con el FIFO global...' : 'Completa los campos obligatorios para estimarlo.' }
+    return { titulo, valor: null, tono: 'neutro', detalle: calculando ? CALCULANDO : 'Completa los campos obligatorios para estimarlo.' }
   }
 
   const efecto = preview.efecto
   // Sin la simulación del motor no se muestra la aproximación: no coincidiría con lo que se guarda.
-  if (efecto === null) return { titulo, valor: null, tono: 'neutro', detalle: 'No se pudo calcular con el FIFO global ahora mismo. Se calculará al guardar.' }
+  if (!efecto) return { titulo, valor: null, tono: 'neutro', detalle: motivoSinSimulacion(preview) }
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
-    const g = efecto?.gananciaPerdidaEur ?? preview.estimatedGainLoss
+    const g = efecto.gananciaPerdidaEur ?? preview.estimatedGainLoss
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Se calculará al guardar.' }
-    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado con el FIFO global, igual que al guardar.' }
+    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado igual que al guardar, con tus lotes en esa fecha.' }
   }
   if (t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE') {
     // Pagar una comisión con cripto es una transmisión: el motor da su ganancia o pérdida, no el gasto.
-    const g = efecto?.gananciaPerdidaEur ?? null
+    const g = efecto.gananciaPerdidaEur ?? null
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Pagar con cripto es una transmisión. Se calculará al guardar.' }
-    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: `Pagar con cripto es una transmisión: la comisión vale ${formatEur(efecto?.ingresosEur ?? 0)}. Calculado con el FIFO global.` }
+    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: `Pagar con cripto es una transmisión: la comisión vale ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.` }
   }
   // Ingresos (staking, minería...): valor de mercado de lo recibido.
-  const valor = efecto?.lotesNuevos[0]?.costeBaseEur ?? preview.newLot?.costBasisEur ?? null
+  const valor = efecto.lotesNuevos[0]?.costeBaseEur ?? null
   return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${t.badge.replace(/\.$/, '')}. Valor de lo recibido en la fecha.` }
 }
 
 export function construirResumen({ tipo, campos, preview, calculando, saldo, nombreWallet }: EntradaResumen): Resumen {
   const { lineas, avisos } = lineasCartera(tipo, campos, saldo, nombreWallet)
-  for (const f of preview?.efecto?.faltantes ?? []) {
-    const aviso = `Faltan ${cantidad(f.cantidad, f.asset)} en lotes de esta wallet.`
-    if (!avisos.some(a => a.startsWith('No hay saldo')) && !avisos.includes(aviso)) avisos.push(aviso)
+  // Sin importe escrito, los euros salen del precio del día: los que da el motor (#551).
+  const efecto = preview?.efecto
+  if (efecto && num(campos.cost_amount) === null) {
+    if (tipo.id === 'SELL_FIAT' && efecto.ingresosEur > 0) lineas.splice(1, 0, { etiqueta: 'Entra', valor: `+${formatEur(efecto.ingresosEur)}`, tono: 'positivo' })
+    const coste = efecto.lotesNuevos[0]?.costeBaseEur
+    if (tipo.id === 'BUY_FIAT' && coste) lineas.splice(1, 0, { etiqueta: 'Sale', valor: `−${formatEur(coste)}`, tono: 'negativo' })
   }
   return { cartera: lineas, fiscal: efectoFiscal(tipo, campos, preview, calculando), avisos }
 }
