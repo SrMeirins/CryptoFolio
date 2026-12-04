@@ -1,7 +1,5 @@
 import { z } from 'zod';
-import { db } from '../../db/client';
 import { coinGeckoBaseUrl, enqueueCoinGeckoCall, pedirUnaVez } from './coingeckoClient';
-import { updateCoinGeckoId } from './coingeckoIds';
 
 // Búsqueda de activos en el catálogo de CoinGecko desde «Nueva operación» (#677).
 // Solo se consulta por una acción explícita (nunca por tecla), con tiempo máximo,
@@ -48,7 +46,9 @@ export const TIEMPO_MAX_MS = 8_000;
 const tiempoMax = (): number => Number(process.env.COINGECKO_CATALOGO_TIMEOUT_MS) || TIEMPO_MAX_MS;
 
 const cache = new Map<string, { hasta: number; resultado: ActivoCatalogo[] }>();
+// Cupos separados (#551): agotar el del precio del día no bloquea la búsqueda, ni al revés.
 const marcas: number[] = [];
+const marcasPrecio: number[] = [];
 
 export class DemasiadasBusquedas extends Error {
   constructor(readonly esperaSeg: number) { super('Demasiadas búsquedas en el catálogo'); }
@@ -60,6 +60,7 @@ export function reiniciarCatalogo(): void {
   cache.clear();
   preciosCache.clear();
   marcas.length = 0;
+  marcasPrecio.length = 0;
 }
 
 function conTiempoMax<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -85,7 +86,7 @@ export async function buscarEnCatalogo(consulta: string, ahora = Date.now()): Pr
   let datos: z.infer<typeof respuestaSchema>;
   try {
     const url = `${coinGeckoBaseUrl()}/search?query=${encodeURIComponent(consulta)}`;
-    const crudo = await conTiempoMax(enqueueCoinGeckoCall(() => pedirUnaVez(url)), tiempoMax());
+    const crudo = await conTiempoMax(enqueueCoinGeckoCall(() => pedirUnaVez(url), { prioritaria: true }), tiempoMax());
     datos = respuestaSchema.parse(crudo);
   } catch (e) {
     throw new CatalogoNoDisponible(e instanceof Error ? e.message : String(e));
@@ -107,33 +108,34 @@ export class ActivoEnConflicto extends Error {
   constructor(readonly symbol: string) { super(`El símbolo ${symbol} ya está en tu lista con otro activo de CoinGecko`); }
 }
 
-/** Id de CoinGecko con el que la app ya conoce un símbolo; undefined si no lo conoce o no tiene id. */
-async function idRegistrado(symbol: string): Promise<string | null | undefined> {
-  const { rows } = await db.query('SELECT coingecko_id FROM asset_metadata WHERE symbol = $1', [symbol.toUpperCase()]);
-  return rows.length === 0 ? undefined : (rows[0].coingecko_id as string | null);
-}
+export type ActivoCatalogoElegido = z.infer<typeof activoCatalogoSchema>;
 
-/** Lanza ActivoEnConflicto si el símbolo ya existe con otro id de CoinGecko (no escribe nada). */
-export async function comprobarActivoDelCatalogo(symbol: string, activo: z.infer<typeof activoCatalogoSchema>): Promise<void> {
-  const id = await idRegistrado(symbol);
-  if (id && id !== activo.id) throw new ActivoEnConflicto(symbol.toUpperCase());
-}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> };
 
 /**
- * Al guardar una operación con un activo elegido en el catálogo: lo registra en
- * asset_metadata con su identificador de CoinGecko, salvo que el símbolo ya
- * exista (entonces no se toca; con otro id, ActivoEnConflicto). Así el precio se
- * busca con ese activo y no con otro del mismo símbolo.
+ * Al guardar una operación con un activo elegido en el catálogo, dentro de la
+ * misma transacción SQL que la operación: lo registra en asset_metadata con su
+ * identificador de CoinGecko. Si el símbolo ya existe sin identificador, lo
+ * completa con el elegido (si no, el precio saldría de otra moneda del mismo
+ * símbolo); con otro identificador, lanza ActivoEnConflicto. El mapa en memoria
+ * se actualiza aparte, tras confirmar la transacción (recordarCoinGeckoId).
  */
-export async function registrarActivoDelCatalogo(symbol: string, activo: z.infer<typeof activoCatalogoSchema>): Promise<void> {
-  await comprobarActivoDelCatalogo(symbol, activo);
-  const { rowCount } = await db.query(
+export async function registrarActivoDelCatalogo(q: Queryable, symbol: string, activo: ActivoCatalogoElegido): Promise<void> {
+  const simbolo = symbol.toUpperCase();
+  const { rows } = await q.query('SELECT coingecko_id FROM asset_metadata WHERE symbol = $1 FOR UPDATE', [simbolo]);
+  if (rows.length > 0) {
+    const id = rows[0].coingecko_id as string | null;
+    if (id && id !== activo.id) throw new ActivoEnConflicto(simbolo);
+    if (!id) await q.query('UPDATE asset_metadata SET coingecko_id = $2 WHERE symbol = $1', [simbolo, activo.id]);
+    return;
+  }
+  await q.query(
     `INSERT INTO asset_metadata (symbol, name, coingecko_id, price_source, auto_detected, last_price_check)
      VALUES ($1, $2, $3, 'coingecko', FALSE, NOW())
      ON CONFLICT (symbol) DO NOTHING`,
-    [symbol.toUpperCase(), activo.name, activo.id],
+    [simbolo, activo.name, activo.id],
   );
-  if (rowCount) await updateCoinGeckoId(symbol.toUpperCase(), activo.id);
 }
 
 const historicoSchema = z.object({
@@ -148,17 +150,17 @@ const historicoSchema = z.object({
 const preciosCache = new Map<string, { hasta: number; precio: number | null }>();
 
 export async function precioDelCatalogo(id: string, dia: string, ahora = Date.now()): Promise<number | null> {
-  // Misma caché corta y mismo límite por minuto que la búsqueda: una consulta por activo y día.
+  // Caché corta y límite por minuto propios: una consulta por activo y día.
   const clave = `${id}|${dia}`;
   const enCache = preciosCache.get(clave);
   if (enCache && enCache.hasta > ahora) return enCache.precio;
-  while (marcas.length > 0 && ahora - marcas[0] >= 60_000) marcas.shift();
-  if (marcas.length >= MAX_BUSQUEDAS_MINUTO) return null;
-  marcas.push(ahora);
+  while (marcasPrecio.length > 0 && ahora - marcasPrecio[0] >= 60_000) marcasPrecio.shift();
+  if (marcasPrecio.length >= MAX_BUSQUEDAS_MINUTO) return null;
+  marcasPrecio.push(ahora);
   const [y, m, d] = dia.split('-');
   const url = `${coinGeckoBaseUrl()}/coins/${encodeURIComponent(id)}/history?date=${d}-${m}-${y}&localization=false`;
   try {
-    const crudo = await conTiempoMax(enqueueCoinGeckoCall(() => pedirUnaVez(url)), tiempoMax());
+    const crudo = await conTiempoMax(enqueueCoinGeckoCall(() => pedirUnaVez(url), { prioritaria: true }), tiempoMax());
     const eur = historicoSchema.parse(crudo).market_data?.current_price?.eur;
     const precio = eur && eur > 0 ? eur : null;
     if (preciosCache.size >= CACHE_MAX) preciosCache.delete(preciosCache.keys().next().value as string);

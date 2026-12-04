@@ -39,59 +39,106 @@ class Deshacer extends Error {
   constructor(readonly efecto: EfectoSimulado) { super('deshacer simulación'); }
 }
 
+/** Una simulación más reciente ocupó su turno: su resultado ya no interesa. */
+export class SimulacionSustituida extends Error {
+  constructor() { super('simulación sustituida por otra más reciente'); }
+}
+
+/** Tope total de una simulación (SIMULACION_TOPE_MS lo cambia en los tests). */
+export const TOPE_TOTAL_MS = 15_000;
+const topeTotal = (): number => Number(process.env.SIMULACION_TOPE_MS) || TOPE_TOTAL_MS;
+
+// Turno único: como mucho una simulación en marcha y otra esperando. Al teclear
+// se piden varias seguidas y solo importa la última, así que la que esperaba se
+// descarta. Evita que unas vistas previas ocupen varias conexiones del pool.
+type Preparar = (client: PoolClient) => Promise<string>;
+let ocupada = false;
+let esperando: { preparar: Preparar; resolver: (e: EfectoSimulado) => void; rechazar: (e: unknown) => void } | null = null;
+
+function ejecutar(preparar: Preparar): Promise<EfectoSimulado> {
+  ocupada = true;
+  return simularAhora(preparar).finally(() => {
+    const siguiente = esperando;
+    esperando = null;
+    if (!siguiente) { ocupada = false; return; }
+    ejecutar(siguiente.preparar).then(siguiente.resolver, siguiente.rechazar);
+  });
+}
+
 /**
- * @param preparar inserta la operación (y retira la original al editar) con el
+ * @param preparar inserta la operación (o actualiza la original al editar) con el
  *   cliente de la transacción, y devuelve su id.
  */
-export async function simularEfecto(preparar: (client: PoolClient) => Promise<string>): Promise<EfectoSimulado> {
+export function simularEfecto(preparar: Preparar): Promise<EfectoSimulado> {
+  if (!ocupada) return ejecutar(preparar);
+  esperando?.rechazar(new SimulacionSustituida());
+  return new Promise((resolver, rechazar) => { esperando = { preparar, resolver, rechazar }; });
+}
+
+async function simularAhora(preparar: (client: PoolClient) => Promise<string>): Promise<EfectoSimulado> {
   try {
     await db.transaction(async client => {
       // Una simulación no debe encolarse detrás de una importación ni retener la conexión: si el motor
       // está ocupado o tarda demasiado, falla y el resumen avisa de que no pudo calcularlo.
       await client.query(`SET LOCAL lock_timeout = '3s'`);
-      await client.query(`SET LOCAL statement_timeout = '20s'`);
-      const id = await preparar(client);
-      const resultado = await ejecutarMotor(client);
-      const consumos = await client.query(
-        `SELECT fl.opened_at, c.quantity_consumed, c.cost_basis_consumed_eur, c.proceeds_eur,
-                c.gain_loss_eur, c.fiscal_event_type
-         FROM fifo_lot_consumptions c JOIN fifo_lots fl ON fl.id = c.lot_id
-         WHERE c.consuming_transaction_id = $1
-         ORDER BY fl.opened_at ASC`,
-        [id],
-      );
-      const lotes = await client.query(
-        `SELECT asset, quantity_original, cost_basis_eur, price_per_unit_eur
-         FROM fifo_lots WHERE open_transaction_id = $1`,
-        [id],
-      );
-      const faltantes = resultado.shortfalls.filter(s => s.txId === id).map(s => ({ asset: s.asset, cantidad: s.missing }));
-      const lista: ConsumoSimulado[] = consumos.rows.map(r => ({
-        loteAbiertoEn: new Date(r.opened_at as string).toISOString(),
-        cantidad: Number(r.quantity_consumed),
-        costeEur: Number(r.cost_basis_consumed_eur),
-        ingresosEur: Number(r.proceeds_eur),
-        gananciaPerdidaEur: Number(r.gain_loss_eur),
-        tipoFiscal: String(r.fiscal_event_type),
-      }));
-      throw new Deshacer({
-        gananciaPerdidaEur: lista.length ? lista.reduce((s, c) => s + c.gananciaPerdidaEur, 0) : null,
-        ingresosEur: lista.reduce((s, c) => s + c.ingresosEur, 0),
-        costeEur: lista.reduce((s, c) => s + c.costeEur, 0),
-        consumos: lista,
-        lotesNuevos: lotes.rows.map(r => ({
-          asset: String(r.asset),
-          cantidad: Number(r.quantity_original),
-          costeBaseEur: Number(r.cost_basis_eur),
-          precioUnidadEur: Number(r.price_per_unit_eur),
-        })),
-        faltantes,
-        errores: resultado.errors.filter(e => e.includes(id)),
-      });
+      await client.query(`SET LOCAL statement_timeout = '10s'`);
+      // statement_timeout es por sentencia: el tope total cancela la que esté en curso
+      // al vencer, y después cada segundo, hasta que termina.
+      const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number;
+      const cancelar = () => { db.query('SELECT pg_cancel_backend($1)', [pid]).catch(() => undefined); };
+      let parar: NodeJS.Timeout | undefined = setTimeout(() => { cancelar(); parar = setInterval(cancelar, 1000); }, topeTotal());
+      let efecto: EfectoSimulado;
+      try {
+        const id = await preparar(client);
+        efecto = await leerEfecto(client, id, await ejecutarMotor(client));
+      } finally {
+        clearTimeout(parar);
+        clearInterval(parar);
+      }
+      throw new Deshacer(efecto);
     });
   } catch (e) {
     if (e instanceof Deshacer) return e.efecto;
     throw e;
   }
   throw new Error('La simulación no se deshizo');
+}
+
+/** Lo que ha generado la operación `id` en esta ejecución del motor. */
+async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<ReturnType<typeof ejecutarMotor>>): Promise<EfectoSimulado> {
+  const consumos = await client.query(
+    `SELECT fl.opened_at, c.quantity_consumed, c.cost_basis_consumed_eur, c.proceeds_eur,
+            c.gain_loss_eur, c.fiscal_event_type
+     FROM fifo_lot_consumptions c JOIN fifo_lots fl ON fl.id = c.lot_id
+     WHERE c.consuming_transaction_id = $1
+     ORDER BY fl.opened_at ASC`,
+    [id],
+  );
+  const lotes = await client.query(
+    `SELECT asset, quantity_original, cost_basis_eur, price_per_unit_eur
+     FROM fifo_lots WHERE open_transaction_id = $1`,
+    [id],
+  );
+  const lista: ConsumoSimulado[] = consumos.rows.map(r => ({
+    loteAbiertoEn: new Date(r.opened_at as string).toISOString(),
+    cantidad: Number(r.quantity_consumed),
+    costeEur: Number(r.cost_basis_consumed_eur),
+    ingresosEur: Number(r.proceeds_eur),
+    gananciaPerdidaEur: Number(r.gain_loss_eur),
+    tipoFiscal: String(r.fiscal_event_type),
+  }));
+  return {
+    gananciaPerdidaEur: lista.length ? lista.reduce((s, c) => s + c.gananciaPerdidaEur, 0) : null,
+    ingresosEur: lista.reduce((s, c) => s + c.ingresosEur, 0),
+    costeEur: lista.reduce((s, c) => s + c.costeEur, 0),
+    consumos: lista,
+    lotesNuevos: lotes.rows.map(r => ({
+      asset: String(r.asset),
+      cantidad: Number(r.quantity_original),
+      costeBaseEur: Number(r.cost_basis_eur),
+      precioUnidadEur: Number(r.price_per_unit_eur),
+    })),
+    faltantes: resultado.shortfalls.filter(s => s.txId === id).map(s => ({ asset: s.asset, cantidad: s.missing })),
+    errores: resultado.errors.filter(e => e.includes(id)),
+  };
 }

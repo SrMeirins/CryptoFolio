@@ -7,7 +7,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../../db/client', () => ({ db: { query: vi.fn() } }));
 process.env.COINGECKO_MIN_INTERVAL_MS = '0';
 process.env.COINGECKO_BASE_URL = 'https://proveedor.test/api/v3';
-const { buscarEnCatalogo, reiniciarCatalogo, consultaCatalogoSchema, DemasiadasBusquedas, CatalogoNoDisponible, LIMITE_RESULTADOS, MAX_BUSQUEDAS_MINUTO } = await import('./catalogoCoinGecko');
+const { buscarEnCatalogo, precioDelCatalogo, reiniciarCatalogo, consultaCatalogoSchema, DemasiadasBusquedas, CatalogoNoDisponible, LIMITE_RESULTADOS, MAX_BUSQUEDAS_MINUTO } = await import('./catalogoCoinGecko');
 
 const respuesta = (coins: unknown[]) => ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ coins }) }) as unknown as Response;
 
@@ -50,6 +50,18 @@ describe('buscarEnCatalogo (#677)', () => {
     await expect(buscarEnCatalogo('otra', t + 100)).rejects.toBeInstanceOf(DemasiadasBusquedas);
     // Pasado el minuto, se puede volver a buscar.
     await expect(buscarEnCatalogo('otra', t + 61_000)).resolves.toEqual([]);
+  });
+
+  it('búsqueda y precio del día tienen cupos separados (#551): agotar uno no bloquea el otro', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/history')
+      ? ({ ok: true, status: 200, headers: new Headers(), json: async () => ({ market_data: { current_price: { eur: 2 } } }) }) as unknown as Response
+      : respuesta([]))));
+    const t = 2_000_000;
+    for (let i = 0; i < MAX_BUSQUEDAS_MINUTO; i++) await precioDelCatalogo(`moneda-${i}`, '2024-01-01', t + i);
+    expect(await precioDelCatalogo('moneda-extra', '2024-01-01', t + 50)).toBeNull();
+    await expect(buscarEnCatalogo('sigue', t + 60)).resolves.toEqual([]);
+    for (let i = 0; i < MAX_BUSQUEDAS_MINUTO - 1; i++) await buscarEnCatalogo(`s${i}`, t + 70 + i);
+    await expect(buscarEnCatalogo('agotada', t + 90)).rejects.toBeInstanceOf(DemasiadasBusquedas);
   });
 
   it('si el proveedor falla, avisa con CatalogoNoDisponible', async () => {

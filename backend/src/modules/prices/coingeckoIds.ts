@@ -188,3 +188,10 @@ export async function verifyCoinGeckoId(geckoId: string): Promise<number | null>
     return null;
   }
 }
+
+// Id fijado en la base de datos por otra escritura ya confirmada (alta de un
+// activo del catálogo, #677): solo se refleja en el mapa en memoria.
+export function recordarCoinGeckoId(symbol: string, geckoId: string): void {
+  coinGeckoIds.set(symbol, geckoId);
+  failedSearches.delete(symbol);
+}

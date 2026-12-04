@@ -64,9 +64,10 @@ class RateLimitedQueue {
     this.delayMs = delayMs;
   }
 
-  async enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  /** `prioritaria`: pasa delante de las pendientes (una consulta que alguien espera en pantalla). */
+  async enqueue<T>(fn: () => Promise<T>, prioritaria = false): Promise<T> {
     return new Promise((resolve, reject) => {
-      this.queue.push(async () => {
+      this.queue[prioritaria ? 'unshift' : 'push'](async () => {
         try {
           resolve(await fn());
         } catch (e) {
@@ -101,8 +102,8 @@ const queue = new RateLimitedQueue(() => {
   return configActual().clave ? 2100 : 6500;
 });
 
-export function enqueueCoinGeckoCall<T>(fn: () => Promise<T>): Promise<T> {
-  return queue.enqueue(fn);
+export function enqueueCoinGeckoCall<T>(fn: () => Promise<T>, opciones?: { prioritaria?: boolean }): Promise<T> {
+  return queue.enqueue(fn, opciones?.prioritaria ?? false);
 }
 
 function sleep(ms: number): Promise<void> {
