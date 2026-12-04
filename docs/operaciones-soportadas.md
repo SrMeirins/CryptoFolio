@@ -777,26 +777,30 @@ Con una coincidencia clara (al menos 5 órdenes comparables, el 70 % coincidiend
 
 ## Apéndice E: Alta manual en «Nueva operación»
 
-Qué pide cada tipo del diálogo y cómo se guarda (#551, #676, #677). Cada tipo pide solo lo que se guarda y usa el motor FIFO; lo opcional de «Más datos» es la comisión de compras y ventas, el hash y las notas. Todos piden fecha y hora («Ahora» por defecto).
+Qué pide cada tipo del diálogo y cómo se guarda (#551, #676, #677). Cada tipo pide solo lo que se guarda y usa el motor FIFO; lo opcional de «Más datos» es la comisión de compras y ventas, el hash y las notas. Todos piden fecha y hora en horas y minutos («Ahora» por defecto). Los campos van en el mismo orden en todos los tipos: activo y cantidad, importe, wallets y fecha.
 
 | Tipo del diálogo | Pide | Se guarda como |
 | --- | --- | --- |
-| Compra con EUR | activo, cantidad, wallet, EUR pagados (opcional: se sugiere con el precio del día) | `BUY_FIAT` con `cost_asset = EUR` |
+| Compra con EUR | activo, cantidad, wallet, EUR pagados (opcional con precio del día, que es el del día UTC como en el motor; obligatorio sin él, y el servidor lo rechaza con 400) | `BUY_FIAT` con `cost_asset = EUR` |
 | Compra con criptoactivo | activo recibido y cantidad, activo entregado y cantidad, wallet | `BUY_CRYPTO`; el motor valora la permuta a mercado |
-| Venta a EUR | wallet, activo con saldo y cantidad, EUR recibidos (opcional, sugeridos) | `SELL_FIAT` |
-| Venta a criptoactivo | wallet, activo entregado con saldo y cantidad, activo recibido y cantidad | `SELL_CRYPTO`; valorada a mercado |
-| Donación enviada, Pérdida o robo | wallet, activo con saldo y cantidad | `GIFT_SENT` (valor de mercado) o `LOST` |
+| Venta a EUR | activo con saldo y cantidad, wallet, EUR recibidos (opcional con precio del día; obligatorios sin él) | `SELL_FIAT` |
+| Venta a criptoactivo | activo entregado con saldo y cantidad, activo recibido y cantidad, wallet | `SELL_CRYPTO`; valorada a mercado |
+| Donación enviada, Pérdida o robo | activo con saldo y cantidad, wallet | `GIFT_SENT` (valor de mercado) o `LOST` |
 | Depósito cripto | activo, cantidad, precio por unidad (automático del día), wallet donde se recibe | `DEPOSIT_CRYPTO`; el precio es el coste del lote |
-| Traspaso | wallet de origen, wallet de destino (distinta), activo con saldo, cantidad que llega, comisión de red opcional | `WITHDRAW` con `destination_wallet_id` y `fee_asset = asset` |
-| Retirada | wallet de origen, destino (otra wallet o «Wallet externa»), activo con saldo, cantidad que llega, comisión de red opcional | `WITHDRAW`; el destino externo es la wallet de sistema «Wallets externas» |
+| Traspaso | activo con saldo, cantidad que llega al destino, wallet de origen, wallet de destino (distinta), comisión de red opcional | `WITHDRAW` con `destination_wallet_id` y `fee_asset = asset` |
+| Retirada | activo con saldo, cantidad que llega al destino, wallet de origen, destino (otra wallet o «Wallet externa»), comisión de red opcional | `WITHDRAW`; el destino externo es la wallet de sistema «Wallets externas» |
 | Depósito EUR, Retirada EUR | importe en EUR, exchange o plataforma | `DEPOSIT_FIAT` o `WITHDRAW_FIAT` con `asset = EUR` |
 | Staking, minería, intereses, cashback, airdrop | activo, cantidad, precio por unidad (automático del día), wallet | su tipo; el precio da el valor del ingreso y el coste del lote |
 | Fork | activo, cantidad, wallet | `FORK` con coste cero |
-| Comisión de red o de exchange | activo de la comisión, cantidad, wallet | `FEE_NETWORK` o `FEE_EXCHANGE` |
+| Comisión de red o de exchange | activo de la comisión, cantidad, wallet; para el gas o la comisión que no va con ninguna otra operación (aprobar un contrato, una operación fallida, custodia) | `FEE_NETWORK` o `FEE_EXCHANGE` |
 
-«Transferencia entre subcuentas» (`TRANSFER_INTERNAL`) no se ofrece al crear: la genera el importador y solo se edita.
+«Transferencia entre subcuentas» (`TRANSFER_INTERNAL`) no se ofrece al crear: la genera el importador y solo se edita. «Ignorar» (`IGNORED`) solo se ofrece al catalogar una fila de un CSV.
 
-**Activo nuevo.** El selector de activo busca en los activos que ya conoce la app. Si no aparece, «Buscar en el catálogo de CoinGecko» hace una sola consulta a través del backend (`GET /api/prices/catalogo?q=`, con validación de la entrada, tiempo máximo de 8 s, 10 búsquedas por minuto y caché de 10 minutos) y muestra símbolo, nombre e identificador. Buscar no escribe nada; al guardar la operación, el activo se registra en `asset_metadata` con ese identificador (si el símbolo no existía), y su precio del día se consulta por él.
+**Saldo insuficiente.** Si la cantidad que sale supera el saldo, el aviso aparece junto al campo, pero se puede guardar: puede faltar historial por importar. Con la simulación, el aviso es el del motor en la fecha de la operación; sin ella, el del saldo actual.
+
+**Vista previa y guardado.** La vista previa, el alta y la edición validan y escriben la operación con las mismas funciones (`prepararOperacion` y `escribirOperacion`); la vista previa lo hace en una transacción que se deshace. Hay como mucho una simulación en marcha y otra esperando, con un tope total de 15 s (unos 1,5 s con 5.000 operaciones y 6 s con 20.000, medido con un historial sintético).
+
+**Activo nuevo.** El selector de activo busca en los activos que ya conoce la app. Si no aparece, «Buscar en el catálogo de CoinGecko» hace una sola consulta a través del backend (`GET /api/prices/catalogo?q=`, con validación de la entrada, tiempo máximo de 8 s, 10 búsquedas por minuto y caché de 10 minutos) y muestra símbolo, nombre e identificador. Buscar no escribe nada; al guardar la operación, en la misma transacción, el activo se registra en `asset_metadata` con ese identificador (si el símbolo no existía o no tenía identificador; con otro identificador, 409), y su precio del día se consulta por él. La búsqueda y el precio del día tienen cupos por minuto separados y pasan delante de los precios de fondo en la cola de CoinGecko.
 
 ---
 
