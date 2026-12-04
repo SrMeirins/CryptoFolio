@@ -11,6 +11,7 @@ import { getLivePrice } from '../prices/liveFeed';
 import { avisosCopias } from '../backup/autoBackupNotices';
 import { listarAlertas } from '../alertas/alertasRepo';
 import { avisosAlertas } from '../alertas/avisos';
+import { avisosRecordatorio } from '../importar/recordatorio';
 
 // Avisos del sistema (#447): se reúnen aquí y la ruta solo los filtra según las
 // preferencias (categorías silenciadas y avisos descartados) y los devuelve.
@@ -145,6 +146,9 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
   // Cobertura de importaciones (#328): exchanges sin importar hace más de 60 días y huecos sin revisar.
   const { despues: coberturas } = await coberturaActual();
   notifications.push(...avisosCobertura(coberturas));
+
+  // Recordatorio de reimportar (#550): pasados N días desde la última importación.
+  notifications.push(...await avisosRecordatorio(await getAppTimezone(db)));
 
   // Copias automáticas (#454): la última falló, o no se pueden hacer.
   notifications.push(...await avisosCopias());

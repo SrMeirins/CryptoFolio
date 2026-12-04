@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { ProgressEvent, ResumenImportacion } from './types'
 import { ImportLogPanel } from './ImportLogPanel'
+import { DescargarRegistro } from './DescargarRegistro'
 import { buttonClasses, cardClasses, Notice } from '../../components/ui'
 import { pnlColor, formatEurSigned } from '../../utils/format'
 import { formatFiscalDate } from '../../utils/fiscalTable'
@@ -183,7 +184,7 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
           <ChevronDown size={12} className={`transition-transform ${verLog ? 'rotate-180' : ''}`} aria-hidden="true" />
           {verLog ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos'}
         </button>
-        {verLog && <div className="mt-2"><ImportLogPanel log={log} done /></div>}
+        {verLog && <div className="mt-2 space-y-2"><ImportLogPanel log={log} done /><DescargarRegistro log={log} duracionMs={duracion} /></div>}
       </div>
     </div>
   )
