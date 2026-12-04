@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Check, ChevronDown, Clock, Hourglass, RefreshCw } from 'lucide-react'
 import type { ProgressEvent } from './types'
 import { ImportLogPanel } from './ImportLogPanel'
+import { DescargarRegistro } from './DescargarRegistro'
 import { ImportResult } from './ImportResult'
 import { buttonClasses, cardClasses } from '../../components/ui'
 import { estadoProgreso, formatoDuracion } from './progreso'
@@ -101,7 +102,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
           <ChevronDown size={12} className={`transition-transform ${verLog || error ? 'rotate-180' : ''}`} aria-hidden="true" />
           {verLog || error ? 'Ocultar detalles técnicos' : 'Ver detalles técnicos'}
         </button>
-        {(verLog || !!error) && <div className="mt-2"><ImportLogPanel log={log} done={!enCurso} /></div>}
+        {(verLog || !!error) && <div className="mt-2 space-y-2"><ImportLogPanel log={log} done={!enCurso} /><DescargarRegistro log={log} duracionMs={duracion} /></div>}
       </div>
     </div>
   )
