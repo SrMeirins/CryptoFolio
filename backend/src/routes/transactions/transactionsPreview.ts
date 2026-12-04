@@ -94,7 +94,7 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   if (lastTx.rows[0].last_ts && date < new Date(lastTx.rows[0].last_ts)) {
     warnings.push(
       'Esta fecha es anterior a la última transacción registrada. ' +
-      'Se recalcularán todos los lotes FIFO posteriores.'
+      'Se recalcularán los lotes de las operaciones posteriores.'
     );
   }
 
@@ -111,7 +111,8 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   const simulada = await simularOperacion(datos);
   const efecto = 'efecto' in simulada ? simulada.efecto : null;
   for (const f of efecto?.faltantes ?? []) {
-    warnings.push(`Lotes insuficientes en esa fecha: faltan ${f.cantidad.toFixed(6)} ${f.asset} en esta wallet.`);
+    const cantidad = f.cantidad.toLocaleString('es-ES', { maximumFractionDigits: 8 });
+    warnings.push(`Lotes insuficientes en esa fecha: faltan ${cantidad} ${f.asset} en esta wallet.`);
   }
 
   res.json({

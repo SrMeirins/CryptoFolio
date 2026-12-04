@@ -52,6 +52,13 @@ function isFeeOperation(operationTypeId: string): boolean {
   return OP_META[operationTypeId]?.group === 'fee'
 }
 
+/** Cantidad de la API («123.000000000000000000») como número para el campo; sin valor, undefined (#551). */
+function numero(v: string | number | null | undefined): number | undefined {
+  if (v === null || v === undefined || v === '') return undefined
+  const n = Number(v)
+  return Number.isFinite(n) ? n : undefined
+}
+
 export function txToInitialValues(tx: Transaction): { operationTypeId: string; fields: Record<string, unknown> } {
   const isFeeOp = isFeeOperation(tx.operation_type)
   return {
@@ -59,12 +66,12 @@ export function txToInitialValues(tx: Transaction): { operationTypeId: string; f
     fields: {
       timestamp:   tx.timestamp,
       asset:       isFeeOp ? undefined : tx.asset,
-      amount:      isFeeOp ? undefined : tx.amount,
+      amount:      isFeeOp ? undefined : numero(tx.amount),
       cost_asset:  tx.cost_asset  ?? undefined,
-      cost_amount: tx.cost_amount ?? undefined,
-      price_eur:   tx.price_per_unit ?? undefined,
+      cost_amount: numero(tx.cost_amount),
+      price_eur:   numero(tx.price_per_unit),
       fee_asset:   tx.fee_asset   ?? undefined,
-      fee_amount:  tx.fee_amount  ?? undefined,
+      fee_amount:  numero(tx.fee_amount),
       from_wallet: tx.wallet_id,
       to_wallet:   tx.destination_wallet_name === EXTERNAL_WALLET_NAME ? DESTINO_EXTERNO : (tx.destination_wallet_id ?? undefined),
       notes:       tx.notes ?? undefined,

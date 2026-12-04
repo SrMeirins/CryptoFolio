@@ -150,3 +150,16 @@ describe('activo del catálogo (#677)', () => {
     expect(buildTxData({ operationTypeId: 'BUY_FIAT', fields: { ...fields, asset: 'BTC' } })).not.toHaveProperty('activoCatalogo')
   })
 })
+
+// Al editar, las cantidades de la API llegan con 18 decimales: el campo muestra el número (#551).
+describe('txToInitialValues: cantidades como número (#551)', () => {
+  it('«123.000000000000000000» se carga como 123', async () => {
+    const { txToInitialValues } = await import('./manualTxData')
+    const tx = { operation_type: 'DEPOSIT_FIAT', timestamp: '2026-01-01T00:00:00Z', asset: 'EUR', amount: '123.000000000000000000', cost_asset: null, cost_amount: null,
+      price_per_unit: null, fee_asset: null, fee_amount: '0.500000000000000000', wallet_id: 'w', destination_wallet_id: null, notes: null, tx_hash: null } as unknown as Parameters<typeof txToInitialValues>[0]
+    const f = txToInitialValues(tx).fields
+    expect(f.amount).toBe(123)
+    expect(f.fee_amount).toBe(0.5)
+    expect(f.cost_amount).toBeUndefined()
+  })
+})

@@ -14,7 +14,7 @@ import { fromZonedInput, toZonedInput } from '../utils/zonedDateTime'
 import { CAMPO, CAMPO_AVISO } from './nuevaOperacion/estilos'
 
 /** Renderiza el input adecuado (número, texto, fecha, wallet, select...) según `field.type`. */
-export function DynamicField({ field, value, onChange, extra, activos, wallets: walletsOpc, sufijo, accesorio, aviso }: {
+export function DynamicField({ field, value, onChange, extra, activos, wallets: walletsOpc, sufijo, accesorio, aviso, describedBy }: {
   field: FieldDefinition; value: unknown; onChange: (val: unknown) => void
   /** Contenido bajo el campo, p. ej. el saldo y «Máx.» (#551). */
   extra?: ReactNode
@@ -28,6 +28,8 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
   accesorio?: ReactNode
   /** Id del aviso que no bloquea (p. ej. saldo insuficiente, #551): marca el campo y lo asocia con aria-describedby. */
   aviso?: string
+  /** Id de un texto de ayuda bajo el campo (p. ej. el precio del día), que se asocia con aria-describedby. */
+  describedBy?: string
 }) {
   const { wallets, fallo: falloWallets } = useWalletsResult()
   // Etiqueta asociada a su campo (#378): antes no lo estaba y el lector de
@@ -56,7 +58,7 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
             placeholder={field.placeholder ?? ''}
             value={(value as number) ?? ''}
             onChange={e => onChange(e.target.value ? parseFloat(e.target.value) : '')}
-            aria-describedby={aviso}
+            aria-describedby={[aviso, describedBy].filter(Boolean).join(' ') || undefined}
             className={`${baseInput} mono ${sufijo ? 'pr-16 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none' : ''}`}
           />
           {sufijo && <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 mono text-sm text-fg-muted">{sufijo}</span>}

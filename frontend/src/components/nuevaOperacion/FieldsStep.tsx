@@ -65,6 +65,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   // Saldo insuficiente (#551): aviso junto a la cantidad, asociado al campo; no bloquea el guardado.
   const textoAviso = avisoSaldo({ tipo, campos: valores, preview, saldo })
   const idAviso = 'nueva-operacion-aviso-saldo'
+  const idPrecio = 'nueva-operacion-precio-dia'
 
   // Saldo de un activo en una wallet (de la carga inicial), con lo que devuelve la operación que se edita.
   function saldoEn(walletId: string, simbolo: string): number {
@@ -139,7 +140,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   const totalSugerido = estadoPrecio.tipo === 'obtenido' && cantidadEscrita ? Math.round(cantidadEscrita * estadoPrecio.precio * 100) / 100 : null
   function importeSugerido() {
     return (
-      <p aria-live="polite" className="text-sm text-fg-muted min-h-10">
+      <p id={idPrecio} aria-live="polite" className="text-sm text-fg-muted min-h-10">
         {estadoPrecio.tipo === 'pendiente' ? 'Elige el activo para ver el precio del día.'
           : estadoPrecio.tipo === 'sin_precio' ? 'Sin precio del día: escribe el importe, es obligatorio.' : textoPrecio(estadoPrecio, activo)}
       </p>
@@ -155,7 +156,8 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
       ? <button type="button" className={ENLACE} onClick={onAhora}>Ahora</button>
       : sugerida !== null ? <button type="button" className={ENLACE} onClick={() => onChange('fee_amount', sugerida)}>Usar la última: {formatAmount(sugerida)}</button>
         : importeFiat ? (totalSugerido !== null && valores.cost_amount !== totalSugerido
-          ? <button type="button" className={ENLACE} onClick={() => onChange('cost_amount', totalSugerido)}>Usar total: {formatEur(totalSugerido)}</button> : null)
+          ? <button type="button" className={`${ENLACE} whitespace-nowrap`} aria-label={`Usar el total: ${formatEur(totalSugerido)}`}
+              onClick={() => onChange('cost_amount', totalSugerido)}>Usar {formatEur(totalSugerido)}</button> : null)
           : undefined
     const extra = esPrecio ? <p aria-live="polite" className="text-sm text-fg-muted">{textoPrecio(estadoPrecio, activo)}</p>
       : n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id) ? importeSugerido()
@@ -164,12 +166,14 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
       : saldoBajo(n)
     const reserva = esPrecio || n === 'timestamp' || n === 'tx_hash' || (n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id)) || (!!salida && n === salida.amount)
     return (
-      <DynamicField field={esPrecio ? { ...field, label: 'Precio por unidad en EUR', hint: 'Si lo dejas vacío, se usa el precio de mercado del día.' } : field}
+      <DynamicField field={esPrecio ? { ...field, label: 'Precio por unidad en EUR', hint: 'Si lo dejas vacío, se usa el precio de mercado del día.' }
+        : importeFiat && estadoPrecio.tipo === 'sin_precio' ? { ...field, required: true } : field}
         value={valores[n]} onChange={v => onChange(n, v)} extra={reserva ? (extra ?? null) : undefined}
         activos={field.type === 'asset' ? activosDe(n) : undefined}
         wallets={field.type === 'wallet' ? walletsDe(n) : undefined}
         sufijo={field.type === 'number' ? sufijoDe(n) : undefined} accesorio={accesorio}
-        aviso={textoAviso && salida && n === salida.amount ? idAviso : undefined} />
+        aviso={textoAviso && salida && n === salida.amount ? idAviso : undefined}
+        describedBy={importeFiat ? idPrecio : undefined} />
     )
   }
 

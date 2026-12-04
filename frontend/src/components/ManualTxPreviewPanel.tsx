@@ -1,9 +1,9 @@
 import { AlertTriangle, Package, TrendingDown, TrendingUp } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import { type WizardResult } from './OperationWizard'
-import { formatAmount, formatEur, formatEurSigned, formatPrice, pnlColor } from '../utils/format'
+import { formatAmount, formatEur, formatPrice, pnlColor } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { construirResumen, MUEVE_LOTES } from './nuevaOperacion/resumenVivo'
+import { conSigno, construirResumen, MUEVE_LOTES } from './nuevaOperacion/resumenVivo'
 import { getAppTimezone } from '../constants/timezone'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES')
@@ -115,9 +115,9 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         <div className={`flex items-center justify-between p-3 rounded-lg text-sm border ${g >= 0 ? 'bg-positive/5 border-positive/20' : 'bg-negative/5 border-negative/20'}`}>
           <span className="flex items-center gap-2 text-fg-muted text-base">
             {g >= 0 ? <TrendingUp size={16} aria-hidden="true" className="text-positive-ink" /> : <TrendingDown size={16} aria-hidden="true" className="text-negative-ink" />}
-            Ganancia o pérdida estimada
+            {mueve ? 'Ganancia o pérdida de la comisión' : 'Ganancia o pérdida estimada'}
           </span>
-          <span className={`mono text-xl font-semibold ${pnlColor(g)}`}>{formatEurSigned(g)}</span>
+          <span className={`mono text-xl font-semibold ${pnlColor(g)}`}>{conSigno(g)}</span>
         </div>
       )}
 
@@ -130,7 +130,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
               <div className="flex flex-wrap gap-x-4 gap-y-1 items-center justify-end">
                 <span className="mono text-fg">{formatAmount(c.cantidad)}</span>
                 <span className="mono text-fg-muted">coste {formatEur(c.costeEur)}</span>
-                <span className={`mono ${pnlColor(c.gananciaPerdidaEur)}`}>{formatEurSigned(c.gananciaPerdidaEur)}</span>
+                <span className={`mono ${pnlColor(c.gananciaPerdidaEur)}`}>{conSigno(c.gananciaPerdidaEur)}</span>
               </div>
             </div>
           ))}

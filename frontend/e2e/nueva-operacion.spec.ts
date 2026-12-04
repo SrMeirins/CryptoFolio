@@ -360,6 +360,11 @@ test('Escape con algo escrito pide confirmar el descarte; sin cambios cierra sin
   await page.keyboard.press('Escape')
   await expect(confirmar).toHaveCount(0)
   await expect(dialog.getByLabel(/^Cantidad recibida/)).toHaveValue('2')
+  // Un clic fuera justo después de escribir también pregunta (antes se cerraba a veces).
+  await dialog.getByLabel(/^Cantidad recibida/).fill('3')
+  await page.mouse.click(4, 4)
+  await expect(confirmar).toBeVisible()
+  await confirmar.getByRole('button', { name: 'Seguir editando' }).click()
   await dialog.getByRole('button', { name: 'Cerrar' }).click()
   await confirmar.getByRole('button', { name: 'Descartar' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

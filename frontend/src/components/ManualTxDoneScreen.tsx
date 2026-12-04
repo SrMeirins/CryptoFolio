@@ -2,9 +2,8 @@ import { useNavigate } from 'react-router-dom'
 import { X, CheckCircle, History } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import type { WizardResult } from './OperationWizard'
-import { formatEurSigned } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { construirResumen, type Tono } from './nuevaOperacion/resumenVivo'
+import { conSigno, construirResumen, MUEVE_LOTES, type Tono } from './nuevaOperacion/resumenVivo'
 import { Button, iconButtonClasses } from './ui'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }
@@ -46,7 +45,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
           <CheckCircle size={22} aria-hidden="true" className="text-positive" />
         </div>
         <div className="space-y-1">
-          <p className="text-lg font-medium text-fg">{tipo?.label ?? 'Operación'} {isEditMode ? 'actualizada' : 'guardada'}</p>
+          <p className="text-lg font-medium text-fg">{tipo ? `${tipo.label}: ` : ''}operación {isEditMode ? 'actualizada' : 'guardada'}</p>
           {fifoFallo && <p className="text-sm text-warning-ink">Los lotes no se pudieron recalcular: hazlo en Ajustes, Datos, Mantenimiento.</p>}
         </div>
 
@@ -64,8 +63,8 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
             )}
             {g !== null && (
               <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm text-fg-muted">
-                Ganancia o pérdida
-                <span className={`mono text-lg font-semibold ${g > 0.004 ? COLOR.positivo : g < -0.004 ? COLOR.negativo : COLOR.neutro}`}>{formatEurSigned(g)}</span>
+                {tipo && MUEVE_LOTES.has(tipo.id) ? 'Ganancia o pérdida de la comisión' : 'Ganancia o pérdida'}
+                <span className={`mono text-lg font-semibold ${g > 0.004 ? COLOR.positivo : g < -0.004 ? COLOR.negativo : COLOR.neutro}`}>{conSigno(g)}</span>
               </p>
             )}
           </section>

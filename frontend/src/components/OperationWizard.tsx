@@ -14,6 +14,7 @@ import { useWalletsQuery } from '../hooks/useWallets'
 import { devueltoDe, hashValido } from './nuevaOperacion/activos'
 import { diaUtc, nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
 import { TACTIL } from './nuevaOperacion/estilos'
+import { filasDe } from './nuevaOperacion/bloques'
 
 interface OperationWizardProps {
   unknownOperation?: {
@@ -128,6 +129,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
     // El activo se elige antes que la wallet (#551): una wallet sin saldo de él no lo borra, se avisa junto al campo.
     setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
+    // Se avisa en el mismo evento (el efecto llega un render después): un clic fuera inmediato también pide confirmar.
+    if (value !== undefined && value !== '' && value !== null) onCambios?.(true)
   }
 
   const wallets = useWalletsQuery()
@@ -187,7 +190,9 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const valid = isFormValid() && errores.length === 0 && !importeObligatorio
     && !(!unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'consultando')
   // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
-  const faltan = (selectedType?.fields ?? []).filter(f => (exigido(f) || (importeObligatorio && f === campoImporte)) && vacio(fieldValues[f.name])).map(f => f.label)
+  // En el orden en que se ven en el formulario (#551).
+  const enPantalla = selectedType ? [...filasDe(selectedType.fields, selectedType.id).flat(), ...selectedType.fields] : []
+  const faltan = [...new Set(enPantalla)].filter(f => (exigido(f) || (importeObligatorio && f === campoImporte)) && vacio(fieldValues[f.name])).map(f => f.label)
 
   // Algo escrito que se perdería al cerrar: un campo distinto del inicial (la fecha puesta sola no cuenta).
   useEffect(() => {

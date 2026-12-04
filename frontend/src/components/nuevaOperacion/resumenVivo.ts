@@ -48,6 +48,9 @@ export function comisionEnSalida(t: Pick<OperationType, 'id' | 'fifoEffect'>, c:
   return activoFee && activoFee === texto(c[salida.asset]) ? fee : 0
 }
 
+/** Importe con signo y el menos tipográfico (−), igual que las cantidades (#551). */
+export const conSigno = (v: number): string => formatEurSigned(v).replace(/^-/, '−')
+
 const num = (v: unknown): number | null => {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v !== '' ? Number(v) : NaN
   return Number.isFinite(n) ? n : null
@@ -160,9 +163,9 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
     const g = preview.efecto?.gananciaPerdidaEur
     if (preview.efecto === null || preview.efecto === undefined) return { titulo, valor: null, tono: 'neutro', detalle: motivoSinSimulacion(preview) }
     // Con el criterio «Sumar al coste» la comisión no es transmisión: su coste pasa a lo que llega.
-    if (!preview.efecto.consumos.some(x => x.tipoFiscal !== 'NONE')) return { titulo, valor: formatEurSigned(0), tono: 'neutro', detalle: 'Con tu criterio de Ajustes, el coste de la comisión se suma al de lo que llega.' }
+    if (!preview.efecto.consumos.some(x => x.tipoFiscal !== 'NONE')) return { titulo, valor: conSigno(0), tono: 'neutro', detalle: 'Con tu criterio de Ajustes, el coste de la comisión se suma al de lo que llega.' }
     const v = g ?? 0
-    return { titulo, valor: formatEurSigned(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado igual que al guardar.' }
+    return { titulo, valor: conSigno(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado igual que al guardar.' }
   }
   // Compra con EUR y depósito (#676): sin efecto fiscal, pero se ve el coste que tendrá el lote.
   if (t.fiscalTreatment === 'NO_TAXABLE_EVENT' && t.fifoEffect === 'OPEN_LOT') {
@@ -188,13 +191,13 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
     const g = efecto.gananciaPerdidaEur ?? preview.estimatedGainLoss
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Se calculará al guardar.' }
-    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado igual que al guardar, con tus lotes en esa fecha.' }
+    return { titulo, valor: conSigno(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado igual que al guardar, con tus lotes en esa fecha.' }
   }
   if (t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE') {
     // Pagar una comisión con cripto es una transmisión: el motor da su ganancia o pérdida, no el gasto.
     const g = efecto.gananciaPerdidaEur ?? null
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Pagar con cripto es una transmisión. Se calculará al guardar.' }
-    return { titulo, valor: formatEurSigned(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: `Pagar con cripto es una transmisión: la comisión vale ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.` }
+    return { titulo, valor: conSigno(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: `Pagar con cripto es una transmisión: la comisión vale ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.` }
   }
   // Ingresos (staking, minería...): valor de mercado de lo recibido.
   const valor = efecto.lotesNuevos[0]?.costeBaseEur ?? null
