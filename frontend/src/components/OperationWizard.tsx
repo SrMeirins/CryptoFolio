@@ -183,7 +183,9 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const campoImporte = selectedType && FIAT_CON_IMPORTE.has(selectedType.id) ? selectedType.fields.find(f => f.name === 'cost_amount') : undefined
   const vacio = (v: unknown) => v === undefined || v === null || v === ''
   const importeObligatorio = !unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'sin_precio'
+  // Mientras se consulta el precio, sin importe no se sigue: si la consulta falla, pasa a ser obligatorio.
   const valid = isFormValid() && errores.length === 0 && !importeObligatorio
+    && !(!unknownOperation && !!campoImporte && vacio(fieldValues.cost_amount) && precio.tipo === 'consultando')
   // Lo que falta para seguir, dicho junto al botón (#551): antes solo se veía el botón apagado.
   const faltan = (selectedType?.fields ?? []).filter(f => (exigido(f) || (importeObligatorio && f === campoImporte)) && vacio(fieldValues[f.name])).map(f => f.label)
 

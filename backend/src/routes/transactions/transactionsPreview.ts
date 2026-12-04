@@ -44,7 +44,7 @@ async function simularOperacion(datos: VistaPrevia): Promise<{ efecto: EfectoSim
   try {
     return {
       efecto: await simularEfecto(async client => {
-        const id = await escribirOperacion(client, op, editId);
+        const { id } = await escribirOperacion(client, op, editId);
         if (id === null) throw new Error('La operación que se edita no existe');
         return id;
       }),

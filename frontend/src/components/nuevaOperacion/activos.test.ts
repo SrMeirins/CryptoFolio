@@ -71,6 +71,9 @@ describe('devueltoDe (#551)', () => {
   it('una venta o retirada devuelve el activo y la comisión en el mismo activo', () => {
     expect(devueltoDe({ ...base, operation_type: 'WITHDRAW', fee_asset: 'ETH', fee_amount: '0.01' })).toEqual({ asset: 'ETH', walletId: 'w1', cantidad: 2.01 })
   })
+  it('una comisión devuelve su cantidad una sola vez (asset y fee son el mismo dato)', () => {
+    expect(devueltoDe({ ...base, operation_type: 'FEE_NETWORK', asset: 'ETH', amount: '0.01', fee_asset: 'ETH', fee_amount: '0.01' })).toEqual({ asset: 'ETH', walletId: 'w1', cantidad: 0.01 })
+  })
   it('una compra con EUR o un ingreso no devuelven nada', () => {
     expect(devueltoDe({ ...base, operation_type: 'BUY', cost_asset: 'EUR', cost_amount: '100' })).toBeNull()
     expect(devueltoDe({ ...base, operation_type: 'STAKING_REWARD' })).toBeNull()

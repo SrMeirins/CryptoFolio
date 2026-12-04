@@ -5,7 +5,7 @@ import {
   resolveCostAsset, resolveFinalCostAmount, isFeeOperation,
   assetExistsInPortfolio, requiresExistingAsset, resolverDestino,
 } from './transactionsShared';
-import { registrarActivoDelCatalogo, type ActivoCatalogoElegido } from '../../modules/prices/catalogoCoinGecko';
+import { registrarActivoDelCatalogo, precioDelCatalogo, type ActivoCatalogoElegido } from '../../modules/prices/catalogoCoinGecko';
 import { updateTrackingOriginal } from '../../modules/history/importEdits';
 
 // Escritura de una operación manual (#551). POST, PUT y la vista previa pasan
@@ -37,7 +37,12 @@ const EXIGEN_IMPORTE_EUR = new Set(['BUY_FIAT', 'SELL_FIAT']);
 /** `destinoId`: el destino ya resuelto (resolverDestino); sin él, el que venga en los datos. */
 export async function resolverFilaManual(data: TransactionFields, walletId: string, destinoId?: string | null): Promise<FilaManual> {
   const { finalAsset, finalAmount } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
-  let pricePerUnit = await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
+  // Activo elegido en el catálogo (#677): su precio se busca por su id de CoinGecko y sin efectos
+  // secundarios. Buscarlo por símbolo daría de alta el símbolo con otra moneda antes de registrarlo.
+  const idCatalogo = data.activoCatalogo && finalAsset ? data.activoCatalogo.id : null;
+  let pricePerUnit = idCatalogo && data.operationType !== 'FORK' && !data.pricePerUnit
+    ? await precioDelCatalogo(idCatalogo, new Date(data.timestamp).toISOString().slice(0, 10))
+    : await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
   // Sin precio de mercado, una compra o venta con EUR lo deduce del importe (#677: activo nuevo sin cotización).
   const costAsset = resolveCostAsset(data.operationType, data.costAsset);
   if (pricePerUnit === null && costAsset === 'EUR' && data.costAmount && finalAmount) pricePerUnit = data.costAmount / finalAmount;
@@ -157,12 +162,13 @@ async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Pr
 /**
  * Escribe la operación con el cliente de una transacción: registra el activo del
  * catálogo (#677) y la inserta, o la actualiza conservando el original de una
- * importada (#378). Devuelve el id, o null si la que se edita no existe.
+ * importada (#378). Devuelve el id (null si la que se edita no existe) y si el id
+ * de CoinGecko elegido quedó escrito (para reflejarlo en memoria tras confirmar).
  * Puede lanzar ActivoEnConflicto.
  */
-export async function escribirOperacion(client: PoolClient, op: OperacionPreparada, editId: string | null): Promise<string | null> {
-  if (op.activoCatalogo) await registrarActivoDelCatalogo(client, op.fila.asset, op.activoCatalogo);
-  if (editId === null) return insertarFilaManual(client, op.fila);
+export async function escribirOperacion(client: PoolClient, op: OperacionPreparada, editId: string | null): Promise<{ id: string | null; idCatalogoEscrito: boolean }> {
+  const idCatalogoEscrito = op.activoCatalogo ? await registrarActivoDelCatalogo(client, op.fila.asset, op.activoCatalogo) : false;
+  if (editId === null) return { id: await insertarFilaManual(client, op.fila), idCatalogoEscrito };
   const found = await updateTrackingOriginal(client, editId, () => actualizarFilaManual(client, editId, op.fila));
-  return found ? editId : null;
+  return { id: found ? editId : null, idCatalogoEscrito };
 }

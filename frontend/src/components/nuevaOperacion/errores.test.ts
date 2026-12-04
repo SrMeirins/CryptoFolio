@@ -11,9 +11,9 @@ describe('errorGuardado (#551)', () => {
   it('un fallo del servidor (500) se puede reintentar', () => {
     expect(errorGuardado(new ApiError(500, 'Internal Server Error', {}), true)).toMatchObject({ reintentable: true, titulo: 'No se han guardado los cambios' })
   })
-  it('sin conexión no se sabe si se guardó: se pide revisar Historial', () => {
+  it('sin conexión no se sabe si se guardó: se pide revisar Historial y no se ofrece reintentar (podría duplicarla)', () => {
     const r = errorGuardado(new TypeError('Failed to fetch'), false)
-    expect(r.reintentable).toBe(true)
+    expect(r.reintentable).toBe(false)
     expect(r.detalle).toContain('Revisa Historial')
   })
   it('al editar una que ya no existe lo dice', () => {

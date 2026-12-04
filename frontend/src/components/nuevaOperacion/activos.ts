@@ -78,6 +78,8 @@ export function devueltoDe(o: Pick<Transaction, 'operation_type' | 'wallet_id' |
     return { asset: o.cost_asset.toUpperCase(), walletId: o.wallet_id, cantidad: Number(o.cost_amount) || 0 }
   }
   if (!SACAN_ASSET.has(tipo) || !o.asset) return null
-  const comision = o.fee_asset && o.fee_asset.toUpperCase() === o.asset.toUpperCase() ? Number(o.fee_amount) || 0 : 0
+  // Una comisión se guarda con asset = fee_asset y amount = fee_amount: se cuenta una sola vez.
+  const esComision = tipo === 'FEE' || tipo === 'FEE_NETWORK' || tipo === 'FEE_EXCHANGE'
+  const comision = !esComision && o.fee_asset && o.fee_asset.toUpperCase() === o.asset.toUpperCase() ? Number(o.fee_amount) || 0 : 0
   return { asset: o.asset.toUpperCase(), walletId: o.wallet_id, cantidad: (Number(o.amount) || 0) + comision }
 }

@@ -9,7 +9,7 @@ import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
 import { buildTxData, txToInitialValues } from './manualTxData'
 import { recordar } from './nuevaOperacion/recordar'
-import { claveSimulacion, payloadSimulacion, pedirSimulacion, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
+import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
 import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
 import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
@@ -71,7 +71,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
     try {
       // La misma simulación que el resumen en vivo: si los datos no cambiaron, se reutiliza sin repetir el motor (#551).
       const json = JSON.stringify(payloadSimulacion(result.operationTypeId, result.fields, transaction))
-      const prev = await queryClient.fetchQuery({ queryKey: claveSimulacion(json), queryFn: () => pedirSimulacion(json), staleTime: SIMULACION_VIGENTE_MS })
+      const prev = await queryClient.fetchQuery({ queryKey: claveSimulacion(json), queryFn: () => pedirSimulacion(json), staleTime: SIMULACION_VIGENTE_MS, retry: reintentarSustituida, retryDelay: 300 })
       setPreview(prev)
     } catch (e) {
       setErrorPreview((e as Error).message)

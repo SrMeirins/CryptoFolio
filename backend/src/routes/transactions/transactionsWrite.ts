@@ -19,17 +19,17 @@ const router = Router();
 async function guardarOperacion(res: Response, data: TransactionFields, editId: string | null, contexto: string): Promise<void> {
   const op = await prepararOperacion(data, editId);
   if ('error' in op) { res.status(400).json({ error: op.error }); return; }
-  let id: string | null;
+  let escrito: Awaited<ReturnType<typeof escribirOperacion>>;
   try {
     // El alta del activo del catálogo y la operación, en la misma transacción (#551).
-    id = await db.transaction(client => escribirOperacion(client, op, editId));
+    escrito = await db.transaction(client => escribirOperacion(client, op, editId));
   } catch (e) {
     if (!(e instanceof ActivoEnConflicto)) throw e;
     res.status(409).json({ error: `${e.message}. Elígelo de tu lista o cambia su id de CoinGecko en Ajustes, Activos.` });
     return;
   }
-  if (id === null) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
-  if (op.activoCatalogo) recordarCoinGeckoId(op.fila.asset, op.activoCatalogo.id);
+  if (escrito.id === null) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+  if (op.activoCatalogo && escrito.idCatalogoEscrito) recordarCoinGeckoId(op.fila.asset, op.activoCatalogo.id);
 
   // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
   requestLivePriceResync();

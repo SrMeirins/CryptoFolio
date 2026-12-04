@@ -14,7 +14,12 @@ export function claveSimulacion(payloadJson: string | null) {
 }
 
 /** Otra simulación más reciente ocupó el turno en el servidor: se vuelve a pedir. */
-class SimulacionSustituida extends Error {}
+class SimulacionSustituida extends Error {
+  constructor() { super('otra simulación más reciente ocupó el turno') }
+}
+
+/** Reintento de una simulación sustituida (hasta 3 veces): la usan el resumen y la confirmación. */
+export const reintentarSustituida = (intentos: number, error: unknown): boolean => error instanceof SimulacionSustituida && intentos < 3
 
 /** Pide la vista previa; si el servidor la descartó por otra más reciente, lo dice con un error que se reintenta. */
 export async function pedirSimulacion(payloadJson: string): Promise<ManualTxPreview> {
@@ -48,7 +53,7 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
     enabled: clave !== null && payload !== null,
     staleTime: SIMULACION_VIGENTE_MS,
     gcTime: SIMULACION_VIGENTE_MS,
-    retry: (intentos, error) => error instanceof SimulacionSustituida && intentos < 3,
+    retry: reintentarSustituida,
     retryDelay: 300,
     // Mientras se recalcula se sigue viendo el último valor, atenuado, en vez de parpadear.
     placeholderData: keepPreviousData,

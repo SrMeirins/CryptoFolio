@@ -22,5 +22,6 @@ export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   if (e instanceof ApiError) {
     return { titulo: noGuardado, detalle: 'El servidor tuvo un problema. No se ha guardado nada: puedes reintentarlo.', reintentable: true }
   }
-  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial antes de reintentarlo${editando ? '' : ' para no duplicarla'}.`, reintentable: true }
+  // Sin respuesta no se sabe si se guardó: no se ofrece «Reintentar», que podría duplicarla.
+  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial antes de volver a guardar${editando ? '' : ' para no duplicarla'}.`, reintentable: false }
 }

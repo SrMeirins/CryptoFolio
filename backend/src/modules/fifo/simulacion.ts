@@ -84,14 +84,22 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
       await client.query(`SET LOCAL statement_timeout = '10s'`);
       // statement_timeout es por sentencia: el tope total cancela la que esté en curso
       // al vencer, y después cada segundo, hasta que termina.
-      const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number;
-      const cancelar = () => { db.query('SELECT pg_cancel_backend($1)', [pid]).catch(() => undefined); };
+      // La cancelación sale por otra conexión y puede llegar tarde: solo actúa si ese pid sigue en
+      // esta misma transacción (xact_start) y nunca después de que la simulación termine, para no
+      // cancelar una consulta ajena cuando la conexión ya ha vuelto al pool.
+      const { pid, inicio } = (await client.query('SELECT pg_backend_pid() AS pid, xact_start::text AS inicio FROM pg_stat_activity WHERE pid = pg_backend_pid()')).rows[0] as { pid: number; inicio: string };
+      let terminada = false;
+      const cancelar = () => {
+        if (terminada) return;
+        db.query(`SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND xact_start = $2::timestamptz`, [pid, inicio]).catch(() => undefined);
+      };
       let parar: NodeJS.Timeout | undefined = setTimeout(() => { cancelar(); parar = setInterval(cancelar, 1000); }, topeTotal());
       let efecto: EfectoSimulado;
       try {
         const id = await preparar(client);
         efecto = await leerEfecto(client, id, await ejecutarMotor(client));
       } finally {
+        terminada = true;
         clearTimeout(parar);
         clearInterval(parar);
       }

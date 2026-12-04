@@ -119,23 +119,26 @@ type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: 
  * identificador de CoinGecko. Si el símbolo ya existe sin identificador, lo
  * completa con el elegido (si no, el precio saldría de otra moneda del mismo
  * símbolo); con otro identificador, lanza ActivoEnConflicto. El mapa en memoria
- * se actualiza aparte, tras confirmar la transacción (recordarCoinGeckoId).
+ * se actualiza aparte, tras confirmar la transacción (recordarCoinGeckoId), solo si
+ * devuelve true: el id elegido es el que queda en la base de datos.
  */
-export async function registrarActivoDelCatalogo(q: Queryable, symbol: string, activo: ActivoCatalogoElegido): Promise<void> {
+export async function registrarActivoDelCatalogo(q: Queryable, symbol: string, activo: ActivoCatalogoElegido): Promise<boolean> {
   const simbolo = symbol.toUpperCase();
   const { rows } = await q.query('SELECT coingecko_id FROM asset_metadata WHERE symbol = $1 FOR UPDATE', [simbolo]);
   if (rows.length > 0) {
     const id = rows[0].coingecko_id as string | null;
     if (id && id !== activo.id) throw new ActivoEnConflicto(simbolo);
     if (!id) await q.query('UPDATE asset_metadata SET coingecko_id = $2 WHERE symbol = $1', [simbolo, activo.id]);
-    return;
+    return true;
   }
-  await q.query(
+  // Otra alta simultánea del mismo símbolo gana: no se insertó y el id elegido no consta.
+  const { rows: insertadas } = await q.query(
     `INSERT INTO asset_metadata (symbol, name, coingecko_id, price_source, auto_detected, last_price_check)
      VALUES ($1, $2, $3, 'coingecko', FALSE, NOW())
-     ON CONFLICT (symbol) DO NOTHING`,
+     ON CONFLICT (symbol) DO NOTHING RETURNING symbol`,
     [simbolo, activo.name, activo.id],
   );
+  return insertadas.length > 0;
 }
 
 const historicoSchema = z.object({

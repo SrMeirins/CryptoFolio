@@ -8,10 +8,10 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // cripto exige que exista lo entregado; el activo del catálogo completa un
 // símbolo sin id y va en la misma transacción que la operación. Datos sintéticos.
 
-const { precio } = vi.hoisted(() => ({ precio: { valor: 100 } }));
+const { precio, porSimbolo } = vi.hoisted(() => ({ precio: { valor: 100 }, porSimbolo: [] as string[] }));
 vi.mock('../../modules/prices/binance', async (original) => ({
   ...(await original<typeof import('../../modules/prices/binance')>()),
-  getHistoricalPriceEur: vi.fn(() => Promise.resolve(precio.valor)),
+  getHistoricalPriceEur: vi.fn((asset: string) => { porSimbolo.push(asset); return Promise.resolve(precio.valor); }),
   lookupHistoricalPriceEur: vi.fn(() => Promise.resolve(precio.valor)),
 }));
 // Precio de mercado de la comisión: 12.000 EUR por BTC.
@@ -30,6 +30,8 @@ async function motor() {
 
 describe('Nueva operación: quinta ronda (#551)', () => {
   beforeAll(async () => {
+    // El precio de un activo del catálogo se pide a CoinGecko: sin red en los tests.
+    vi.stubEnv('PRICE_SOURCES_OFFLINE', 'true');
     testDb = await createTestDatabase();
     process.env.DATABASE_URL = testDb.connectionString;
     pool = new Pool({ connectionString: testDb.connectionString });
@@ -44,6 +46,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
   });
 
   afterAll(async () => {
+    vi.unstubAllEnvs();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
@@ -142,6 +145,19 @@ describe('Nueva operación: quinta ronda (#551)', () => {
     expect(m.rows[0]).toEqual({ coingecko_id: 'sin-id-real', name: 'Sin id' });
   });
 
+  it('un activo nuevo del catálogo no busca su precio por símbolo (daría de alta otra moneda) y se registra con el id elegido', async () => {
+    porSimbolo.length = 0;
+    const res = await request(app).post('/api/transactions/manual').send({
+      operationType: 'BUY_FIAT', asset: 'CATNUEVO', amount: 4, costAsset: 'EUR', costAmount: 20, wallet_id: origen,
+      timestamp: '2024-05-01T12:00:00.000Z', activoCatalogo: { id: 'cat-nuevo-bueno', name: 'Cat Nuevo' },
+    });
+    expect(res.status).toBe(200);
+    expect(porSimbolo).not.toContain('CATNUEVO');
+    expect((await pool.query(`SELECT coingecko_id FROM asset_metadata WHERE symbol = 'CATNUEVO'`)).rows[0].coingecko_id).toBe('cat-nuevo-bueno');
+    // Sin precio del catálogo (proveedor fuera de los tests), el precio sale del importe.
+    expect((await pool.query(`SELECT price_per_unit::float8 AS p FROM transactions WHERE asset = 'CATNUEVO'`)).rows[0].p).toBeCloseTo(5, 9);
+  });
+
   it('un símbolo con otro id: 409 sin guardar la operación ni tocar el activo', async () => {
     await pool.query(`INSERT INTO asset_metadata (symbol, name, coingecko_id) VALUES ('OTROID', 'Otro', 'otro-id')`);
     const antes = (await pool.query('SELECT COUNT(*)::int AS n FROM transactions')).rows[0].n;
@@ -167,6 +183,9 @@ describe('Nueva operación: quinta ronda (#551)', () => {
       activoCatalogo: { id: 'nuevo-tx', name: 'Nuevo' },
     };
     await expect(db.transaction(client => escribirOperacion(client, op, null))).rejects.toThrow();
+    // registrarActivoDelCatalogo dice si el id quedó escrito: solo entonces se recuerda en memoria.
+    const { registrarActivoDelCatalogo } = await import('../../modules/prices/catalogoCoinGecko');
+    expect(await db.transaction(client => registrarActivoDelCatalogo(client, 'SINID', { id: 'sin-id-real', name: 'x' }))).toBe(true);
     expect((await pool.query(`SELECT COUNT(*)::int AS n FROM asset_metadata WHERE symbol = 'NUEVOTX'`)).rows[0].n).toBe(0);
   });
 });
