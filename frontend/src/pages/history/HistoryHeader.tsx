@@ -50,10 +50,10 @@ export function HistoryHeader({ loaded, total, filtered, flows, currency, menu, 
           <button type="button" onClick={onExport} disabled={total === 0}
             aria-label={`Exportar a CSV ${formatNumber(total, 0)} transacciones`}
             className={buttonClasses('secondary', 'sm', 'flex gap-1.5')}>
-            <Download size={13} aria-hidden="true" /><span className="max-sm:sr-only">Exportar</span>{total > 0 && <span className="mono text-fg-subtle max-sm:hidden">({formatNumber(total, 0)})</span>}
+            <Download size={14} aria-hidden="true" /><span className="max-sm:sr-only">Exportar</span>{total > 0 && <span className="mono text-fg-subtle max-sm:hidden">({formatNumber(total, 0)})</span>}
           </button>
         </Hint>
-        <NuevaOperacionButton className="max-sm:flex-1" />
+        <NuevaOperacionButton size="sm" className="max-sm:flex-1" />
         {menu}
       </>}
     />

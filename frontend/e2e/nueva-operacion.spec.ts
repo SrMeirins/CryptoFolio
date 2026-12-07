@@ -427,11 +427,11 @@ test('móvil: el resumen es una barra de una línea que se despliega y el «+» 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/history')
   const mas = page.getByRole('button', { name: 'Nueva operación' }).first()
-  // El «+» se ve como los demás iconos de la barra (28 px), pero su zona pulsable llega a 44 px.
+  // El «+» se ve con la caja del botón de privacidad (32 px), pero su zona pulsable llega a 44 px.
   const caja = (await mas.boundingBox())!
-  expect(Math.round(caja.height)).toBe(28)
+  expect(Math.round(caja.height)).toBe(32)
   const alBorde = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null,
-    [caja.x - 7, caja.y + caja.height / 2])
+    [caja.x - 5, caja.y + caja.height / 2])
   expect(alBorde).toBe('Nueva operación')
   await mas.click()
   const dialog = page.getByRole('dialog')
@@ -458,3 +458,23 @@ test('el botón completo está en Historial e Importar y no en otras pestañas; 
   await expect(page.getByRole('tooltip')).toHaveText('Nueva operación (N)')
   await expect(mas).toHaveAttribute('aria-keyshortcuts', 'N')
 })
+
+// Séptima ronda (#551): el «+» mide lo mismo que el botón de privacidad de la barra, y el botón
+// completo, lo mismo que «Exportar» y «Más» de la cabecera del Historial, en escritorio y en móvil.
+for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 844]] as const) {
+  test(`${vista}: los dos accesos a «Nueva operación» miden lo mismo que los botones de su zona`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto })
+    await page.goto('/history')
+    const medir = (l: Locator) => l.evaluate(e => {
+      const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); const svg = e.querySelector('svg')!.getBoundingClientRect()
+      return { w: r.width, h: r.height, radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: svg.width, arriba: r.top }
+    })
+    const icono = await medir(page.getByRole('button', { name: 'Nueva operación' }).first())
+    const privacidad = await medir(page.getByRole('button', { name: /importes$/ }))
+    expect(icono).toEqual(privacidad)
+    const cabecera = page.getByRole('main')
+    const completo = await medir(cabecera.getByRole('button', { name: 'Nueva operación' }))
+    const masMenu = await medir(cabecera.getByRole('button', { name: 'Más', exact: true }))
+    for (const k of ['h', 'radio', 'borde', 'letra', 'icono', 'arriba'] as const) expect(completo[k], k).toBe(masMenu[k])
+  })
+}
