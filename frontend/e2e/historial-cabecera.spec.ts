@@ -1,25 +1,15 @@
 import { expect, test, type Page } from './base'
 import { axeEstable } from './axe'
-import { abrirMasFiltros, abrirOpcionesVista } from './historyHelpers'
+import { abrirMasFiltros } from './historyHelpers'
 
 // Cabecera del Historial (#552): «Exportar» con el número, menú «Más» con sus
-// cuatro accesos, opciones de vista con la densidad (también en Ajustes), axe
-// en ambos temas y 390 px. La densidad es global: la prueba guarda la previa
-// y la restaura al terminar.
-
-const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+// cuatro accesos, axe en ambos temas y 390 px. La densidad (global) se prueba
+// en historial-tabla.spec.ts: un solo fichero en serie la cambia, para que dos
+// workers no se pisen la configuración compartida.
 
 test.describe.configure({ mode: 'serial' })
 
-let densidadPrevia: string | undefined
-
-test.beforeAll(async ({ request }) => {
-  densidadPrevia = ((await (await request.get('/api/settings/config')).json()) as Record<string, string>).historial_densidad
-})
-
-test.afterAll(async ({ request }) => {
-  await request.put('/api/settings/config', { data: { key: 'historial_densidad', value: densidadPrevia ?? 'comoda' } })
-})
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 async function abrir(page: Page, ruta = '/history') {
   await page.goto(ruta)
@@ -44,20 +34,6 @@ test('el menú «Más» lleva a los atajos, a Importar y a restaurar una copia',
   await expect(atajos).toContainText('Historial: vistas guardadas')
   await page.keyboard.press('Escape')
   await expect(atajos).toHaveCount(0)
-})
-
-test('densidad compacta desde las opciones de vista, reflejada en Ajustes', async ({ page }) => {
-  await abrir(page)
-  await abrirOpcionesVista(page)
-  const opciones = page.getByRole('dialog', { name: 'Opciones de vista' })
-  await opciones.getByRole('radio', { name: 'Compacta' }).click()
-  await expect(page.locator('table[data-densidad="compacta"]')).toBeVisible()
-  await page.goto('/settings?tab=general')
-  await expect(page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Compacta' })).toBeChecked()
-  // Y de vuelta, desde Ajustes.
-  await page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Cómoda' }).click()
-  await abrir(page)
-  await expect(page.locator('table[data-densidad="comoda"]')).toBeVisible()
 })
 
 for (const theme of ['dark', 'light'] as const) {

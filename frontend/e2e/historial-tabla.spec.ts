@@ -111,3 +111,18 @@ test('densidad y columnas se guardan y sobreviven a la recarga', async ({ page }
   await expect(page.getByRole('columnheader', { name: 'Fee' })).toHaveCount(0)
   await expect(page.getByRole('columnheader', { name: 'Wallet' })).toBeVisible()
 })
+
+// Desde historial-cabecera.spec.ts (#552): aquí, con el resto de pruebas que cambian la densidad global.
+test('densidad compacta desde las opciones de vista, reflejada en Ajustes', async ({ page }) => {
+  await abrir(page)
+  await abrirOpcionesVista(page)
+  const opciones = page.getByRole('dialog', { name: 'Opciones de vista' })
+  await opciones.getByRole('radio', { name: 'Compacta' }).click()
+  await expect(page.locator('table[data-densidad="compacta"]')).toBeVisible()
+  await page.goto('/settings?tab=general')
+  await expect(page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Compacta' })).toBeChecked()
+  // Y de vuelta, desde Ajustes.
+  await page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Cómoda' }).click()
+  await abrir(page)
+  await expect(page.locator('table[data-densidad="comoda"]')).toBeVisible()
+})
