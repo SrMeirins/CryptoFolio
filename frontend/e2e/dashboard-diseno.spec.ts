@@ -86,8 +86,9 @@ test('arrastrar con el ratón por el asa', async ({ page }) => {
   await page.mouse.move(a.x + a.width / 2, destino.y + destino.height * 0.75, { steps: 12 })
   await page.mouse.up()
   await expect.poll(() => ordenEditor(page)).toEqual(['metas', 'variacion', 'resumen', 'evolucion', 'rendimiento', 'pnl-diario', 'distribucion', 'fiscal', 'actividad', 'ingresos'])
-  const guardado = JSON.parse(((await (await page.request.get('/api/settings/config')).json()) as Record<string, string>).dashboard_diseno) as { orden: string[] }
-  expect(guardado.orden.slice(0, 3)).toEqual(['metas', 'variacion', 'resumen'])
+  // El editor cambia al instante y el guardado llega después: se espera a que el servidor lo tenga.
+  await expect.poll(async () => (JSON.parse(((await (await page.request.get('/api/settings/config')).json()) as Record<string, string>).dashboard_diseno) as { orden: string[] }).orden.slice(0, 3))
+    .toEqual(['metas', 'variacion', 'resumen'])
 })
 
 test('ocultar, contraer y expandir; restaurar con Deshacer', async ({ page }) => {
