@@ -1,0 +1,174 @@
+import type { PoolClient } from 'pg';
+import { db } from '../../db/client';
+import {
+  type TransactionFields, resolveFinalAssetAmount, resolveFinalPricePerUnit,
+  resolveCostAsset, resolveFinalCostAmount, isFeeOperation,
+  assetExistsInPortfolio, requiresExistingAsset, resolverDestino,
+} from './transactionsShared';
+import { registrarActivoDelCatalogo, precioDelCatalogo, type ActivoCatalogoElegido } from '../../modules/prices/catalogoCoinGecko';
+import { updateTrackingOriginal } from '../../modules/history/importEdits';
+
+// Escritura de una operación manual (#551). POST, PUT y la vista previa pasan
+// por las mismas dos funciones: `prepararOperacion` valida y resuelve la fila
+// (consulta precios por red, fuera de la transacción) y `escribirOperacion` la
+// inserta o la actualiza. Así la simulación escribe exactamente lo que se guarda.
+
+export interface FilaManual {
+  operationType: string
+  timestamp: Date
+  asset: string
+  amount: number
+  amountNet: number
+  costAsset: string | null
+  costAmount: number | null
+  pricePerUnit: number | null
+  feeAsset: string | null
+  feeAmount: number | null
+  walletId: string
+  destinationWalletId: string | null
+  notes: string | null
+  /** undefined: no se envió (al editar se conserva el actual); null: se borra. */
+  txHash?: string | null
+}
+
+/** Compras y ventas con EUR: sin importe en euros, el motor les daría coste o ingreso 0 (#551). */
+const EXIGEN_IMPORTE_EUR = new Set(['BUY_FIAT', 'SELL_FIAT']);
+
+/** `destinoId`: el destino ya resuelto (resolverDestino); sin él, el que venga en los datos. */
+export async function resolverFilaManual(data: TransactionFields, walletId: string, destinoId?: string | null): Promise<FilaManual> {
+  const { finalAsset, finalAmount } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
+  // Activo elegido en el catálogo (#677): su precio se busca por su id de CoinGecko y sin efectos
+  // secundarios. Buscarlo por símbolo daría de alta el símbolo con otra moneda antes de registrarlo.
+  const idCatalogo = data.activoCatalogo && finalAsset ? data.activoCatalogo.id : null;
+  let pricePerUnit = idCatalogo && data.operationType !== 'FORK' && !data.pricePerUnit
+    ? await precioDelCatalogo(idCatalogo, new Date(data.timestamp).toISOString().slice(0, 10))
+    : await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
+  // Sin precio de mercado, una compra o venta con EUR lo deduce del importe (#677: activo nuevo sin cotización).
+  const costAsset = resolveCostAsset(data.operationType, data.costAsset);
+  if (pricePerUnit === null && costAsset === 'EUR' && data.costAmount && finalAmount) pricePerUnit = data.costAmount / finalAmount;
+  return {
+    operationType: data.operationType,
+    timestamp: new Date(data.timestamp),
+    asset: (finalAsset ?? 'OTHER').toString().toUpperCase(),
+    amount: finalAmount ?? 0,
+    amountNet: data.amountNet ?? finalAmount ?? 0,
+    costAsset,
+    costAmount: resolveFinalCostAmount(data.operationType, data.costAmount, pricePerUnit, finalAmount),
+    pricePerUnit,
+    feeAsset: data.feeAsset ?? null,
+    feeAmount: data.feeAmount ?? null,
+    walletId,
+    destinationWalletId: destinoId !== undefined ? destinoId : (data.destinationWalletId ?? null),
+    notes: data.notes ?? null,
+    txHash: data.txHash,
+  };
+}
+
+export interface OperacionPreparada {
+  fila: FilaManual
+  activoCatalogo: ActivoCatalogoElegido | null
+}
+
+/**
+ * Valida los datos contra la base de datos y resuelve la fila. Devuelve el
+ * mensaje de error (400) si no se puede guardar. `editId`: la operación que se
+ * edita (una retirada importada puede seguir sin destino).
+ */
+export async function prepararOperacion(data: TransactionFields, editId: string | null): Promise<OperacionPreparada | { error: string }> {
+  const { operationType } = data;
+  const { finalAsset, finalAmount } = resolveFinalAssetAmount(operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
+  const isFeeOp = isFeeOperation(operationType);
+  const isIgnored = operationType === 'IGNORED';
+
+  if (!isIgnored && !isFeeOp && (!finalAsset || !finalAmount)) return { error: 'asset y amount son requeridos para este tipo de operación' };
+  if (isFeeOp && !finalAsset) return { error: 'fee_asset es requerido para operaciones de fee' };
+
+  if (finalAsset && requiresExistingAsset(operationType) && !(await assetExistsInPortfolio(db, finalAsset))) {
+    return { error: `El activo ${finalAsset.toUpperCase()} no existe en tu cartera` };
+  }
+  // En una compra con cripto sale el activo entregado: también debe existir (#551).
+  if (operationType === 'BUY_CRYPTO' && data.costAsset && !(await assetExistsInPortfolio(db, data.costAsset))) {
+    return { error: `El activo ${data.costAsset.toUpperCase()} no existe en tu cartera` };
+  }
+
+  let walletId = data.wallet_id ?? null;
+  if (!walletId && isIgnored) {
+    const fallback = await db.query('SELECT id FROM wallets WHERE is_system = TRUE LIMIT 1');
+    walletId = fallback.rows[0]?.id ?? null;
+  }
+  if (!walletId) return { error: 'wallet_id es requerido' };
+  const wallet = await db.query('SELECT id FROM wallets WHERE id = $1', [walletId]);
+  if (wallet.rows.length === 0) return { error: 'wallet_id no existe' };
+
+  // Destino (#676): obligatorio en transferencias y en retiradas nuevas, existente y distinto del origen.
+  const destino = await resolverDestino(db, data, walletId, editId === null);
+  if ('error' in destino) return { error: destino.error };
+
+  const fila = await resolverFilaManual(data, walletId, destino.id);
+  if (EXIGEN_IMPORTE_EUR.has(operationType) && fila.costAmount === null) {
+    return { error: 'Falta el importe en euros: sin precio del día, escribe cuánto pagaste o recibiste' };
+  }
+  return { fila, activoCatalogo: data.activoCatalogo && finalAsset ? data.activoCatalogo : null };
+}
+
+/** Cliente mínimo para escribir: el `db` de la app o un cliente de transacción. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> };
+
+async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<string> {
+  const { rows } = await q.query(
+    `INSERT INTO transactions (
+       operation_type, timestamp, asset, amount, amount_net,
+       cost_asset, cost_amount, price_per_unit,
+       fee_asset, fee_amount,
+       wallet_id, destination_wallet_id, account, notes, manually_added, tx_hash
+     ) VALUES (
+       $1::operation_type, $2, $3, $4, $5,
+       $6, $7, $8,
+       $9, $10,
+       $11, $12, 'Manual', $13, true, $14
+     ) RETURNING id`,
+    [
+      f.operationType, f.timestamp, f.asset, f.amount, f.amountNet,
+      f.costAsset, f.costAmount, f.pricePerUnit,
+      f.feeAsset, f.feeAmount,
+      f.walletId, f.destinationWalletId, f.notes, f.txHash ?? null,
+    ],
+  );
+  return rows[0].id as string;
+}
+
+/**
+ * Actualiza la fila `id`. Con destino, o si deja de ser una retirada, deja de
+ * estar pendiente de destino (como al asignarlo desde Historial).
+ */
+async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Promise<void> {
+  const dejaDeEstarPendiente = f.operationType !== 'WITHDRAW' || !!f.destinationWalletId;
+  await q.query(
+    `UPDATE transactions SET
+       operation_type = $1::operation_type, timestamp = $2, asset = $3, amount = $4, amount_net = $5,
+       cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
+       wallet_id = $11, destination_wallet_id = $12, notes = $13,
+       destination_pending = CASE WHEN $15::boolean THEN FALSE ELSE destination_pending END,
+       tx_hash = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
+       updated_at = NOW()
+     WHERE id = $14`,
+    [f.operationType, f.timestamp, f.asset, f.amount, f.amountNet, f.costAsset, f.costAmount, f.pricePerUnit,
+      f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id,
+      dejaDeEstarPendiente, f.txHash !== undefined, f.txHash ?? null],
+  );
+}
+
+/**
+ * Escribe la operación con el cliente de una transacción: registra el activo del
+ * catálogo (#677) y la inserta, o la actualiza conservando el original de una
+ * importada (#378). Devuelve el id (null si la que se edita no existe) y si el id
+ * de CoinGecko elegido quedó escrito (para reflejarlo en memoria tras confirmar).
+ * Puede lanzar ActivoEnConflicto.
+ */
+export async function escribirOperacion(client: PoolClient, op: OperacionPreparada, editId: string | null): Promise<{ id: string | null; idCatalogoEscrito: boolean }> {
+  const idCatalogoEscrito = op.activoCatalogo ? await registrarActivoDelCatalogo(client, op.fila.asset, op.activoCatalogo) : false;
+  if (editId === null) return { id: await insertarFilaManual(client, op.fila), idCatalogoEscrito };
+  const found = await updateTrackingOriginal(client, editId, () => actualizarFilaManual(client, editId, op.fila));
+  return { id: found ? editId : null, idCatalogoEscrito };
+}

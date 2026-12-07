@@ -354,25 +354,21 @@ export interface ManualTxPreview {
   warnings: string[]
   priceEur: number | null
   estimatedGainLoss: number | null
-  affectedLots: {
-    lotId: string
-    openedAt: string
-    consumed: number
-    costConsumed: number
-    proceedsEur?: number
-    pricePerUnit: number
-  }[]
-  newLot?: {
-    asset: string
-    quantity: number
-    costBasisEur: number
-    pricePerUnit: number
-  }
-  transferLots?: {
-    openedAt: string
-    moved: number
-    pricePerUnit: number
-  }[]
+  /** Efecto que da el motor FIFO real con la operación dentro (#551); null si no se pudo simular. */
+  efecto?: EfectoSimulado | null
+  /** Por qué no hay efecto (p. ej. falta el importe en euros); «sustituida» si otra simulación más reciente ocupó el turno. */
+  motivoSinEfecto?: string | null
+}
+
+/** Lo que genera la operación en el motor FIFO, simulado sin guardar (#551). */
+export interface EfectoSimulado {
+  gananciaPerdidaEur: number | null
+  ingresosEur: number
+  costeEur: number
+  consumos: { loteAbiertoEn: string; cantidad: number; costeEur: number; ingresosEur: number; gananciaPerdidaEur: number; tipoFiscal: string }[]
+  lotesNuevos: { asset: string; cantidad: number; costeBaseEur: number; precioUnidadEur: number }[]
+  faltantes: { asset: string; cantidad: number }[]
+  errores: string[]
 }
 
 /** Campos de una importada tal como se importaron (#378), en el formato de la API. */
@@ -851,7 +847,12 @@ export interface OperationType {
   badgeColor: 'green' | 'red' | 'blue' | 'gray' | 'amber'
   /** Solo para editar importadas; no se ofrece al crear (#394). */
   editOnly?: boolean
+  /** Tipo de la base de datos con el que se guarda, si no es el propio id (#676: «Traspaso» se guarda como WITHDRAW). */
+  savedAs?: string
 }
+
+/** Activo del catálogo de CoinGecko (#677). */
+export interface ActivoCatalogo { id: string; symbol: string; name: string; rank: number | null }
 
 export interface CategoryMeta { label: string; description: string; icon: string }
 
@@ -903,8 +904,15 @@ export const portfolioApi = {
   getFiscalSummary: () => api.get<FiscalYear[]>('/fifo/summary'),
   runFifo: () => api.post<{ success: boolean } & FifoRunResult>('/fifo/run'),
   getLivePrices: () => api.get<Record<string, number>>('/prices/live'),
-  getHistoricalPrice: (asset: string, date: string) =>
-    api.get<{ asset: string; date: string; price_eur: number }>(`/prices/historical?asset=${asset}&date=${date}`),
+  /** Precio del día; `price_eur` es null si ninguna fuente lo tiene (nunca 0). */
+  /** Precio del día; con `coingeckoId`, el de ese activo del catálogo (#677). */
+  getHistoricalPrice: (asset: string, date: string, coingeckoId?: string) =>
+    api.get<{ asset: string; date: string; price_eur: number | null; source: string | null }>(
+      `/prices/historical?asset=${encodeURIComponent(asset)}&date=${encodeURIComponent(date)}${coingeckoId ? `&coingeckoId=${encodeURIComponent(coingeckoId)}` : ''}`),
+  /** Búsqueda en el catálogo de CoinGecko (#677): una consulta por acción explícita, nunca al teclear. */
+  buscarCatalogo: (q: string) => api.get<{ resultados: ActivoCatalogo[] }>(`/prices/catalogo?q=${encodeURIComponent(q)}`),
+  /** Saldo por activo y wallet, de una vez (#551). */
+  getSaldosWallet: () => api.get<{ asset: string; wallet_id: string; saldo: number }[]>('/v1/saldos-wallet'),
   getImports: () => api.get<ImportRecord[]>('/imports'),
   deleteImport: (id: string) => api.delete<{ success: boolean }>(`/imports/${id}`),
   // Zona horaria de una importación de Binance (#599).

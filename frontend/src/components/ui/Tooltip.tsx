@@ -30,9 +30,11 @@ export interface TooltipProps {
   className?: string
   /** tabIndex del disparador: -1 en filas que no son la activa de una tabla con tabulación itinerante. */
   triggerTabIndex?: number
+  /** «?» de 20 px con texto de 14 px y zona pulsable de 32 px (44 px en móvil), para formularios (#551). */
+  grande?: boolean
 }
 
-export function Tooltip({ label, children, direction = 'down', trigger, triggerLabel, onActivate, triggerClassName, className = '', triggerTabIndex }: TooltipProps) {
+export function Tooltip({ label, children, direction = 'down', trigger, triggerLabel, onActivate, triggerClassName, className = '', triggerTabIndex, grande = false }: TooltipProps) {
   const { open, pinned, setHovered, setPinned, position, anchorRef, tipRef, tooltipId } = useTooltipCore(direction)
 
   const triggerProps = {
@@ -59,35 +61,37 @@ export function Tooltip({ label, children, direction = 'down', trigger, triggerL
         // Zona pulsable de 24 px (WCAG 2.5.8) con el círculo visible de 14 px; los
         // márgenes negativos mantienen la maquetación de alrededor.
         <button {...triggerProps}
-          className="group/q -m-[5px] w-6 h-6 grid place-items-center rounded-full cursor-default select-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60">
-          <span aria-hidden="true" className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[11px] font-semibold transition-all duration-150 ${
+          className={`group/q grid place-items-center rounded-full cursor-default select-none focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 ${grande
+            ? '-m-1.5 w-8 h-8 max-sm:-m-3 max-sm:w-11 max-sm:h-11' : '-m-[5px] w-6 h-6'}`}>
+          <span aria-hidden="true" className={`rounded-full flex items-center justify-center font-semibold transition-all duration-150 ${grande ? 'w-5 h-5 text-sm' : 'w-3.5 h-3.5 text-[11px]'} ${
             open ? 'bg-brand/20 text-brand-ink border border-brand/50' : 'bg-overlay/5 text-fg-subtle border border-overlay/10 group-hover/q:border-overlay/20 group-hover/q:text-fg-muted'
           }`}>?</span>
         </button>
       )}
 
-      {open && <Bubble tipRef={tipRef} id={tooltipId} position={position} label={label}>{children}</Bubble>}
+      {open && <Bubble tipRef={tipRef} id={tooltipId} position={position} label={label} grande={grande}>{children}</Bubble>}
     </span>
   )
 }
 
 /** Globo del tooltip en un portal; sin `label`, una sola línea sin encabezado (Hint). */
-function Bubble({ tipRef, id, position, label, children }: {
+function Bubble({ tipRef, id, position, label, children, grande = false }: {
   tipRef: RefObject<HTMLDivElement>
   id: string
   position: TooltipPosition | null
   label?: string
   children: ReactNode
+  grande?: boolean
 }) {
   return createPortal(
     <div ref={tipRef} id={id} role="tooltip"
-      className={`fixed z-100 ${label ? 'w-64' : 'w-max max-w-64'} max-w-[calc(100vw-16px)] pointer-events-none`}
+      className={`fixed z-100 ${label ? (grande ? 'w-72' : 'w-64') : 'w-max max-w-64'} max-w-[calc(100vw-16px)] pointer-events-none`}
       style={{ top: position?.top ?? 0, left: position?.left ?? 0, visibility: position ? 'visible' : 'hidden' }}>
       {position?.placement === 'down' && <Arrow left={position.arrowLeft} side="down" />}
       <div className={`relative rounded-xl border border-overlay/10 bg-tooltip/95 backdrop-blur-xl shadow-[0_8px_32px_rgba(0,0,0,0.35)] animate-slide-in ${label ? 'p-4' : 'px-3 py-2'}`}>
         <div className="absolute inset-x-0 top-0 h-px rounded-t-xl bg-linear-to-r from-transparent via-brand/40 to-transparent" />
-        {label && <p className="text-[11px] font-semibold tracking-widest text-brand uppercase mb-2">{label}</p>}
-        <div className="text-xs text-fg leading-relaxed space-y-2">{children}</div>
+        {label && <p className={`${grande ? 'text-sm' : 'text-[11px] tracking-widest uppercase'} font-semibold text-brand mb-2`}>{label}</p>}
+        <div className={`${grande ? 'text-sm' : 'text-xs'} text-fg leading-relaxed space-y-2`}>{children}</div>
       </div>
       {position?.placement === 'up' && <Arrow left={position.arrowLeft} side="up" />}
     </div>,

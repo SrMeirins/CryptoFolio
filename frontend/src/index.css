@@ -58,6 +58,10 @@
   --cf-accent-red: #ef4444;
   --cf-accent-amber: #f59e0b;
   --cf-accent-purple: #8b5cf6;
+  /* Acción principal de «Nueva operación» (#551): el morado de acento. En oscuro,
+     algo más oscuro para que el texto blanco pase de 4,5:1 (con #8b5cf6 da 4,2). */
+  --cf-accion: color-mix(in srgb, var(--cf-accent-purple) 90%, #000);
+  --cf-on-accion: #ffffff;
   /* Gráficos (recharts lee los valores con useChartColors) */
   --cf-chart-up: #0ecb81;
   --cf-chart-down: #f75369;
@@ -120,6 +124,8 @@
   --cf-accent-red: #b91c1c;
   --cf-accent-amber: #b45309;
   --cf-accent-purple: #6d28d9;
+  --cf-accion: var(--cf-accent-purple);
+  --cf-on-accion: #ffffff;
   --cf-chart-up: #027b51;
   --cf-chart-down: #c92f48;
   --cf-chart-gain: #027b51;
@@ -177,6 +183,8 @@
   --color-accent-red: var(--cf-accent-red);
   --color-accent-amber: var(--cf-accent-amber);
   --color-accent-purple: var(--cf-accent-purple);
+  --color-accion: var(--cf-accion);
+  --color-on-accion: var(--cf-on-accion);
   --color-lot-w1: var(--cf-lot-w1);
   --color-lot-w2: var(--cf-lot-w2);
   --color-lot-w3: var(--cf-lot-w3);

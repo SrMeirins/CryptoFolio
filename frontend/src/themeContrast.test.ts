@@ -47,6 +47,34 @@ describe('texto sobre fondos sólidos (#198)', () => {
   }
 })
 
+// Botón «Nueva operación» y acciones del diálogo (#551): morado de acento. En
+// oscuro se oscurece con color-mix (sin un hex nuevo); se replica la mezcla aquí.
+function mezclaConNegro(hex: string, pct: number): string {
+  const h = hex.replace('#', '')
+  return '#' + [0, 2, 4].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * pct / 100).toString(16).padStart(2, '0')).join('')
+}
+function colorAccion(theme: 'oscuro' | 'claro'): string {
+  const sel = theme === 'oscuro' ? /:root\[data-theme='dark'\]\s*\{([^}]*)\}/ : /:root\[data-theme='light'\]\s*\{([^}]*)\}/
+  const bloque = css.match(sel)?.[1] ?? ''
+  const valor = bloque.match(/--cf-accion:\s*([^;]+);/)?.[1].trim() ?? ''
+  const purpura = THEMES[theme]['accent-purple']
+  if (valor === 'var(--cf-accent-purple)') return purpura
+  const mezcla = valor.match(/^color-mix\(in srgb, var\(--cf-accent-purple\) (\d+)%, #000\)$/)
+  if (!mezcla) throw new Error(`--cf-accion inesperado: ${valor}`)
+  return mezclaConNegro(purpura, Number(mezcla[1]))
+}
+
+describe('botón de acción morado (#551)', () => {
+  for (const theme of ['oscuro', 'claro'] as const) {
+    it(`tema ${theme}: on-accion sobre accion ≥ 4,5:1`, () => {
+      expect(contrastRatio(THEMES[theme]['on-accion'], colorAccion(theme))).toBeGreaterThanOrEqual(4.5)
+    })
+    it(`tema ${theme}: el botón se distingue del fondo de la tarjeta (≥ 3:1)`, () => {
+      expect(contrastRatio(colorAccion(theme), THEMES[theme]['bg-card'])).toBeGreaterThanOrEqual(3)
+    })
+  }
+})
+
 describe('contrastRatio', () => {
   it('blanco sobre negro es 21:1 y un color consigo mismo 1:1', () => {
     expect(contrastRatio('#ffffff', '#000000')).toBeCloseTo(21, 5)

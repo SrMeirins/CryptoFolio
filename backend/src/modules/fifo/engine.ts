@@ -21,6 +21,15 @@ const FIFO_ENGINE_LOCK_KEY = `'cryptotracker:fifo_engine'`;
  *   mostrar el avance en la importación. No altera el cálculo.
  */
 export async function runFifoEngine(onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
+  return db.transaction(client => ejecutarMotor(client, onProgress));
+}
+
+/**
+ * El cálculo completo sobre un cliente ya dentro de una transacción SQL. Lo usa
+ * `runFifoEngine` (que confirma) y la simulación de «Nueva operación» (#551),
+ * que lo ejecuta y deshace para dar el efecto fiscal exacto sin guardar nada.
+ */
+export async function ejecutarMotor(client: PoolClient, onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
   const result: FifoRunResult = {
     lotsCreated: 0,
     lotsConsumed: 0,
@@ -32,133 +41,131 @@ export async function runFifoEngine(onProgress?: (done: number, total: number) =
     shortfalls: [],
   };
 
-  return db.transaction(async (client) => {
-    // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
-    // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
-    // entrelazar sus DELETE/INSERT sobre las mismas filas.
-    await client.query(`SELECT pg_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY}))`);
+  // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
+  // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
+  // entrelazar sus DELETE/INSERT sobre las mismas filas.
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY}))`);
 
-    const opciones = await cargarOpciones(client);
+  const opciones = await cargarOpciones(client);
 
-    await client.query('DELETE FROM fifo_shortfalls');
-    await client.query('DELETE FROM fifo_lot_consumptions');
-    await client.query('DELETE FROM fifo_lots');
+  await client.query('DELETE FROM fifo_shortfalls');
+  await client.query('DELETE FROM fifo_lot_consumptions');
+  await client.query('DELETE FROM fifo_lots');
 
-    const txRes = await client.query(
-      `SELECT id, operation_type, timestamp, asset, amount, amount_net,
-            cost_asset, cost_amount, price_per_unit,
-            fee_asset, fee_amount, included_fee_asset, included_fee_amount,
-            wallet_id, destination_wallet_id, destination_pending
+  const txRes = await client.query(
+    `SELECT id, operation_type, timestamp, asset, amount, amount_net,
+          cost_asset, cost_amount, price_per_unit,
+          fee_asset, fee_amount, included_fee_asset, included_fee_amount,
+          wallet_id, destination_wallet_id, destination_pending
+   FROM transactions
+   ORDER BY ${fifoOrderBy()}`
+  );
+
+  const transactions: Transaction[] = txRes.rows.map((r: Record<string, unknown>) => ({
+    id: r.id as string,
+    operation_type: r.operation_type as string,
+    timestamp: r.timestamp as Date,
+    asset: r.asset as string,
+    amount: parseFloat(r.amount as string),
+    amount_net: parseFloat(r.amount_net as string),
+    cost_asset: r.cost_asset as string | null,
+    cost_amount: r.cost_amount != null ? parseFloat(r.cost_amount as string) : null,
+    price_per_unit: r.price_per_unit != null ? parseFloat(r.price_per_unit as string) : null,
+    fee_asset: r.fee_asset as string | null,
+    fee_amount: r.fee_amount != null ? parseFloat(r.fee_amount as string) : null,
+    included_fee_asset: (r.included_fee_asset as string | null) ?? null,
+    included_fee_amount: r.included_fee_amount != null ? parseFloat(r.included_fee_amount as string) : null,
+    wallet_id: r.wallet_id as string,
+    destination_wallet_id: r.destination_wallet_id as string | null,
+    destination_pending: r.destination_pending as boolean,
+  }));
+
+  // Comisiones enlazadas a su orden (#543): gasto de la compra o venta.
+  const enlazadas = await client.query(
+    `SELECT linked_tx_id, COALESCE(fee_asset, asset) AS asset, COALESCE(fee_amount, amount) AS amount
      FROM transactions
-     ORDER BY ${fifoOrderBy()}`
-    );
+     WHERE operation_type = 'FEE_EXCHANGE' AND linked_tx_id IS NOT NULL`
+  );
+  const porOrden = new Map<string, { asset: string; amount: number }[]>();
+  for (const r of enlazadas.rows as { linked_tx_id: string; asset: string; amount: string }[]) {
+    porOrden.set(r.linked_tx_id, [...(porOrden.get(r.linked_tx_id) ?? []), { asset: r.asset, amount: parseFloat(r.amount) }]);
+  }
+  for (const tx of transactions) {
+    const c = porOrden.get(tx.id);
+    if (c) tx.comisiones_enlazadas = c;
+  }
 
-    const transactions: Transaction[] = txRes.rows.map((r: Record<string, unknown>) => ({
-      id: r.id as string,
-      operation_type: r.operation_type as string,
-      timestamp: r.timestamp as Date,
-      asset: r.asset as string,
-      amount: parseFloat(r.amount as string),
-      amount_net: parseFloat(r.amount_net as string),
-      cost_asset: r.cost_asset as string | null,
-      cost_amount: r.cost_amount != null ? parseFloat(r.cost_amount as string) : null,
-      price_per_unit: r.price_per_unit != null ? parseFloat(r.price_per_unit as string) : null,
-      fee_asset: r.fee_asset as string | null,
-      fee_amount: r.fee_amount != null ? parseFloat(r.fee_amount as string) : null,
-      included_fee_asset: (r.included_fee_asset as string | null) ?? null,
-      included_fee_amount: r.included_fee_amount != null ? parseFloat(r.included_fee_amount as string) : null,
-      wallet_id: r.wallet_id as string,
-      destination_wallet_id: r.destination_wallet_id as string | null,
-      destination_pending: r.destination_pending as boolean,
-    }));
+  // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
+  // (ver ordering.ts) con los timestamps ya corregidos.
+  reorderTransactions(transactions);
 
-    // Comisiones enlazadas a su orden (#543): gasto de la compra o venta.
-    const enlazadas = await client.query(
-      `SELECT linked_tx_id, COALESCE(fee_asset, asset) AS asset, COALESCE(fee_amount, amount) AS amount
-       FROM transactions
-       WHERE operation_type = 'FEE_EXCHANGE' AND linked_tx_id IS NOT NULL`
-    );
-    const porOrden = new Map<string, { asset: string; amount: number }[]>();
-    for (const r of enlazadas.rows as { linked_tx_id: string; asset: string; amount: string }[]) {
-      porOrden.set(r.linked_tx_id, [...(porOrden.get(r.linked_tx_id) ?? []), { asset: r.asset, amount: parseFloat(r.amount) }]);
-    }
-    for (const tx of transactions) {
-      const c = porOrden.get(tx.id);
-      if (c) tx.comisiones_enlazadas = c;
-    }
+  // Deuda de margen pendiente por activo+wallet: se actualiza a medida que el engine
+  // procesa MARGIN_BORROW y MARGIN_REPAY. Permite distinguir principal (NONE) de
+  // interés (LOSS) sin depender de qué lote FIFO se consume en cada momento.
+  const marginDebt = new Map<string, number>(); // key: `${asset}|${walletId}`
 
-    // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
-    // (ver ordering.ts) con los timestamps ya corregidos.
-    reorderTransactions(transactions);
+  // Helper para registrar y procesar un MARGIN_BORROW (usado en lookahead y en el bucle normal)
+  const processBorrow = async (tx: Transaction) => {
+    const key = `${tx.asset}|${tx.wallet_id}`;
+    marginDebt.set(key, (marginDebt.get(key) ?? 0) + tx.amount);
+    await processTransaction(tx, result, marginDebt, client, opciones);
+  };
 
-    // Deuda de margen pendiente por activo+wallet: se actualiza a medida que el engine
-    // procesa MARGIN_BORROW y MARGIN_REPAY. Permite distinguir principal (NONE) de
-    // interés (LOSS) sin depender de qué lote FIFO se consume en cada momento.
-    const marginDebt = new Map<string, number>(); // key: `${asset}|${walletId}`
+  const processedIds = new Set<string>();
+  // Unas 50 notificaciones como mucho, por grande que sea el historial.
+  const pasoAviso = Math.max(1, Math.floor(transactions.length / 50));
 
-    // Helper para registrar y procesar un MARGIN_BORROW (usado en lookahead y en el bucle normal)
-    const processBorrow = async (tx: Transaction) => {
-      const key = `${tx.asset}|${tx.wallet_id}`;
-      marginDebt.set(key, (marginDebt.get(key) ?? 0) + tx.amount);
-      await processTransaction(tx, result, marginDebt, client, opciones);
-    };
+  for (let i = 0; i < transactions.length; i++) {
+    if (onProgress && i % pasoAviso === 0) onProgress(i, transactions.length);
+    const tx = transactions[i];
+    if (processedIds.has(tx.id)) continue;
 
-    const processedIds = new Set<string>();
-    // Unas 50 notificaciones como mucho, por grande que sea el historial.
-    const pasoAviso = Math.max(1, Math.floor(transactions.length / 50));
-
-    for (let i = 0; i < transactions.length; i++) {
-      if (onProgress && i % pasoAviso === 0) onProgress(i, transactions.length);
-      const tx = transactions[i];
-      if (processedIds.has(tx.id)) continue;
-
-      try {
-        // Lookahead: si este BUY va a gastar más cost_asset del que hay disponible en la wallet,
-        // buscamos hacia adelante (ventana 60s) algún MARGIN_BORROW del mismo activo+wallet
-        // y lo procesamos primero. Solo se activa ante déficit real → no rompe otros flujos.
-        if (
-          (tx.operation_type === 'BUY' || tx.operation_type === 'BUY_FIAT' || tx.operation_type === 'BUY_CRYPTO') &&
-          tx.cost_asset && tx.cost_asset !== 'EUR' && tx.cost_amount
-        ) {
-          const openLots = await getOpenLots(tx.cost_asset, tx.wallet_id, client);
-          const available = openLots.reduce((sum, l) => sum + l.quantityRemaining, 0);
-          if (available < tx.cost_amount) {
-            const deadline = tx.timestamp.getTime() + 60_000;
-            for (let j = i + 1; j < transactions.length; j++) {
-              const fut = transactions[j];
-              if (fut.timestamp.getTime() > deadline) break;
-              if (
-                fut.operation_type === 'MARGIN_BORROW' &&
-                fut.asset === tx.cost_asset &&
-                fut.wallet_id === tx.wallet_id &&
-                !processedIds.has(fut.id)
-              ) {
-                await processBorrow(fut);
-                processedIds.add(fut.id);
-              }
+    try {
+      // Lookahead: si este BUY va a gastar más cost_asset del que hay disponible en la wallet,
+      // buscamos hacia adelante (ventana 60s) algún MARGIN_BORROW del mismo activo+wallet
+      // y lo procesamos primero. Solo se activa ante déficit real → no rompe otros flujos.
+      if (
+        (tx.operation_type === 'BUY' || tx.operation_type === 'BUY_FIAT' || tx.operation_type === 'BUY_CRYPTO') &&
+        tx.cost_asset && tx.cost_asset !== 'EUR' && tx.cost_amount
+      ) {
+        const openLots = await getOpenLots(tx.cost_asset, tx.wallet_id, client);
+        const available = openLots.reduce((sum, l) => sum + l.quantityRemaining, 0);
+        if (available < tx.cost_amount) {
+          const deadline = tx.timestamp.getTime() + 60_000;
+          for (let j = i + 1; j < transactions.length; j++) {
+            const fut = transactions[j];
+            if (fut.timestamp.getTime() > deadline) break;
+            if (
+              fut.operation_type === 'MARGIN_BORROW' &&
+              fut.asset === tx.cost_asset &&
+              fut.wallet_id === tx.wallet_id &&
+              !processedIds.has(fut.id)
+            ) {
+              await processBorrow(fut);
+              processedIds.add(fut.id);
             }
           }
         }
-
-        if (tx.operation_type === 'MARGIN_BORROW') {
-          await processBorrow(tx);
-        } else {
-          await processTransaction(tx, result, marginDebt, client, opciones);
-        }
-        processedIds.add(tx.id);
-      } catch (e) {
-        const msg = `Error en tx ${tx.id} (${tx.operation_type} ${tx.asset} @ ${tx.timestamp.toISOString()}): ${(e as Error).message}`;
-        result.errors.push(msg);
-        processedIds.add(tx.id);
       }
+
+      if (tx.operation_type === 'MARGIN_BORROW') {
+        await processBorrow(tx);
+      } else {
+        await processTransaction(tx, result, marginDebt, client, opciones);
+      }
+      processedIds.add(tx.id);
+    } catch (e) {
+      const msg = `Error en tx ${tx.id} (${tx.operation_type} ${tx.asset} @ ${tx.timestamp.toISOString()}): ${(e as Error).message}`;
+      result.errors.push(msg);
+      processedIds.add(tx.id);
     }
-    onProgress?.(transactions.length, transactions.length);
+  }
+  onProgress?.(transactions.length, transactions.length);
 
-    // Déficits de esta ejecución (#380), en la misma transacción que los lotes.
-    await saveShortfalls(result.shortfalls, client);
+  // Déficits de esta ejecución (#380), en la misma transacción que los lotes.
+  await saveShortfalls(result.shortfalls, client);
 
-    return result;
-  });
+  return result;
 }
 
 /** Guarda los déficits en lotes de 500 filas (consultas parametrizadas). */

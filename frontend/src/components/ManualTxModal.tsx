@@ -1,13 +1,17 @@
-import { useState, useId } from 'react'
-import { X, AlertTriangle, CheckCircle } from 'lucide-react'
+import { useState, useId, useCallback, useRef, useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { X, AlertTriangle, CheckCircle, ChevronLeft, RotateCw } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
-import { portfolioApi, type ManualTxPreview, type Transaction, type FifoRunResult } from '../api/portfolio'
-import { OP_META } from '../constants/operations'
+import { portfolioApi, type ManualTxPreview, type Transaction } from '../api/portfolio'
 import { useToast } from '../hooks/useToast'
 import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
 import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
-import { amountNetFor, editFormType, savedOperationType } from './manualTxData'
+import { buildTxData, txToInitialValues } from './manualTxData'
+import { recordar } from './nuevaOperacion/recordar'
+import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
+import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
+import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
 interface ManualTxModalProps {
@@ -16,87 +20,61 @@ interface ManualTxModalProps {
   transaction?: Transaction
 }
 
-function isFeeOperation(operationTypeId: string): boolean {
-  return OP_META[operationTypeId]?.group === 'fee'
-}
-
-function txToInitialValues(tx: Transaction): { operationTypeId: string; fields: Record<string, unknown> } {
-  const isFeeOp = isFeeOperation(tx.operation_type)
-  return {
-    operationTypeId: editFormType(tx),
-    fields: {
-      timestamp:   tx.timestamp,
-      asset:       isFeeOp ? undefined : tx.asset,
-      amount:      isFeeOp ? undefined : tx.amount,
-      cost_asset:  tx.cost_asset  ?? undefined,
-      cost_amount: tx.cost_amount ?? undefined,
-      price_eur:   tx.price_per_unit ?? undefined,
-      fee_asset:   tx.fee_asset   ?? undefined,
-      fee_amount:  tx.fee_amount  ?? undefined,
-      from_wallet: tx.wallet_id,
-      to_wallet:   tx.destination_wallet_id ?? undefined,
-      notes:       tx.notes ?? undefined,
-    },
-  }
-}
-
-function buildTxData(result: WizardResult, original?: Transaction): Record<string, unknown> {
-  const op = savedOperationType(result.operationTypeId, original)
-  const isFeeOp = isFeeOperation(op)
-
-  const asset  = isFeeOp ? result.fields.fee_asset  : result.fields.asset
-  const amount = isFeeOp ? result.fields.fee_amount : result.fields.amount
-
-  return {
-    operationType:        op,
-    asset:                asset  ?? null,
-    amount:               amount ?? null,
-    amountNet:            isFeeOp ? (amount ?? null) : amountNetFor(amount, original),
-    costAsset:            result.fields.cost_asset  ?? null,
-    costAmount:           result.fields.cost_amount ?? null,
-    pricePerUnit:         result.fields.price_eur   ?? null,
-    feeAsset:             result.fields.fee_asset   ?? null,
-    feeAmount:            result.fields.fee_amount  ?? null,
-    wallet_id:            result.fields.from_wallet ?? null,
-    destinationWalletId:  result.fields.to_wallet   ?? null,
-    timestamp:            result.fields.timestamp,
-    notes:                result.fields.notes ?? null,
-  }
-}
-
 type Step = 'wizard' | 'preview' | 'saving' | 'done'
+
+const CERRAR = iconButtonClasses('sm', false, 'min-w-8 min-h-8 max-sm:min-w-11 max-sm:min-h-11')
 
 export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModalProps) {
   const toast = useToast()
+  const queryClient = useQueryClient()
   const isEditMode = !!transaction
   const [step, setStep]             = useState<Step>('wizard')
   const [wizardResult, setWizardResult] = useState<WizardResult | null>(null)
   const [preview, setPreview]       = useState<ManualTxPreview | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
-  const [error, setError]           = useState<string | null>(null)
-  const [fifoStats, setFifoStats]   = useState<FifoRunResult | null>(null)
+  const [error, setError]           = useState<ErrorGuardado | null>(null)
+  const [errorPreview, setErrorPreview] = useState<string | null>(null)
+  const [fifoFallo, setFifoFallo]   = useState(false)
+  // Descarte (#551): Escape, clic fuera, la X o Cancelar piden confirmación si hay algo escrito.
+  const [cambios, setCambios]       = useState(false)
+  const [confirmando, setConfirmando] = useState(false)
 
   const titleId   = useId()
-  // Escape cierra igual que la X (decisión del usuario): el riesgo de
-  // perder el progreso del wizard ya existe hoy con la X/Cancelar, Escape
-  // no añade ningún riesgo nuevo que no pueda darse ya con un click.
+  // Catálogo ya cargado por el asistente: el tipo elegido, para el resumen de la confirmación.
+  // consulta de fondo (#498): sin ella la confirmación sale igual, solo sin el resumen del tipo.
+  const catalogQ = useQuery({ queryKey: ['operation-catalog'], queryFn: portfolioApi.getCatalog })
+  const tipoElegido = catalogQ.data?.operations.find(o => o.id === wizardResult?.operationTypeId)
 
   const initialValues = transaction ? txToInitialValues(transaction) : undefined
   // Editar una importada (#378): se avisa del archivo y de que se puede restaurar.
   const importNotice = transaction && !transaction.manually_added ? <ImportEditNotice tx={transaction} /> : null
+
+  const hayAlgoQuePerder = (step === 'wizard' && cambios) || step === 'preview'
+  function intentarCerrar() {
+    if (confirmando) { setConfirmando(false); return }
+    if (step === 'saving') return
+    if (hayAlgoQuePerder) { setConfirmando(true); return }
+    onClose()
+  }
+  const onCambios = useCallback((hay: boolean) => setCambios(hay), [])
+  // Con la confirmación de descarte abierta, el resto del diálogo queda inerte (sin foco ni clic).
+  const contenido = useRef<HTMLDivElement>(null)
+  useEffect(() => { contenido.current?.toggleAttribute('inert', confirmando) }, [confirmando])
 
   async function handleWizardComplete(result: WizardResult) {
     setWizardResult(result)
     setStep('preview')
     setPreviewLoading(true)
     setError(null)
+    setErrorPreview(null)
 
     try {
-      const data = buildTxData(result, transaction)
-      const prev = await portfolioApi.previewManualTx(data)
+      // La misma simulación que el resumen en vivo: si los datos no cambiaron, se reutiliza sin repetir el motor (#551).
+      const json = JSON.stringify(payloadSimulacion(result.operationTypeId, result.fields, transaction))
+      const prev = await queryClient.fetchQuery({ queryKey: claveSimulacion(json), queryFn: () => pedirSimulacion(json), staleTime: SIMULACION_VIGENTE_MS, retry: reintentarSustituida, retryDelay: 300 })
       setPreview(prev)
     } catch (e) {
-      setError((e as Error).message)
+      setErrorPreview((e as Error).message)
     } finally {
       setPreviewLoading(false)
     }
@@ -113,39 +91,40 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
         ? await portfolioApi.updateManualTx(transaction.id, data)
         : await portfolioApi.createManualTx(data)
 
-      if (result.fifo) setFifoStats(result.fifo)
+      setFifoFallo(!!result.fifoError)
+      // Operación nueva guardada: sus wallets y su comisión se proponen la próxima vez (#551).
+      if (!isEditMode) recordar(wizardResult.operationTypeId, wizardResult.fields)
+      // Las simulaciones guardadas ya no valen: el historial cambió.
+      queryClient.removeQueries({ queryKey: ['nueva-operacion-simulacion'] })
       setStep('done')
       onSuccess()
 
-      const successTitle = isEditMode ? 'Operación actualizada' : 'Operación guardada'
       if (result.fifoError) {
-        // success:true en la respuesta HTTP pero el recálculo FIFO ha
-        // fallado (backend/src/routes/transactions.ts) — la transacción se
-        // guardó, pero lotes/ganancias pueden estar desactualizados hasta
-        // recalcular a mano. Antes este caso se perdía en silencio.
-        toast.warning(successTitle, 'Guardada, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.')
-      } else {
-        toast.success(
-          successTitle,
-          result.fifo ? `FIFO recalculado: ${result.fifo.lotsCreated} lotes creados.` : 'Recalculando el FIFO.'
-        )
+        // success:true en la respuesta HTTP pero el recálculo ha fallado: la operación se guardó,
+        // pero lotes y ganancias pueden estar desactualizados hasta recalcular a mano.
+        toast.warning(isEditMode ? 'Operación actualizada' : 'Operación guardada', 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.')
       }
     } catch (e) {
-      setError((e as Error).message)
+      setError(errorGuardado(e, isEditMode))
       setStep('preview')
     }
   }
 
   return (
-    <Modal onClose={onClose} labelledBy={titleId} size="lg" closeOnOverlay={false}>
+    <Modal onClose={intentarCerrar} labelledBy={titleId} size="xl"
+      // Altura fija: el diálogo no salta de tamaño ni de posición al cambiar de paso (#551).
+      className="relative sm:h-[min(88vh,52rem)] max-sm:h-[92dvh]">
+      <div ref={contenido} className="contents">
 
         {step === 'wizard' && (
           <OperationWizard
             titleId={titleId}
             notice={importNotice}
-            initialValues={initialValues}
+            initialValues={wizardResult ? { operationTypeId: wizardResult.operationTypeId, fields: wizardResult.fields } : initialValues}
+            original={transaction}
             onComplete={handleWizardComplete}
-            onCancel={onClose}
+            onCancel={intentarCerrar}
+            onCambios={onCambios}
           />
         )}
 
@@ -153,64 +132,100 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
           <>
             <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
               <div>
-                <h2 id={titleId} className="font-semibold text-lg">{isEditMode ? 'Confirmar edición' : 'Confirmar transacción'}</h2>
+                <h2 id={titleId} className="font-semibold text-xl">{isEditMode ? 'Confirmar edición' : 'Confirmar operación'}</h2>
                 {importNotice}
               </div>
-              <button type="button" onClick={onClose} aria-label="Cerrar" className={iconButtonClasses('sm')}>
+              <button type="button" onClick={intentarCerrar} aria-label="Cerrar" className={CERRAR}>
                 <X size={18} />
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
 
+              {error && (
+                <div role="alert" className="p-3 bg-negative/10 border border-negative/30 rounded-lg text-base text-negative-ink space-y-2">
+                  <p className="flex items-start gap-2 font-medium"><AlertTriangle size={16} aria-hidden="true" className="shrink-0 mt-1" />{error.titulo}</p>
+                  <p className="text-sm text-fg">{error.detalle}</p>
+                  {error.reintentable && (
+                    <Button variant="secondary" size="sm" onClick={handleConfirm} icon={<RotateCw size={14} aria-hidden="true" />}>Reintentar</Button>
+                  )}
+                </div>
+              )}
+
               {previewLoading ? (
-                <SkeletonGroup label="Calculando el impacto fiscal" className="space-y-3">
+                <SkeletonGroup label="Calculando el efecto de la operación" className="space-y-3">
                   <Skeleton className="h-16 w-full" />
                   <Skeleton className="h-24 w-full" />
                 </SkeletonGroup>
               ) : preview ? (
-                <ManualTxPreviewPanel preview={preview} wizardResult={wizardResult} />
+                <ManualTxPreviewPanel preview={preview} wizardResult={wizardResult} tipo={tipoElegido} />
+              ) : errorPreview ? (
+                <p className="p-3 bg-background-tertiary rounded-lg text-sm text-fg-muted">No se pudo calcular el efecto ahora ({errorPreview}). Puedes guardar igualmente: se calculará al guardar.</p>
               ) : null}
-
-              {error && (
-                <div className="flex items-start gap-2 p-3 bg-negative/10 border border-negative/20 rounded-lg text-sm text-negative">
-                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                  {error}
-                </div>
-              )}
             </div>
 
             <div className="flex items-center justify-between px-6 py-4 border-t border-border shrink-0">
               <button
                 type="button"
                 onClick={() => setStep('wizard')}
-                className="text-sm text-fg-muted hover:text-fg transition-colors"
+                disabled={step === 'saving'}
+                className={`flex items-center gap-1.5 px-3 ${TACTIL} text-sm whitespace-nowrap text-fg-muted hover:text-fg transition-colors rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40`}
               >
-                ← {isEditMode ? 'Volver a editar' : 'Volver al wizard'}
+                <ChevronLeft size={14} aria-hidden="true" />
+                Atrás
               </button>
-              <Button variant="success" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
+              <Button variant="accion" size="lg" onClick={handleConfirm} disabled={previewLoading} loading={step === 'saving'}
                 icon={<CheckCircle size={14} aria-hidden="true" />}>
                 {step === 'saving'
-                  ? (isEditMode ? 'Actualizando y recalculando FIFO...' : 'Guardando y recalculando FIFO...')
+                  ? (isEditMode ? 'Actualizando…' : 'Guardando…')
                   : (isEditMode ? 'Confirmar y actualizar' : 'Confirmar y guardar')}
               </Button>
             </div>
           </>
         )}
 
-        {step === 'done' && (
+        {step === 'done' && wizardResult && (
           <ManualTxDoneScreen
-            fifoStats={fifoStats}
             isEditMode={isEditMode}
+            preview={preview}
+            wizardResult={wizardResult}
+            tipo={tipoElegido}
+            fifoFallo={fifoFallo}
             onClose={onClose}
             onAddAnother={isEditMode ? undefined : () => {
               setStep('wizard')
               setPreview(null)
               setWizardResult(null)
-              setFifoStats(null)
+              setFifoFallo(false)
+              setCambios(false)
             }}
           />
         )}
+
+      </div>
+        {confirmando && <ConfirmarDescarte editando={isEditMode} onSeguir={() => setConfirmando(false)} onDescartar={onClose} />}
     </Modal>
+  )
+}
+
+/** Confirmación de descarte dentro del diálogo (#551): el foco va a «Seguir editando». */
+function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: boolean; onSeguir: () => void; onDescartar: () => void }) {
+  const tituloId = useId()
+  const seguir = useRef<HTMLButtonElement>(null)
+  useEffect(() => { seguir.current?.focus() }, [])
+  return (
+    <div className="absolute inset-0 z-10 grid place-items-center bg-black/50 rounded-[inherit] p-4">
+      <div role="alertdialog" aria-modal="true" aria-labelledby={tituloId}
+        className="w-full max-w-sm rounded-xl border border-border bg-background-card p-5 shadow-2xl space-y-4">
+        <div className="space-y-1">
+          <h3 id={tituloId} className="text-base font-semibold text-fg">{editando ? '¿Descartar los cambios?' : '¿Descartar la operación?'}</h3>
+          <p className="text-sm text-fg-muted">Lo que has escrito se perderá.</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button ref={seguir} variant="secondary" onClick={onSeguir}>Seguir editando</Button>
+          <Button variant="danger" onClick={onDescartar}>Descartar</Button>
+        </div>
+      </div>
+    </div>
   )
 }

@@ -64,9 +64,10 @@ class RateLimitedQueue {
     this.delayMs = delayMs;
   }
 
-  async enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  /** `prioritaria`: pasa delante de las pendientes (una consulta que alguien espera en pantalla). */
+  async enqueue<T>(fn: () => Promise<T>, prioritaria = false): Promise<T> {
     return new Promise((resolve, reject) => {
-      this.queue.push(async () => {
+      this.queue[prioritaria ? 'unshift' : 'push'](async () => {
         try {
           resolve(await fn());
         } catch (e) {
@@ -101,8 +102,8 @@ const queue = new RateLimitedQueue(() => {
   return configActual().clave ? 2100 : 6500;
 });
 
-export function enqueueCoinGeckoCall<T>(fn: () => Promise<T>): Promise<T> {
-  return queue.enqueue(fn);
+export function enqueueCoinGeckoCall<T>(fn: () => Promise<T>, opciones?: { prioritaria?: boolean }): Promise<T> {
+  return queue.enqueue(fn, opciones?.prioritaria ?? false);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -157,4 +158,17 @@ export async function fetchWithRetry(url: string, retries = 2): Promise<unknown>
     }
   }
   throw new Error(`fetchWithRetry agotó reintentos para ${url}`);
+}
+
+/**
+ * Una sola petición, sin reintentos ni esperas (#677): para lo que alguien está
+ * esperando en pantalla (la búsqueda en el catálogo). Si CoinGecko ya nos está
+ * limitando, falla al momento en vez de esperar.
+ */
+export async function pedirUnaVez(url: string): Promise<unknown> {
+  if (Date.now() < rateLimitedUntil) throw new Error('CoinGecko sigue en rate limit');
+  const { clave, plan } = configActual();
+  const res = await fetchWithTimeout(url, { headers: { Accept: 'application/json', ...cabecerasCoinGecko(clave, plan) } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }

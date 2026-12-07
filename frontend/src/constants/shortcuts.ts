@@ -9,6 +9,10 @@ export const ATAJOS_GENERALES: GrupoAtajos = {
   titulo: 'En toda la aplicación',
   atajos: [
     [['?'], 'Mostrar los atajos de teclado'],
+    [['N'], 'Nueva operación'],
+    [['Intro'], 'En Nueva operación, con el buscador de tipos, elegir el primer resultado'],
+    [['Flecha abajo', 'Flecha arriba'], 'En Nueva operación, moverse entre los tipos de la lista'],
+    [['Control + Intro'], 'En Nueva operación, revisar y guardar desde los detalles'],
     [['Esc'], 'Cerrar un diálogo, un panel o un menú'],
     [['Tab'], 'Ir al siguiente control; con Mayúsculas, al anterior'],
   ],

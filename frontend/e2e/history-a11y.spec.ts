@@ -117,16 +117,17 @@ test('estadísticas (#376): siguen a los filtros y el gráfico alterna número y
   expect(peticiones).toEqual([])
 })
 
-// Edición de importadas (#378). Solo lectura: nada se guarda ni se restaura;
+// Edición de importadas (#378). Solo lectura: nada se guarda ni se restaura (la
+// simulación del efecto fiscal, #551, es un POST que no escribe y se excluye);
 // la sección de cambios se prueba con una respuesta simulada del detalle.
 test('importada (#378): el modal avisa del archivo, tiene nombre y cancelar no guarda nada', async ({ page }) => {
   await openHistory(page, 'dark')
   const escrituras: string[] = []
-  page.on('request', r => { if (['PUT', 'POST', 'DELETE'].includes(r.method()) && r.url().includes('/transactions')) escrituras.push(r.url()) })
+  page.on('request', r => { if (['PUT', 'POST', 'DELETE'].includes(r.method()) && r.url().includes('/transactions') && !r.url().endsWith('/manual/preview')) escrituras.push(r.url()) })
   const fila = page.locator('tbody tr').filter({ hasNot: page.getByText('Añadida manualmente') }).filter({ has: page.getByRole('button', { name: 'Editar transacción' }) }).first()
   await fila.getByRole('button', { name: 'Editar transacción' }).focus()
   await page.keyboard.press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Editar transacción' })
+  const dialog = page.getByRole('dialog', { name: 'Editar operación' })
   await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Transacción importada')
   await expect(dialog).toContainText('Podrás restaurarlos desde su detalle')
@@ -166,7 +167,7 @@ test('panel de una importada editada (#378): cambios, restaurar con confirmació
     await route.fulfill({ response: res, json: body })
   })
   const escrituras: string[] = []
-  page.on('request', r => { if (r.method() !== 'GET' && r.url().includes('/transactions')) escrituras.push(r.url()) })
+  page.on('request', r => { if (r.method() !== 'GET' && r.url().includes('/transactions') && !r.url().endsWith('/manual/preview')) escrituras.push(r.url()) })
   await openHistory(page, 'dark')
   await page.getByRole('button', { name: 'Ver detalle' }).first().click()
   const dialog = page.getByRole('dialog')
@@ -203,12 +204,12 @@ test.describe('hora del asistente en la zona de la app (#378)', () => {
     await page.waitForLoadState('networkidle').catch(() => { /* WebSocket abierto */ })
     const fila = page.locator('tbody tr').filter({ has: page.getByRole('button', { name: 'Editar transacción' }) }).first()
     const escrituras: string[] = []
-    page.on('request', r => { if (r.method() !== 'GET' && r.url().includes('/transactions')) escrituras.push(r.url()) })
+    page.on('request', r => { if (r.method() !== 'GET' && r.url().includes('/transactions') && !r.url().endsWith('/manual/preview')) escrituras.push(r.url()) })
     const hora = (await fila.locator('td').first().locator('.mono').textContent())?.trim() ?? ''
     expect(hora).toMatch(/^\d{2}:\d{2}$/)
     await fila.getByRole('button', { name: 'Editar transacción' }).focus()
     await page.keyboard.press('Enter')
-    const dialog = page.getByRole('dialog', { name: 'Editar transacción' })
+    const dialog = page.getByRole('dialog', { name: 'Editar operación' })
     // Con segundos «:00» el navegador los omite del valor del campo.
     await expect(dialog.locator('input[type="datetime-local"]')).toHaveValue(new RegExp(`T${hora}(:\\d{2})?$`))
     await page.keyboard.press('Escape')

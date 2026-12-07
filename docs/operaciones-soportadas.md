@@ -632,7 +632,7 @@ Se marca como `WITHDRAW` con `destination_pending: true` si no se puede enlazar 
 
 ### En el historial
 
-Aparece como **"Retiro crypto"** con la cantidad enviada.
+Aparece como **"Retirada"** con la cantidad enviada; si el destino es otra wallet propia registrada, como **"Traspaso"** (#488).
 
 ### En FIFO
 
@@ -641,6 +641,12 @@ Se consumen los lotes del activo retirado. Si el destino es una wallet registrad
 ### Fiscalmente (España — IRPF)
 
 El retiro a una wallet propia **no es un hecho imponible** (no hay cambio de propietario). El retiro a una wallet de terceros podría considerarse donación o venta, dependiendo del contexto.
+
+La comisión de red cobrada en el mismo activo (`fee_asset = asset`) sí es una transmisión: el motor consume esos lotes con ganancia o pérdida, salvo que el criterio de Ajustes la sume al coste de lo que llega. `amount` es la cantidad neta, la que llega al destino.
+
+### Alta manual
+
+En «Nueva operación» se registra como **Traspaso** (destino: otra wallet tuya registrada) o **Retirada** (destino: otra wallet o «Wallet externa»). Ambos guardan exactamente lo mismo que el importador: `WITHDRAW` con `destination_wallet_id`, `amount` neto y la comisión de red en el mismo activo (ver el apéndice E).
 
 ---
 
@@ -766,6 +772,35 @@ La columna `Time` del CSV de Binance da la hora **sin indicar su zona horaria**:
 Con una coincidencia clara (al menos 5 órdenes comparables, el 70 % coincidiendo y un error medio por debajo del 0,5 %) la revisión de la importación ya muestra las horas en esa zona. En cualquier caso se puede cambiar a mano. Sin conexión, la zona queda en UTC y se elige a mano. La zona elegida se guarda con la importación.
 
 **Importaciones ya hechas**: en Importar, cada importación de Binance tiene la acción «Corregir zona horaria». Muestra la zona detectada y qué cambia (cuántas transacciones se desplazan y cuántas cambian de día o de año), guarda una copia previa, desplaza sus transacciones y filas originales y recalcula el FIFO. Las transacciones con la hora editada a mano se respetan.
+
+---
+
+## Apéndice E: Alta manual en «Nueva operación»
+
+Qué pide cada tipo del diálogo y cómo se guarda (#551, #676, #677). Cada tipo pide solo lo que se guarda y usa el motor FIFO; lo opcional de «Más datos» es la comisión de compras y ventas, el hash y las notas. Todos piden fecha y hora en horas y minutos («Ahora» por defecto). Los campos van en el mismo orden en todos los tipos: activo y cantidad, importe, wallets y fecha.
+
+| Tipo del diálogo | Pide | Se guarda como |
+| --- | --- | --- |
+| Compra con EUR | activo, cantidad, wallet, EUR pagados (opcional con precio del día, que es el del día UTC como en el motor; obligatorio sin él, y el servidor lo rechaza con 400) | `BUY_FIAT` con `cost_asset = EUR` |
+| Compra con criptoactivo | activo recibido y cantidad, activo entregado y cantidad, wallet | `BUY_CRYPTO`; el motor valora la permuta a mercado |
+| Venta a EUR | activo con saldo y cantidad, wallet, EUR recibidos (opcional con precio del día; obligatorios sin él) | `SELL_FIAT` |
+| Venta a criptoactivo | activo entregado con saldo y cantidad, activo recibido y cantidad, wallet | `SELL_CRYPTO`; valorada a mercado |
+| Donación enviada, Pérdida o robo | activo con saldo y cantidad, wallet | `GIFT_SENT` (valor de mercado) o `LOST` |
+| Depósito cripto | activo, cantidad, precio por unidad (automático del día), wallet donde se recibe | `DEPOSIT_CRYPTO`; el precio es el coste del lote |
+| Traspaso | activo con saldo, cantidad que llega al destino, wallet de origen, wallet de destino (distinta), comisión de red opcional | `WITHDRAW` con `destination_wallet_id` y `fee_asset = asset` |
+| Retirada | activo con saldo, cantidad que llega al destino, wallet de origen, destino (otra wallet o «Wallet externa»), comisión de red opcional | `WITHDRAW`; el destino externo es la wallet de sistema «Wallets externas» |
+| Depósito EUR, Retirada EUR | importe en EUR, exchange o plataforma | `DEPOSIT_FIAT` o `WITHDRAW_FIAT` con `asset = EUR` |
+| Staking, minería, intereses, cashback, airdrop | activo, cantidad, precio por unidad (automático del día), wallet | su tipo; el precio da el valor del ingreso y el coste del lote |
+| Fork | activo, cantidad, wallet | `FORK` con coste cero |
+| Comisión de red o de exchange | activo de la comisión, cantidad, wallet; para el gas o la comisión que no va con ninguna otra operación (aprobar un contrato, una operación fallida, custodia) | `FEE_NETWORK` o `FEE_EXCHANGE` |
+
+«Transferencia entre subcuentas» (`TRANSFER_INTERNAL`) no se ofrece al crear: la genera el importador y solo se edita. «Ignorar» (`IGNORED`) solo se ofrece al catalogar una fila de un CSV.
+
+**Saldo insuficiente.** Si la cantidad que sale supera el saldo, el aviso aparece junto al campo, pero se puede guardar: puede faltar historial por importar. Con la simulación, el aviso es el del motor en la fecha de la operación; sin ella, el del saldo actual.
+
+**Vista previa y guardado.** La vista previa, el alta y la edición validan y escriben la operación con las mismas funciones (`prepararOperacion` y `escribirOperacion`); la vista previa lo hace en una transacción que se deshace. Hay como mucho una simulación en marcha y otra esperando, con un tope total de 15 s (unos 1,5 s con 5.000 operaciones y 6 s con 20.000, medido con un historial sintético).
+
+**Activo nuevo.** El selector de activo busca en los activos que ya conoce la app. Si no aparece, «Buscar en el catálogo de CoinGecko» hace una sola consulta a través del backend (`GET /api/prices/catalogo?q=`, con validación de la entrada, tiempo máximo de 8 s, 10 búsquedas por minuto y caché de 10 minutos) y muestra símbolo, nombre e identificador. Buscar no escribe nada; al guardar la operación, en la misma transacción, el activo se registra en `asset_metadata` con ese identificador (si el símbolo no existía o no tenía identificador; con otro identificador, 409), y su precio del día se consulta por él. La búsqueda y el precio del día tienen cupos por minuto separados y pasan delante de los precios de fondo en la cola de CoinGecko.
 
 ---
 

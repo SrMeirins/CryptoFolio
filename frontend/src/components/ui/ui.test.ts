@@ -33,6 +33,10 @@ describe('iconButtonClasses / cardClasses / badgeClasses', () => {
   it('botón de icono activo e inactivo', () => {
     expect(iconButtonClasses('md', true)).toContain('bg-background-tertiary text-fg')
     expect(iconButtonClasses('sm')).toContain('p-1')
+    // Iconos de la barra superior (#551): caja de 32 px con borde y zona pulsable de 44 px en móvil.
+    expect(iconButtonClasses('barra')).toContain('size-8 border border-border')
+    expect(iconButtonClasses('barra')).toContain('max-sm:after:-inset-1.5')
+    expect(iconButtonClasses('barra', false, '', 'accion')).toContain('text-accent-purple')
   })
 
   it('tarjeta con radio de 12 px y relleno configurable', () => {

@@ -2,13 +2,40 @@ import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
 import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
-  isFeeOperation, resolveFinalAssetAmount, resolveFinalPricePerUnit,
-  resolveCostAsset, resolveFinalCostAmount, respondWithFifoRecalc, transactionIdSchema,
+  respondWithFifoRecalc, transactionIdSchema, type TransactionFields,
 } from './transactionsShared';
-import { updateTrackingOriginal } from '../../modules/history/importEdits';
+import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
+import { recordarCoinGeckoId } from '../../modules/prices/coingeckoIds';
+import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
 const router = Router();
+
+/**
+ * Crea (`editId` null) o actualiza una operación manual. Responde 400 si no se
+ * puede guardar, 404 si la que se edita no existe y 409 si el activo del
+ * catálogo choca con otro del mismo símbolo; si no, recalcula el FIFO.
+ */
+async function guardarOperacion(res: Response, data: TransactionFields, editId: string | null, contexto: string): Promise<void> {
+  const op = await prepararOperacion(data, editId);
+  if ('error' in op) { res.status(400).json({ error: op.error }); return; }
+  let escrito: Awaited<ReturnType<typeof escribirOperacion>>;
+  try {
+    // El alta del activo del catálogo y la operación, en la misma transacción (#551).
+    escrito = await db.transaction(client => escribirOperacion(client, op, editId));
+  } catch (e) {
+    if (!(e instanceof ActivoEnConflicto)) throw e;
+    res.status(409).json({ error: `${e.message}. Elígelo de tu lista o cambia su id de CoinGecko en Ajustes, Activos.` });
+    return;
+  }
+  if (escrito.id === null) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+  if (op.activoCatalogo && escrito.idCatalogoEscrito) recordarCoinGeckoId(op.fila.asset, op.activoCatalogo.id);
+
+  // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
+  requestLivePriceResync();
+  // Recalcular FIFO de forma síncrona: devolvemos el resultado al cliente
+  await respondWithFifoRecalc(res, contexto);
+}
 
 // ── POST /api/transactions/manual ─────────────────────────────────────────
 router.post('/manual', async (req: Request, res: Response) => {
@@ -17,106 +44,7 @@ router.post('/manual', async (req: Request, res: Response) => {
     sendZodError(res, validation.error);
     return;
   }
-  const {
-    operationType, asset, amount, amountNet,
-    costAsset, costAmount, pricePerUnit,
-    feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp, notes,
-  } = validation.data;
-
-  const isFeeOp   = isFeeOperation(operationType);
-  const isIgnored = operationType === 'IGNORED';
-
-  const { finalAsset, finalAmount } = resolveFinalAssetAmount(operationType, asset, amount, feeAsset, feeAmount);
-
-  if (!operationType || !timestamp) {
-    res.status(400).json({ error: 'operationType y timestamp son requeridos' });
-    return;
-  }
-  if (!isIgnored && !isFeeOp && (!finalAsset || !finalAmount)) {
-    res.status(400).json({ error: 'asset y amount son requeridos para este tipo de operación' });
-    return;
-  }
-  if (isFeeOp && !finalAsset) {
-    res.status(400).json({ error: 'fee_asset es requerido para operaciones de fee' });
-    return;
-  }
-
-  // Resolver wallet_id
-  let resolvedWalletId = wallet_id;
-  if (!resolvedWalletId) {
-    if (isIgnored) {
-      const fallback = await db.query('SELECT id FROM wallets WHERE is_system = TRUE LIMIT 1');
-      resolvedWalletId = fallback.rows[0]?.id;
-    }
-    if (!resolvedWalletId) {
-      res.status(400).json({ error: 'wallet_id es requerido' });
-      return;
-    }
-  } else {
-    const walletCheck = await db.query('SELECT id FROM wallets WHERE id = $1', [resolvedWalletId]);
-    if (walletCheck.rows.length === 0) {
-      res.status(400).json({ error: 'wallet_id no existe' });
-      return;
-    }
-  }
-
-  // Validar TRANSFER_INTERNAL
-  if (operationType === 'TRANSFER_INTERNAL') {
-    if (!destinationWalletId) {
-      res.status(400).json({ error: 'destinationWalletId es requerido para transferencias internas' });
-      return;
-    }
-    if (destinationWalletId === resolvedWalletId) {
-      res.status(400).json({ error: 'El wallet origen y destino no pueden ser el mismo' });
-      return;
-    }
-    const destCheck = await db.query('SELECT id FROM wallets WHERE id = $1', [destinationWalletId]);
-    if (destCheck.rows.length === 0) {
-      res.status(400).json({ error: 'destinationWalletId no existe' });
-      return;
-    }
-  }
-
-  const finalPricePerUnit = await resolveFinalPricePerUnit(operationType, pricePerUnit, finalAsset, timestamp);
-  const resolvedCostAsset = resolveCostAsset(operationType, costAsset);
-  const finalCostAmount   = resolveFinalCostAmount(operationType, costAmount, finalPricePerUnit, finalAmount);
-
-  const dbAsset  = (finalAsset ?? 'OTHER').toString().toUpperCase();
-  const dbAmount = finalAmount ?? 0;
-
-  await db.query(
-    `INSERT INTO transactions (
-       operation_type, timestamp, asset, amount, amount_net,
-       cost_asset, cost_amount, price_per_unit,
-       fee_asset, fee_amount,
-       wallet_id, destination_wallet_id, account, notes, manually_added
-     ) VALUES (
-       $1::operation_type, $2, $3, $4, $5,
-       $6, $7, $8,
-       $9, $10,
-       $11, $12, 'Manual', $13, true
-     )`,
-    [
-      operationType, new Date(timestamp),
-      dbAsset, dbAmount,
-      amountNet ?? finalAmount ?? 0,
-      resolvedCostAsset,
-      finalCostAmount,
-      finalPricePerUnit,
-      feeAsset  ?? null,
-      feeAmount ?? null,
-      resolvedWalletId,
-      destinationWalletId ?? null,
-      notes ?? null,
-    ]
-  );
-
-  // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
-  requestLivePriceResync();
-
-  // Recalcular FIFO de forma síncrona → devolvemos resultado al cliente
-  await respondWithFifoRecalc(res, 'POST /api/transactions/manual');
+  await guardarOperacion(res, validation.data, null, 'POST /api/transactions/manual');
 });
 
 // ── PUT /api/transactions/:id (editar una transacción) ────────────────────
@@ -124,91 +52,18 @@ router.post('/manual', async (req: Request, res: Response) => {
 router.put('/:id', async (req: Request, res: Response) => {
   const idCheck = transactionIdSchema.safeParse(req.params.id);
   if (!idCheck.success) { sendZodError(res, idCheck.error); return; }
-  const id = idCheck.data;
 
   const validation = transactionUpdateSchema.safeParse(req.body);
   if (!validation.success) {
     sendZodError(res, validation.error);
     return;
   }
-  const {
-    operationType, asset, amount, amountNet,
-    costAsset, costAmount, pricePerUnit,
-    feeAsset, feeAmount,
-    wallet_id, destinationWalletId, timestamp, notes,
-  } = validation.data;
-
-  const tx = await db.query('SELECT id FROM transactions WHERE id = $1', [id]);
-  if (tx.rows.length === 0) {
+  const existe = await db.query('SELECT id FROM transactions WHERE id = $1', [idCheck.data]);
+  if (existe.rows.length === 0) {
     res.status(404).json({ error: 'Transacción no encontrada' });
     return;
   }
-
-  const isFeeOp    = isFeeOperation(operationType);
-  const isIgnored  = operationType === 'IGNORED';
-  const isFiatOnly = operationType === 'DEPOSIT_FIAT' || operationType === 'WITHDRAW_FIAT';
-
-  const { finalAsset, finalAmount } = resolveFinalAssetAmount(operationType, asset, amount, feeAsset, feeAmount);
-
-  if (!timestamp || !wallet_id) {
-    res.status(400).json({ error: 'Faltan campos requeridos' });
-    return;
-  }
-  if (!isFiatOnly && !isIgnored && !isFeeOp && (!finalAsset || !finalAmount)) {
-    res.status(400).json({ error: 'asset y amount son requeridos para este tipo de operación' });
-    return;
-  }
-  if (isFeeOp && !finalAsset) {
-    res.status(400).json({ error: 'fee_asset es requerido para operaciones de fee' });
-    return;
-  }
-
-  const finalPricePerUnit = await resolveFinalPricePerUnit(operationType, pricePerUnit, finalAsset, timestamp);
-  const resolvedCostAsset = resolveCostAsset(operationType, costAsset);
-  const finalCostAmount   = resolveFinalCostAmount(operationType, costAmount, finalPricePerUnit, finalAmount);
-
-  // Si el tipo editado ya no es WITHDRAW, limpiar destination_pending
-  const shouldClearPending = operationType !== 'WITHDRAW';
-
-  const found = await db.transaction(client => updateTrackingOriginal(client, id, async () => {
-    await client.query(
-      `UPDATE transactions SET
-         operation_type        = $1::operation_type,
-         timestamp             = $2,
-         asset                 = $3,
-         amount                = $4,
-         amount_net            = $5,
-         cost_asset            = $6,
-         cost_amount           = $7,
-         price_per_unit        = $8,
-         fee_asset             = $9,
-         fee_amount            = $10,
-         wallet_id             = $11,
-         destination_wallet_id = $12,
-         destination_pending   = CASE WHEN $15 THEN FALSE ELSE destination_pending END,
-         notes                 = $13,
-         updated_at            = NOW()
-       WHERE id = $14`,
-      [
-        operationType, new Date(timestamp),
-        finalAsset ? finalAsset.toUpperCase() : null,
-        finalAmount ?? null,
-        finalAmount ? (amountNet ?? finalAmount) : null,
-        resolvedCostAsset, finalCostAmount, finalPricePerUnit,
-        feeAsset  ?? null,
-        feeAmount ?? null,
-        wallet_id,
-        destinationWalletId ?? null,
-        notes ?? null,
-        id,
-        shouldClearPending,
-      ]
-    );
-  }));
-  if (!found) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
-
-  requestLivePriceResync();
-  await respondWithFifoRecalc(res, 'PUT /api/transactions/:id');
+  await guardarOperacion(res, validation.data, idCheck.data, 'PUT /api/transactions/:id');
 });
 
 // ── DELETE /api/transactions/:id ──────────────────────────────────────────
