@@ -73,9 +73,10 @@ Las skills son públicas y no contienen datos personales: usuarios, rutas de la 
 | --- | --- | --- |
 | 1.1.0 | Historial #485 | #554, #555, #557, #556 |
 | 1.1.0 | Flujo y calidad #664 | #647, #651, #652, #654, #656 (cerradas) |
-| 1.2.0 | Importar y Nueva operación #484 | #548, #549, #550, #551 |
+| 1.2.0 | Importar y Nueva operación #484 | #548, #549, #550, #551 (incluye #676 y #677) |
 | 1.3.0 | Ajustes #486 (incluye #646) | #558, #559, #560, #646, #561, #562, #563, #564, #565, #566, #567, #568, #606 |
 | 1.4.0 | Armazón y primer uso #480 | #501, #500, #503, #502, #504, #505 |
+| Sin versión | Deuda del motor de operaciones #678 y e2e #683 | #679, #680, #681, #684 y #683 |
 | Fuera del plan | Escritorio #293 | Bloqueada |
 
 Criterios de orden:

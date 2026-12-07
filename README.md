@@ -104,7 +104,9 @@ Si usas Binance o Bitvavo y tributas en España, esta aplicación es para ti.
 - Vista previa antes de confirmar, sin duplicados al volver a importar el mismo fichero.
 - Revisión de depósitos y retiradas externos: coste de adquisición y wallet de destino.
 - Historial de retiradas de Binance como importación complementaria: completa dirección, red y hash de los retiros sin duplicar operaciones, y la cobertura y la campana avisan si falta; la vista previa cuenta las que completará el lote.
-- Ajuste de zona horaria del fichero y comprobación de cobertura del historial.
+- Ajuste de zona horaria del fichero y estado de la cobertura por exchange (al día, meses que faltan o reimportar), con guía de exportación paso a paso.
+- **Copia de seguridad cifrada** antes de importar, registro descargable sin datos sensibles y recordatorio de reimportar en la campana.
+- Historial de importaciones con operaciones nuevas y repetidas, y **deshacer importación** con confirmación.
 - El motor FIFO se **recalcula solo** tras cada importación.
 
 Referencia completa: [operaciones de Binance](docs/operaciones-soportadas.md) y [operaciones de Bitvavo](docs/operaciones-soportadas-bitvavo.md).
@@ -114,7 +116,8 @@ Referencia completa: [operaciones de Binance](docs/operaciones-soportadas.md) y 
 - Búsqueda y filtros por fecha, activo, tipo, wallet e importe.
 - **Vistas guardadas** en pestañas, con una vista predeterminada.
 - Resumen de lo invertido, retirado, vendido, cobrado y pagado en comisiones, y analítica de actividad.
-- Detalle de cada operación, edición y alta manual.
+- Detalle de cada operación y edición.
+- **Nueva operación** desde el «+» de la barra o con la tecla N: cada tipo pide solo sus datos, con traspasos entre wallets propias, búsqueda de activos (también en el catálogo de CoinGecko), precio del día automático y resumen fiscal en vivo calculado con el FIFO global.
 - Exportación a **CSV**.
 
 ### Ajustes
