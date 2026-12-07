@@ -9,14 +9,16 @@ export function usePantallaCompleta(ref: RefObject<HTMLElement | null>): { activ
   useEffect(() => {
     const onCambio = () => setActiva(document.fullscreenElement !== null && document.fullscreenElement === ref.current)
     // El navegador ya sale con Escape; se refuerza por si la tecla llega a la página.
+    // En captura sobre window, antes que el globo de un Hint abierto (que se traga
+    // el Escape en captura sobre document): en pantalla completa, Escape sale de ella.
     const onTecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && document.fullscreenElement && document.fullscreenElement === ref.current) void document.exitFullscreen()
     }
     document.addEventListener('fullscreenchange', onCambio)
-    document.addEventListener('keydown', onTecla)
+    window.addEventListener('keydown', onTecla, true)
     return () => {
       document.removeEventListener('fullscreenchange', onCambio)
-      document.removeEventListener('keydown', onTecla)
+      window.removeEventListener('keydown', onTecla, true)
     }
   }, [ref])
   const alternar = useCallback(() => {

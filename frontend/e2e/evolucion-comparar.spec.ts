@@ -71,7 +71,11 @@ test('pantalla completa con el botón y salida con Escape', async ({ page }) => 
   await boton.click()
   // En pantalla completa queda el panel de Evolución, con su gráfico dentro.
   await expect.poll(() => page.evaluate(() => !!document.fullscreenElement?.querySelector('[data-testid="grafico-evolucion"]'))).toBe(true)
-  await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toHaveAttribute('aria-pressed', 'true')
+  const salir = page.getByRole('button', { name: 'Salir de pantalla completa' })
+  await expect(salir).toHaveAttribute('aria-pressed', 'true')
+  // Con el globo del botón abierto (ratón encima tras el clic), Escape sale igualmente de la pantalla completa.
+  await salir.hover()
+  await expect(page.getByRole('tooltip')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull()
 })
