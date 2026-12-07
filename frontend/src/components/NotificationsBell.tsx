@@ -8,7 +8,7 @@ import { useClickOutside } from '../hooks/useClickOutside'
 import { useToast } from '../hooks/useToast'
 import { useBellStore } from '../store/bellStore'
 import { T, alpha, ink } from '../utils/colors'
-import { buttonClasses, cardClasses, iconButtonClasses, Hint } from './ui'
+import { buttonClasses, cardClasses, iconButtonClasses, Hint, ICONO_BARRA } from './ui'
 
 // Campana de avisos de la barra superior (#447): la lista completa de avisos
 // activos, cada uno con su acción y Descartar (oculto hasta que cambie su
@@ -62,13 +62,12 @@ export function NotificationsBell() {
   }
 
   return (
-    <div className="relative" ref={panelRef}>
+    <div className="relative flex" ref={panelRef}>
       <Hint label="Avisos del sistema">
         <button ref={buttonRef} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={open ? 'panel-avisos' : undefined}
           aria-label={total > 0 ? `Avisos del sistema: ${total}` : 'Avisos del sistema: ninguno'}
-          className={`relative p-2 rounded-lg transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${
-            open ? 'bg-background-tertiary text-fg' : 'text-fg-subtle hover:text-fg hover:bg-background-tertiary'}`}>
-          <Bell size={18} aria-hidden="true" />
+          className={iconButtonClasses('barra', open)}>
+          <Bell size={ICONO_BARRA} aria-hidden="true" />
           {total > 0 && (
             <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full text-white flex items-center justify-center font-bold text-[10px]"
               style={{ backgroundColor: badgeColor }}>

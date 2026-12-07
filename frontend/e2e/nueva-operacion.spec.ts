@@ -427,7 +427,7 @@ test('móvil: el resumen es una barra de una línea que se despliega y el «+» 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/history')
   const mas = page.getByRole('button', { name: 'Nueva operación' }).first()
-  // El «+» se ve con la caja del botón de privacidad (32 px), pero su zona pulsable llega a 44 px.
+  // El «+» se ve con la caja común de los iconos de la barra (32 px), pero su zona pulsable llega a 44 px.
   const caja = (await mas.boundingBox())!
   expect(Math.round(caja.height)).toBe(32)
   const alBorde = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.getAttribute('aria-label') ?? null,
@@ -459,7 +459,7 @@ test('el botón completo está en Historial e Importar y no en otras pestañas; 
   await expect(mas).toHaveAttribute('aria-keyshortcuts', 'N')
 })
 
-// Séptima ronda (#551): el «+» mide lo mismo que el botón de privacidad de la barra, y el botón
+// Séptima ronda (#551): los iconos de la barra miden lo mismo que el indicador de estado y entre sí, y el botón
 // completo, lo mismo que «Exportar» y «Más» de la cabecera del Historial, en escritorio y en móvil.
 for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 844]] as const) {
   test(`${vista}: los dos accesos a «Nueva operación» miden lo mismo que los botones de su zona`, async ({ page }) => {
@@ -470,8 +470,11 @@ for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 8
       return { w: r.width, h: r.height, radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: svg.width, arriba: r.top }
     })
     const icono = await medir(page.getByRole('button', { name: 'Nueva operación' }).first())
-    const privacidad = await medir(page.getByRole('button', { name: /importes$/ }))
-    expect(icono).toEqual(privacidad)
+    expect([icono.w, icono.h, icono.radio, icono.borde, icono.icono]).toEqual([32, 32, '8px', '1px', 16])
+    const estado = await page.getByRole('button', { name: /Pulsa para refrescar los precios$/ }).evaluate(e => e.getBoundingClientRect())
+    expect([icono.h, icono.arriba]).toEqual([estado.height, estado.top])
+    const vecinos = ['Ocultar importes', /^Avisos del sistema/, ...(vista === 'móvil' ? ['Abrir el menú', 'Vista: moneda y tema'] : ['Atajos de teclado'])]
+    for (const nombre of vecinos) expect(await medir(page.getByRole('button', { name: nombre })), String(nombre)).toEqual(icono)
     const cabecera = page.getByRole('main')
     const completo = await medir(cabecera.getByRole('button', { name: 'Nueva operación' }))
     const masMenu = await medir(cabecera.getByRole('button', { name: 'Más', exact: true }))

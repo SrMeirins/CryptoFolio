@@ -28,19 +28,30 @@ export function buttonClasses(variant: ButtonVariant = 'secondary', size: Button
 }
 
 // ── IconButton ──
-export type IconButtonSize = 'sm' | 'md'
-export type IconButtonTone = 'neutral' | 'danger' | 'positive' | 'brand'
+// `barra`: los iconos de la barra superior (#551, séptima ronda), todos con la misma caja
+// de 32 x 32 y borde de 1 px, a la altura del indicador de estado, y el icono de
+// `ICONO_BARRA`. En móvil, un pseudoelemento amplía la zona pulsable a 44 px sin mover la barra.
+export type IconButtonSize = 'sm' | 'md' | 'barra'
+export const ICONO_BARRA = 16
+export type IconButtonTone = 'neutral' | 'danger' | 'positive' | 'brand' | 'accion'
 const ICON_TONES: Record<IconButtonTone, string> = {
   neutral: 'text-fg-subtle hover:text-fg hover:bg-overlay/5',
   danger: 'text-fg-subtle hover:text-negative-ink hover:bg-negative/10',
   positive: 'text-positive-ink hover:bg-positive/10',
   brand: 'text-fg-subtle hover:text-brand-ink hover:bg-brand/10',
+  // Morado de acento de «Nueva operación» (#551).
+  accion: 'text-accent-purple hover:bg-accent-purple/10',
+}
+const ICON_SIZES: Record<IconButtonSize, string> = {
+  sm: 'p-1',
+  md: 'p-1.5',
+  barra: "relative size-8 border border-border max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:after:content-['']",
 }
 export function iconButtonClasses(size: IconButtonSize = 'md', active = false, extra = '', tone: IconButtonTone = 'neutral'): string {
   return twMerge([
     'inline-flex items-center justify-center rounded-lg transition-colors shrink-0',
     'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:cursor-not-allowed',
-    size === 'sm' ? 'p-1' : 'p-1.5',
+    ICON_SIZES[size],
     active ? 'bg-background-tertiary text-fg' : ICON_TONES[tone],
     extra,
   ].filter(Boolean).join(' '))

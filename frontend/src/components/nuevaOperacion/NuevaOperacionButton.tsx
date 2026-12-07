@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { Button, IconButton } from '../ui'
+import { Button, IconButton, ICONO_BARRA } from '../ui'
 import { useNuevaOperacionStore } from '../../store/nuevaOperacionStore'
 
 /**
@@ -25,16 +25,14 @@ export function NuevaOperacionButton({ size = 'md', className = '' }: { size?: '
 }
 
 /**
- * «+» de la barra superior (#551): con la caja del botón de privacidad, su vecino
- * con borde (séptima ronda): 32 x 32, radio de 8 px, borde de 1 px e icono de 15,
- * en el morado de acento y con tooltip «Nueva operación (N)». En móvil, la zona
- * pulsable crece a 44 px con un pseudoelemento sin mover la barra.
+ * «+» de la barra superior (#551): el icono de barra común, como los demás de la
+ * barra (séptima ronda); solo cambia el color, el morado de acento. Tooltip
+ * «Nueva operación (N)».
  */
 export function NuevaOperacionIcono() {
   const abrir = useNuevaOperacionStore(s => s.setOpen)
   return (
     <IconButton label="Nueva operación" title="Nueva operación (N)" aria-keyshortcuts="N" onClick={() => abrir(true)}
-      icon={<Plus size={15} aria-hidden="true" />}
-      className="relative size-8 p-0 border border-accent-purple/40 text-accent-purple hover:text-accent-purple hover:bg-accent-purple/10 max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:after:content-['']" />
+      size="barra" tone="accion" icon={<Plus size={ICONO_BARRA} aria-hidden="true" />} />
   )
 }
