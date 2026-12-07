@@ -333,7 +333,7 @@ export function ImportPage() {
         title={tituloPaso(stage)}
         subtitle="CSV de Binance y Bitvavo, y operaciones manuales"
         actions={<>
-          <NuevaOperacionButton size="sm" />
+          <NuevaOperacionButton />
           {stage !== 'upload' && stage !== 'progress' && (
             <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
               Empezar de nuevo

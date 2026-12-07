@@ -6,8 +6,9 @@ import { useNuevaOperacionStore } from '../../store/nuevaOperacionStore'
  * Botón completo de «Nueva operación» (#551): en las cabeceras de Historial e
  * Importar y en los vacíos de primer uso, con el mismo texto, icono, color
  * (morado de acento, variante `accion`) y foco. Toma el tamaño de los botones de
- * su zona (séptima ronda): `sm` en las cabeceras, como «Exportar» y «Más», y `md`
- * en los vacíos, como «Importar». El borde transparente iguala la altura de los
+ * su zona (séptima ronda): `sm` en la cabecera del Historial, como «Exportar» y
+ * «Más», y `md` en la de Importar (cuyos textos no bajan de 14 px, como «Empezar de
+ * nuevo») y en los vacíos, como «Importar». El borde transparente iguala la altura de los
  * botones secundarios, que llevan borde de 1 px. En móvil, «Exportar» y «Más» se
  * quedan en icono (28 px) y este conserva el texto: el padding de 5 px lo iguala. En la barra superior va el icono
  * compacto (`NuevaOperacionIcono`); la tecla N lo abre desde cualquier pantalla.
