@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './base'
+import { expect, test, type Locator, type Page } from './base'
 import { axeEstable } from './axe'
 
 // Detalle del activo (#528): gráfico con compras abiertas, compras vendidas y
@@ -12,15 +12,21 @@ import { axeEstable } from './axe'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const WALLET = '00000000-0000-4000-8000-000000000001'
 const dia = (diasAtras: number) => new Date(Date.now() - diasAtras * 86_400_000).toISOString()
+// Fechas a mediodía UTC de un día concreto de hace N meses: los lotes que deben
+// compartir grupo mensual no cambian de mes según el día ni la zona horaria.
+const mesAtras = (meses: number, diaDelMes: number) => {
+  const hoy = new Date()
+  return new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth() - meses, diaDelMes, 12)).toISOString()
+}
 
 const lots = (asset: string) => ({
   asset,
   lots: [
     { lot_id: 'lote-a', wallet_id: WALLET, wallet_name: 'Wallet sintética', wallet_color: '#3b82f6', wallet_kind: 'exchange',
-      opened_at: dia(200), quantity_original: '10', quantity_remaining: '4', price_per_unit_eur: '1', cost_basis_eur: '4',
+      opened_at: mesAtras(7, 5), quantity_original: '10', quantity_remaining: '4', price_per_unit_eur: '1', cost_basis_eur: '4',
       usd_per_eur: null, source_type: 'BUY' },
     { lot_id: 'lote-b', wallet_id: WALLET, wallet_name: 'Wallet sintética', wallet_color: '#3b82f6', wallet_kind: 'exchange',
-      opened_at: dia(190), quantity_original: '5', quantity_remaining: '5', price_per_unit_eur: '2', cost_basis_eur: '10',
+      opened_at: mesAtras(7, 15), quantity_original: '5', quantity_remaining: '5', price_per_unit_eur: '2', cost_basis_eur: '10',
       usd_per_eur: null, source_type: 'WITHDRAW', source_wallet_name: 'Wallet de origen', source_wallet_color: '#a855f7' },
     { lot_id: 'lote-c', wallet_id: WALLET, wallet_name: 'Wallet sintética', wallet_color: '#3b82f6', wallet_kind: 'exchange',
       opened_at: dia(60), quantity_original: '3', quantity_remaining: '3', price_per_unit_eur: '3', cost_basis_eur: '9',
@@ -38,8 +44,8 @@ const ventas = [
   { txId: '00000000-0000-4000-8000-0000000000a3', soldAt: dia(30), kind: 'venta', quantity: 1, priceEur: 2, proceedsEur: 2, gainLossEur: 1 },
 ]
 const sales = (asset: string) => ({
-  asset, count: ventas.length, realizedEur: 2.6, otherRealizedEur: 0, lastSaleAt: ventas[2].soldAt, firstAcquiredAt: dia(220),
-  sales: ventas, closedBuys: [{ openedAt: dia(220), quantity: 2, priceEur: 0.9 }],
+  asset, count: ventas.length, realizedEur: 2.6, otherRealizedEur: 0, lastSaleAt: ventas[2].soldAt, firstAcquiredAt: mesAtras(8, 10),
+  sales: ventas, closedBuys: [{ openedAt: mesAtras(8, 10), quantity: 2, priceEur: 0.9 }],
 })
 
 /** Configuración real con valores propios; los PUT se quedan en memoria. */
@@ -72,6 +78,17 @@ async function interceptar(page: Page) {
 }
 
 /** Abre el detalle del primer activo de la tabla y devuelve su símbolo. */
+/** Abre todos los grupos de lotes por mes. Recorre las cabeceras por posición,
+ * que no cambia al abrir un grupo (filtrar por cerradas sí cambia la lista). */
+async function abrirGrupos(grupos: Locator): Promise<void> {
+  const cabeceras = grupos.locator(':scope > li > button')
+  const total = await cabeceras.count()
+  for (let i = 0; i < total; i++) {
+    const cabecera = cabeceras.nth(i)
+    if (await cabecera.getAttribute('aria-expanded') === 'false') await cabecera.click()
+  }
+}
+
 async function abrir(page: Page, config: Record<string, string> = { grafico_marcas: 'puntos' }): Promise<string> {
   await conConfig(page, config)
   await interceptar(page)
@@ -207,7 +224,7 @@ test('regla de precios, lotes por mes, trozos unidos y el origen de los traspaso
   await expect(regla.getByText(/^Compra del /)).toBeVisible()
   const grupos = panel.getByRole('list', { name: 'Lotes abiertos por mes de compra' })
   // Abre todos los grupos y comprueba el texto del origen del lote traspasado.
-  for (const b of await grupos.getByRole('button', { expanded: false }).all()) await b.click()
+  await abrirGrupos(grupos)
   await expect(grupos.locator('tr[data-lot-id]')).toHaveCount(3)
   await expect(grupos.getByText('Traspaso desde Wallet de origen')).toBeVisible()
   await expect(grupos.getByText('(2 trozos)')).toBeVisible()
@@ -233,8 +250,8 @@ test('«Si vendo X» usa el simulador y resalta los lotes que saldrían', async 
       irpfEstimate: 0, irpf: { year: 2026, baseAntes: 0, baseDespues: 0, marginal: 0, desglose: [] }, recompra: { aviso: false, comprasRecientes: [] },
       netoEnMano: 11.99, resultadoNeto: 3.99,
       lotsConsumed: [
-        { lotId: 'lote-a', walletName: 'Wallet sintética', openedAt: dia(200), qtyAvailable: 4, qtyConsumed: 4, costBasisConsumed: 4, pricePerUnit: 1, proceedsEur: 8, feeEur: 0, partial: false, gainLossEur: 4 },
-        { lotId: 'lote-b', walletName: 'Wallet sintética', openedAt: dia(190), qtyAvailable: 5, qtyConsumed: 2, costBasisConsumed: 4, pricePerUnit: 2, proceedsEur: 4, feeEur: 0, partial: true, gainLossEur: 0 },
+        { lotId: 'lote-a', walletName: 'Wallet sintética', openedAt: mesAtras(7, 5), qtyAvailable: 4, qtyConsumed: 4, costBasisConsumed: 4, pricePerUnit: 1, proceedsEur: 8, feeEur: 0, partial: false, gainLossEur: 4 },
+        { lotId: 'lote-b', walletName: 'Wallet sintética', openedAt: mesAtras(7, 15), qtyAvailable: 5, qtyConsumed: 2, costBasisConsumed: 4, pricePerUnit: 2, proceedsEur: 4, feeEur: 0, partial: true, gainLossEur: 0 },
       ],
     } })
   })
@@ -272,7 +289,7 @@ for (const theme of ['dark', 'light'] as const) {
     await abrir(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     const grupos = page.getByRole('list', { name: 'Lotes abiertos por mes de compra' })
-    for (const b of await grupos.getByRole('button', { expanded: false }).all()) await b.click()
+    await abrirGrupos(grupos)
     await page.mouse.move(0, 0)
     const { violations } = await (await axeEstable(page)).include('[role="dialog"]').withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

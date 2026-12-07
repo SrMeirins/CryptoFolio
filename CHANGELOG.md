@@ -9,6 +9,68 @@ y el proyecto usa [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-07
+
+### Añadido
+
+#### Importar
+
+- Copia de seguridad cifrada antes de importar, activada por defecto. Si la copia falla, no se importa nada; sin copias configuradas, se avisa y se sigue. Se activa o desactiva en «Más opciones» o en Ajustes, Datos (#550).
+- Registro de la importación descargable al terminar (o si falla), en texto plano y sin importes, direcciones, hashes ni nombres de archivo (#550).
+- Recordatorio en la campana para volver a importar pasados 7, 14, 30 (por defecto), 60 o 90 días desde la última importación, o nunca. Se silencia y se descarta como cualquier aviso y se configura también en Ajustes, Datos (#550).
+- Guía de exportación con pasos cortos y esquemas propios, plegada por exchange y sin capturas de terceros (#549).
+
+#### Nueva operación
+
+- Acceso desde un «+» morado en la barra superior, el botón «Nueva operación» de las cabeceras de Historial e Importar y el atajo N en cualquier pantalla (#551).
+- Paso 1 con los tipos en tarjetas con icono y nombre, buscador, filtros por grupo (compras, ventas, movimientos e ingresos) y los usados hace poco, con los nombres fiscales de Historial (#551).
+- Resumen en vivo con el efecto en la cartera y la ganancia o pérdida estimada, calculada con el mismo FIFO global que al guardar, incluida la comisión de red de un traspaso o una retirada y el coste del lote de un depósito o una compra con EUR (#551, #676).
+- Selector de activo con búsqueda por símbolo y nombre (en las salidas, solo los activos con saldo en la wallet de origen); «Otro activo» para un símbolo nuevo (#551).
+- Búsqueda en el catálogo de CoinGecko de un activo que no está en tu lista, con una sola consulta, mostrando símbolo, nombre e identificador para distinguir los símbolos repetidos; el activo se registra solo al guardar la operación y su precio se busca por ese identificador (#677).
+- «Traspaso» entre dos wallets propias, con origen, destino distinto del origen, la cantidad y la comisión de red opcional; se guarda igual que los traspasos importados y el FIFO mueve los lotes con su coste y su fecha (#676).
+- Ayudas para rellenar: wallets con búsqueda y saldo, botón «Máx.», precio del día con su estado (consultando, obtenido con fuente y día, sin precio o introducido a mano), «Usar total», «Ahora» en la fecha, un pie que dice qué falta y las últimas wallets y comisión de cada tipo recordadas (#551).
+- El hash de la transacción se guarda y se valida (#551).
+
+### Cambiado
+
+#### Importar
+
+- La cabecera sigue el paso del asistente. El estado de las importaciones da por exchange un resumen («Al día», «Faltan N meses» o «Reimportar») y una rejilla de meses con leyenda; huecos, retiradas y cuentas van en un detalle plegable (#549).
+- El historial dice en cada archivo el exchange, la fecha, las operaciones nuevas y repetidas y si no aportó nada; su detalle trae el periodo, el desglose y «Deshacer importación», con aviso de lo borrado y estado vacío propio (#549).
+- Ningún texto informativo baja de 14 px; fechas legibles en la revisión, «operaciones» y «repetidas» en toda la pestaña y guía sin flechas ni jerga (#549).
+
+#### Nueva operación
+
+- Diálogo rehecho: formulario en filas de dos (activo y cantidad, origen y destino), mismo orden de campos en todos los tipos, «Más datos» plegado, alto fijo sin saltos entre pasos y resumen con las cifras clave grandes y el detalle plegado (#551).
+- Cada tipo pide solo los datos que se guardan: fuera el campo «Exchange» y el precio por unidad donde el motor valora a mercado; el depósito y la retirada de EUR piden el importe (#551).
+- «Retirada» pide la wallet de destino, con «Wallet externa» como opción; «Transferencia entre subcuentas» queda solo para editar las que crea el importador (#676).
+- Cerrar con algo escrito pide confirmar el descarte (#551).
+- El aviso de saldo insuficiente va junto a la cantidad, con los lotes en la fecha de la operación, y no impide guardar (#551).
+- En móvil, el resumen es una barra de una línea que se despliega, el pie dice cuántos campos faltan y hay objetivos táctiles de 44 px y textos de 14 px como mínimo (#551).
+- El precio del día es por unidad y del día UTC, como en el cálculo; las wallets se ordenan por saldo y las vacías se atenúan; la fecha va en horas y minutos; los campos tienen más contraste en tema claro (#551).
+- La pantalla final muestra el efecto de la operación guardada, con «Ver en Historial» (#551).
+- Campos obligatorios con asterisco y la palabra «obligatorio»; el catálogo de tipos recupera sus tildes y dice «Comisión» donde decía «Fee» (#551).
+
+#### General
+
+- Todos los iconos de la barra superior comparten una caja de 32 px, alineada con el indicador de estado (#551).
+- El servidor rechaza cantidades que no sean mayores que cero, fechas no válidas, símbolos de activo con caracteres raros y la salida de un activo que no existe en la cartera (#551).
+- La consulta del precio de un día devuelve la fuente y `null` cuando no hay precio, en lugar de 0 (#551).
+
+### Corregido
+
+- La vista previa de una operación ya no escribe nada en la base de datos; antes podía registrar símbolos desconocidos (#551).
+- La vista previa de una edición coincide con lo que se guarda, también al asignar destino a una retirada importada pendiente (#551).
+- Una compra o venta con EUR sin precio del día ni importe ya no se guarda con coste o ingreso 0: se pide el importe (#551).
+- La compra con cripto comprueba que el activo entregado existe en la cartera (#551).
+- Un activo elegido en el catálogo completa el identificador de CoinGecko de un símbolo que no lo tenía, en la misma transacción que la operación (#551).
+- Al editar una permuta, el saldo cuenta lo entregado por la operación original (#551).
+- Si falla el guardado, el mensaje dice si se guardó algo y ofrece «Reintentar»; un depósito de EUR ya no muestra un precio del día (#551).
+- El depósito y la retirada de EUR ya se pueden guardar; antes el servidor los rechazaba (#551).
+- La pantalla final ya no muestra un doble signo en las pérdidas (#551).
+- Importar: el aviso de error al cargar las importaciones ya no queda dentro del botón de la cabecera (#551).
+- Pantalla completa de la evolución: Escape la cierra aunque esté abierto el globo de ayuda del botón (#551).
+
 ## [1.1.0] - 2026-12-02
 
 ### Añadido
@@ -398,7 +460,8 @@ No se edita este fichero a mano. Al cerrar la release, `/cerrar-epica` ejecuta
 `node scripts/changelog/juntar.mjs <version> <fecha>`, que añade la sección `## [X.Y.Z] - YYYY-MM-DD`
 encima de la anterior y actualiza los enlaces del pie; después se borran los fragmentos con `git rm`.
 
-[Unreleased]: https://github.com/SrMeirins/CryptoFolio/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/SrMeirins/CryptoFolio/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/SrMeirins/CryptoFolio/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/SrMeirins/CryptoFolio/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/SrMeirins/CryptoFolio/compare/v0.0.14...v1.0.0
 [0.0.2]: https://github.com/SrMeirins/CryptoFolio/compare/v0.0.1...v0.0.2
