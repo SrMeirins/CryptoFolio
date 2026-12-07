@@ -33,11 +33,13 @@ describe('simularEfecto: turno único y tope total (#551)', () => {
 
   it('descarta la simulación que esperaba turno cuando llega otra más reciente', async () => {
     const { simularEfecto, SimulacionSustituida } = await import('./simulacion');
-    const lenta = simularEfecto(async client => { await client.query('SELECT pg_sleep(0.3)'); throw new Error('fin lenta'); });
-    const intermedia = simularEfecto(async () => { throw new Error('no debería ejecutarse'); });
-    const ultima = simularEfecto(async () => { throw new Error('fin ultima'); });
-    await expect(lenta).rejects.toThrow('fin lenta');
-    await expect(intermedia).rejects.toBeInstanceOf(SimulacionSustituida);
-    await expect(ultima).rejects.toThrow('fin ultima');
+    // Cada aserción se engancha al crear su promesa: la intermedia se rechaza en cuanto llega la
+    // última, y sin manejador ya puesto vitest lo cuenta como rechazo no capturado.
+    const lenta = expect(simularEfecto(async client => { await client.query('SELECT pg_sleep(0.3)'); throw new Error('fin lenta'); }))
+      .rejects.toThrow('fin lenta');
+    const intermedia = expect(simularEfecto(async () => { throw new Error('no debería ejecutarse'); }))
+      .rejects.toBeInstanceOf(SimulacionSustituida);
+    const ultima = expect(simularEfecto(async () => { throw new Error('fin ultima'); })).rejects.toThrow('fin ultima');
+    await Promise.all([lenta, intermedia, ultima]);
   });
 });
