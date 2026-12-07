@@ -3,7 +3,7 @@ import { X, CheckCircle, History } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import type { WizardResult } from './OperationWizard'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { conSigno, construirResumen, MUEVE_LOTES, type Tono } from './nuevaOperacion/resumenVivo'
+import { conSigno, construirResumen, MUEVE_LOTES, type Tono } from './nuevaOperacion/resumenVivoLogic'
 import { Button, iconButtonClasses } from './ui'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { Skeleton } from '../ui'
-import type { Resumen, Tono } from './resumenVivo'
+import type { Resumen, Tono } from './resumenVivoLogic'
 import { TACTIL } from './estilos'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }

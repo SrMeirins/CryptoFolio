@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ManualTxPreview, OperationType } from '../../api/portfolio'
-import { avisoSaldo, construirResumen } from './resumenVivo'
+import { avisoSaldo, construirResumen } from './resumenVivoLogic'
 
 const tipo = (id: string, fifoEffect: string, fiscalTreatment: string, badge = 'Etiqueta'): OperationType => ({
   id, category: 'X', label: id, description: '', helper: '', fiscalHelper: '', fiscalTreatment, fifoEffect, fields: [], badge, badgeColor: 'gray',

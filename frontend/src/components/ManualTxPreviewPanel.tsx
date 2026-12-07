@@ -3,7 +3,7 @@ import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import { type WizardResult } from './OperationWizard'
 import { formatAmount, formatEur, formatPrice, pnlColor } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { conSigno, construirResumen, MUEVE_LOTES } from './nuevaOperacion/resumenVivo'
+import { conSigno, construirResumen, MUEVE_LOTES } from './nuevaOperacion/resumenVivoLogic'
 import { getAppTimezone } from '../constants/timezone'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES')
