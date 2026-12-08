@@ -33,13 +33,14 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
   `NO_OPEN=1` evita que se abra el navegador del sistema. `make env` toma un bloqueo y no repite los puertos de los `.env.dev` de otros worktrees. El `.env.dev` del worktree fija el proyecto para el resto de los `make`. Comprueba con `docker compose ls` que aparece `cf-wt-<N>` y que `cryptofolio` no se ha reiniciado; si algo falla, para y avisa.
 - Carga la cartera de demostración: `node scripts/demo/cargar.mjs http://127.0.0.1:<BACKEND_HOST_PORT del .env.dev>`. Nunca uses datos reales. Si falta `node_modules`, ejecuta `npm ci` en `frontend/`, y también en la raíz del worktree, que la necesita para `make lint-md`.
 - Para ver la app, siempre después de cargar la cartera, usa el navegador de Orca (`orca tab create` con la URL del frontend de tu `.env.dev`, skill `orca-cli`), nunca el del sistema.
-- Trabaja hasta dejar la PR en borrador con los tests en verde. Las tres revisiones de la fase 3 y la e2e completa de la fase 3 (paso 5) son obligatorias también en modo worker: sin ellas no se abre la PR. Las revisiones se hacen con subagentes (herramienta `Agent`), también en modo worker: no las sustituyas por una revisión propia. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
-- Al terminar, baja tu stack y borra sus datos e imágenes desde el worktree: `docker compose -f docker-compose.dev.yml --env-file .env.dev down -v --rmi local --remove-orphans`. Solo afecta a `cf-wt-<N>`.
+- Trabajas en dos tramos. Primero, hasta la PR en borrador con los tests en verde (fase 3, pasos 1 a 3): entonces devuelves `worker_done` y esperas con el stack levantado, para que el coordinador lance la fila de revisión en tu worktree. Después, cuando recibas los hallazgos con `send`, terminas la fase 3 (pasos 4 y 5) y la fase 4. No sustituyas la fila por una revisión propia. Omite el paso 2 de la fase 4 (la revisión in situ la prepara el coordinador) y no entres en la fase 5.
+- Mientras la fila revisa, no toques el worktree: ni commits, ni cambios de rama, ni reinicios del stack.
+- Al terminar el segundo tramo, baja tu stack y borra sus datos e imágenes desde el worktree: `docker compose -f docker-compose.dev.yml --env-file .env.dev down -v --rmi local --remove-orphans`. Solo afecta a `cf-wt-<N>`. Si después el autor pide cambios, vuelve a levantarlo con `make dev NO_OPEN=1` y la cartera de demostración.
 - Rama: `git fetch origin && git remote set-head origin -a && git switch -c <rama> origin/main` (`set-head` fija `origin/HEAD`, que `security-review` necesita), porque `main` está en uso en el checkout principal. Antes de terminar, deja el worktree con `git switch --detach` para que el coordinador pueda cambiar a tu rama.
 - Copias: `BACKUP_HOST_DIR_DEV="$D" make backup`, porque el `Makefile` no lee esa carpeta de `.env.dev`.
 - Prohibido en modo worker: `make dev-clean`, `make nuke`, `make demo` y cualquier regeneración de `.env.dev`. Regenerarlo sin `CRYPTOFOLIO_PROJECT` apuntaría a los datos reales del autor.
 - Prohibido en modo worker `pkill`, `killall` y matar cualquier proceso que no hayas lanzado tú: el Vite o el stack de otro worktree no es tuyo. Si el puerto de Playwright está ocupado, usa otro libre con `E2E_PORT`, no liberes el ocupado.
-- Devuelve solo el resumen final en `worker_done`.
+- Devuelve en cada `worker_done` solo el resumen de 5 líneas como máximo: al final del primer tramo, «lista para la fila de revisión» y la URL de la PR; al final del segundo, el resumen de la fase 4.
 
 ## Fase 1. Preparación
 
@@ -70,18 +71,18 @@ Si `git rev-parse --git-common-dir` devuelve algo distinto de `.git`, la sesión
 
 1. Desde la raíz: `make test-backend`, `make lint`, `make typecheck` y `make lint-md`. Desde `frontend/`: `vitest run`. Todo necesita el stack levantado salvo `lint-md` y `vitest run`.
 2. e2e solo de los specs afectados, desde `frontend/`: `BACKEND_PROXY_HOST=<host:puerto> E2E_PORT=<4200 + N de la issue> npx playwright test e2e/<fichero>.spec.ts --workers=1`. Nunca la suite completa en bucle ni solapada con `build` o `npm run dev`.
-3. **Tres revisiones obligatorias**, con subagentes en paralelo entre sí y con la e2e del paso 2. Modelo `sonnet`; `opus` si la issue tiene `area/fiscal` o `area/fifo`, o trae migración. Cada una recibe en su prompt el diff (`git diff origin/main...HEAD`) y los criterios de aceptación:
-   - **Código y lógica:** skill `code-review-and-quality`.
-   - **Seguridad:** skill `security-review`.
-   - **QA funcional:** recorre cada criterio de aceptación con Playwright contra el stack con la cartera de demostración (en modo worker, el tuyo; fuera de él, `make demo` y `make demo-datos`), nunca contra los datos reales. Si la issue no tiene interfaz, el QA es la prueba de sus criterios con los comandos o scripts que cambian.
+3. Busca secretos y datos personales en el diff: `git diff main...HEAD | grep -nE 'password=|api_key=|secret=|token=|BEGIN.*PRIVATE KEY|@gmail|/home/'`. Después, `git push -u origin HEAD` y abre la PR en borrador: `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`, con la sección «Revisiones» como «pendiente de la fila de revisión».
+4. **Fila de revisión obligatoria**, con la skill `/revisar <N> <rol>` y cuatro roles independientes: `logica` (lógica de negocio y funcionalidad), `seguridad`, `qa` y `diseno` (diseño y UX/UI, solo si el diff toca la interfaz; si no, «No aplica»).
+   - En modo worker la lanza el coordinador, un worker por rol en tu worktree: devuelve `worker_done` y espera sus hallazgos.
+   - Sin coordinador, lánzala tú con cuatro subagentes en paralelo (herramienta `Agent`), cada uno con «Ejecuta la skill /revisar <N> <rol>», contra el stack de `make demo` y `make demo-datos`.
+   - Modelo: `logica` con `opus` si la issue tiene `area/fiscal` o `area/fifo`, o trae migración, y `sonnet` si no; `seguridad` con `opus` si trae migración, y `sonnet` si no; `qa` y `diseno` con `sonnet`.
 
-   Corrige lo que encuentren o justifícalo. El resultado de cada una va en la sección «Revisiones» de la PR.
-4. Busca secretos y datos personales en el diff: `git diff main...HEAD | grep -nE 'password=|api_key=|secret=|token=|BEGIN.*PRIVATE KEY|@gmail|/home/'`.
+   Corrige todos los hallazgos, también los bajos, cada uno con su test de regresión cuando aplique, o justifica por qué no. Si corriges un hallazgo crítico o alto, el rol que lo encontró vuelve a revisar el diff nuevo. El resultado de cada rol va en la sección «Revisiones» de la PR.
 5. **e2e completa**, una vez, por turnos y nunca contra el stack del autor: en modo worker contra tu stack; fuera de él, contra el de `make demo`. Desde `frontend/`: `flock "${XDG_RUNTIME_DIR:-/tmp}/cryptofolio-e2e.lock" env BACKEND_PROXY_HOST=127.0.0.1:<BACKEND_HOST_PORT de ese stack> E2E_PORT=<4200 + N de la issue> npm run test:e2e:local`. `E2E_PORT` da a cada worktree su propio Vite: con el 4173 compartido, el primero en arrancar sirve a todos y las pruebas de otro worker golpean su backend. Si después cambia el código, se repite antes de pasar la PR a lista.
 
 ## Fase 4. PR y revisión in situ
 
-1. Antes de abrir la PR, comprueba que tienes el resultado de las tres revisiones y de la e2e completa de la fase 3; si falta alguno, vuelve a la fase 3. Después, `git push -u origin HEAD` y `gh pr create --draft --milestone <versión> --title "<Conventional Commit>" --body-file <fichero>`. El cuerpo lleva resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, una sección «Revisiones» (resultado de las tres revisiones y de la e2e completa), `Closes #N` y `Parte de #<épica>`. Sin capturas.
+1. Comprueba que tienes el resultado de los cuatro roles de la fila (o «No aplica» en `diseno`) y de la e2e completa de la fase 3; si falta alguno, vuelve a la fase 3. Después, push y actualiza el cuerpo de la PR en borrador (`gh pr edit <PR> --body-file <fichero>`): resumen, criterios de aceptación marcados, tests añadidos, documentación tocada, una sección «Revisiones» (por rol: veredicto, hallazgos y cómo se resolvió cada uno; y la e2e completa), `Closes #N` y `Parte de #<épica>`. Sin capturas.
 2. Prepara la revisión en el checkout principal: `make backup` si hay migración, `make rebuild` si cambiaron dependencias o configuración de build, y abre la app en el navegador de Orca (skill `orca-cli`) solo hasta la pantalla afectada.
 3. Entrega un resumen de 5 líneas como máximo: qué cambió, dónde mirarlo, decisiones tomadas, migración sí o no y URL de la PR. En modo worker termina aquí.
 4. Espera la revisión del autor. Cada comentario se aplica en commits nuevos de la misma rama y se vuelve a verificar.

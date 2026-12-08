@@ -61,9 +61,10 @@ El autor eligió primero trabajar de una en una y después pidió paralelizar al
 1. **Este documento**, enlazado desde la sección «Contribuir» del README.
 2. **Skill `/issue <N>`** en `.claude/skills/issue/SKILL.md`: lleva una issue desde el inicio hasta la PR revisada y fusionada.
 3. **Skill `/cerrar-epica <N>`** en `.claude/skills/cerrar-epica/SKILL.md`: cierra una épica y prepara su release.
-4. **Skill `/coordinar`** en `.claude/skills/coordinar/SKILL.md`: mantiene hasta dos workers de Orca por delante de la PR en revisión (ver «Paralelismo y consumo de tokens»).
-5. **Script `scripts/changelog/juntar.mjs`**: junta los fragmentos de `changelog.d/` en la sección de la versión.
-6. **Hitos de GitHub** por versión (`1.1.0` a `1.4.0`), con las issues de cada épica asignadas. Sirven de vista de progreso por release. (Decisión del constructor: hoy no se usan hitos; se añaden porque dan esa vista sin coste.)
+4. **Skill `/coordinar`** en `.claude/skills/coordinar/SKILL.md`: mantiene hasta dos workers de Orca por delante de la PR en revisión y lanza la fila de revisión de cada PR (ver «Paralelismo y consumo de tokens» y «Fila de revisión»).
+5. **Skill `/revisar <N> <rol>`** en `.claude/skills/revisar/SKILL.md`: revisa la PR de una issue desde un único rol, sin tocar el código.
+6. **Script `scripts/changelog/juntar.mjs`**: junta los fragmentos de `changelog.d/` en la sección de la versión.
+7. **Hitos de GitHub** por versión (`1.1.0` a `1.4.0`), con las issues de cada épica asignadas. Sirven de vista de progreso por release. (Decisión del constructor: hoy no se usan hitos; se añaden porque dan esa vista sin coste.)
 
 Las skills son públicas y no contienen datos personales: usuarios, rutas de la máquina e identificadores del tablero se leen de la configuración local o se obtienen con `gh`. Como `.gitignore` ignora hoy toda la carpeta `.claude/`, la PR inicial la cambia para versionar solo `.claude/skills/` y seguir dejando fuera `settings.local.json` y `worktrees/`.
 
@@ -76,7 +77,7 @@ Las skills son públicas y no contienen datos personales: usuarios, rutas de la 
 | 1.2.0 | Importar y Nueva operación #484 | #548, #549, #550, #551 (incluye #676 y #677) |
 | 1.3.0 | Ajustes #486 (incluye #646) | #558, #559, #560, #646, #561, #562, #563, #564, #565, #566, #567, #568, #606 |
 | 1.4.0 | Armazón y primer uso #480 | #501, #500, #503, #502, #504, #505 |
-| Sin versión | Deuda del motor de operaciones #678 y e2e #683 | #679, #680, #681, #684 y #683 |
+| 1.2.1 (parche) | Deuda del motor de operaciones #678 y e2e #683 | #679 y #683; después #681 y #680; por último #684 |
 | Fuera del plan | Escritorio #293 | Bloqueada |
 
 Criterios de orden:
@@ -115,22 +116,34 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
 
 1. `vitest run`, tests de backend, lint, typecheck y `make lint-md`.
 2. e2e solo de los specs afectados, con `--workers=1`, en cada ronda de cambios.
-3. **Tres revisiones obligatorias**, también en modo worker, con subagentes en paralelo con la e2e de los specs afectados, contra el diff y los criterios de aceptación:
-   - código y lógica, con la skill `code-review-and-quality`;
-   - seguridad, con la skill `security-review`;
-   - QA funcional con Playwright contra el stack con la cartera de demostración, nunca contra los datos reales.
+3. Comprobación de secretos y datos personales en el diff, push y PR en borrador con la sección «Revisiones» pendiente.
+4. **Fila de revisión obligatoria** (ver «Fila de revisión»): cuatro roles independientes, lógica de negocio y funcionalidad, seguridad, QA, y diseño y UX/UI. Se corrigen todos los hallazgos, también los bajos, o se justifica por qué no, y el resultado de cada rol va en la sección «Revisiones» de la PR.
+5. **e2e completa**, una vez, después de las correcciones, por turnos (`flock`) y en un stack de demostración: el del worker o, fuera de él, el de `make demo`. Nunca contra el stack del autor. Sin la fila de revisión y esta e2e la PR no pasa a la revisión del autor.
 
-   Modelo Sonnet; Opus si la issue tiene `area/fiscal` o `area/fifo`, o trae migración. Lo que encuentren se corrige o se justifica, y el resultado va en la sección «Revisiones» de la PR.
-4. Comprobación de secretos y datos personales en el diff.
-5. **e2e completa**, una vez, por turnos (`flock`) y en un stack de demostración: el del worker o, fuera de él, el de `make demo`. Nunca contra el stack del autor. Sin las tres revisiones y esta e2e no se abre la PR.
+#### Fila de revisión
+
+Cada PR pasa por cuatro revisores independientes antes de llegar al autor. Cada uno ejecuta la skill `/revisar <N> <rol>`, en solo lectura: no edita, no hace commit y no toca el stack. Devuelve sus hallazgos con severidad (crítico, alto, medio o bajo), fichero, escenario y propuesta.
+
+| Rol | Qué revisa | Modelo |
+| --- | --- | --- |
+| `logica` | Lógica de negocio y funcionalidad: código (`code-review-and-quality`), cada criterio de aceptación con su test y, en FIFO o fiscalidad, los casos límite del motor | Opus con `area/fiscal`, `area/fifo` o migración; Sonnet si no |
+| `seguridad` | Seguridad y privacidad (`security-review`), validación en los límites y datos personales | Opus con migración; Sonnet si no |
+| `qa` | Cada criterio de aceptación contra el stack con la cartera de demostración, el camino de error y los specs afectados | Sonnet |
+| `diseno` | Diseño y UX/UI (`web-design-guidelines`), temas claro y oscuro, móvil, teclado, contraste y guía de textos. Solo si el diff toca la interfaz; si no, «No aplica» | Sonnet |
+
+- **Con `/coordinar`:** el implementador abre la PR en borrador, avisa y espera con su stack levantado. El coordinador lanza un worker de Orca por rol en el worktree de la issue, junta los hallazgos y se los envía al implementador en un único mensaje. Solo hay una fila en marcha a la vez.
+- **Sin coordinador:** la sesión de `/issue` lanza los cuatro roles como subagentes en paralelo, contra el stack de `make demo`.
+- **Segunda pasada:** si se corrige un hallazgo crítico o alto, el rol que lo encontró revisa el diff nuevo.
+
+La fila sustituye a las tres revisiones con subagentes que hacía cada worker hasta la 1.2.0. El autor la pidió como flujo fijo el 2026-12-08, para que cada rol tenga su propia sesión y su propio criterio.
 
 #### Fase 4. PR y revisión in situ (parada para el autor)
 
-1. Push de la rama y PR en borrador con:
+1. PR en borrador (abierta en la fase 3) completada con:
    - un título en Conventional Commits;
    - un resumen;
    - los criterios de aceptación marcados;
-   - la sección «Revisiones», con el resultado de las tres revisiones y de la e2e completa;
+   - la sección «Revisiones», con el resultado de cada rol de la fila y de la e2e completa;
    - los tests añadidos;
    - la documentación tocada;
    - `Closes #N` y `Parte de #<épica>`;
@@ -174,7 +187,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
 #### Nivel 1: dentro de cada issue (subagentes)
 
 - La exploración del código la hace un subagente Haiku que devuelve solo las conclusiones.
-- La revisión de código (Sonnet) se ejecuta en paralelo con la e2e de los specs afectados.
+- Sin coordinador, la fila de revisión se ejecuta con subagentes, en paralelo entre sí.
 - El contexto que necesita el subagente va en su prompt. No se le pide que relea lo que la sesión ya sabe.
 
 #### Nivel 2: entre issues (workers de Orca en worktrees)
@@ -182,7 +195,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
 - **Coordinador:** la sesión principal, con Opus.
   - Elige las issues que pueden ir a la vez, lanza los workers con la skill `orchestration` y se queda esperando su aviso de fin, sin consultarlos en bucle.
   - No lee código. Recibe del worker un resumen corto y el enlace de la PR.
-- **Workers:** como máximo dos a la vez.
+- **Workers implementadores:** como máximo dos a la vez, más la fila de revisión de una sola PR (hasta cuatro revisores en el worktree de esa issue).
   - Cada uno trabaja en su worktree con su propio stack Docker, con la cartera de demostración y nunca con los datos reales. El stack se aísla en cuatro puntos:
     - un `COMPOSE_PROJECT_NAME` propio (`cf-wt-<N>`);
     - puertos libres, que asigna `make env` con un bloqueo (`flock`) y sin repetir los ya reservados en los `.env.dev` de otros worktrees;
@@ -191,7 +204,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
 
     La receta exacta está en la skill `/issue`, en su modo worker.
   - Arranca con `make dev NO_OPEN=1` (no abre el navegador del sistema) y enseña la app con el navegador de Orca, siempre después de cargar la cartera de demostración.
-  - Ejecuta `/issue <N>` hasta dejar la PR en borrador, con los tests en verde, las tres revisiones y la e2e completa en su stack.
+  - Ejecuta `/issue <N>` hasta dejar la PR en borrador con los tests en verde, espera la fila de revisión, corrige sus hallazgos y pasa la e2e completa en su stack.
   - Al terminar baja su stack y borra sus volúmenes.
 - **Modelo del worker:** Sonnet por defecto. Opus cuando la issue toca fiscalidad, FIFO o migraciones (etiquetas `area/fiscal` o `area/fifo`, o una migración prevista).
 - **Qué issues pueden ir a la vez:**
