@@ -5,8 +5,9 @@ import { excelBuffer } from './excelExport';
 import { construirExport } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
-// Excel del ejercicio (#547): el libro generado se vuelve a leer en streaming,
-// que pasa por unzipper (override 0.12.5 por GHSA-2756-j7rr-9464). Datos sintéticos.
+// Excel del ejercicio (#547): el libro generado se vuelve a leer con el lector en
+// streaming de exceljs, el único que usa unzipper (override 0.12.5 por
+// GHSA-2756-j7rr-9464); `wb.xlsx.read` usaría JSZip. Datos sintéticos.
 const ev: EventoFiscal = {
   fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'SELL', activoTransmitido: 'AAA', activoRecibido: 'EUR',
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
@@ -20,12 +21,21 @@ describe('excelExport', () => {
     const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const buf = await excelBuffer(d, ['resumen', 'operaciones']);
 
-    const wb = new ExcelJS.Workbook();
-    await wb.xlsx.read(Readable.from(buf));
+    const hojas: string[] = [];
+    const textos: string[] = [];
+    const filas: unknown[][] = [];
+    const lector = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(buf), {});
+    for await (const hoja of lector) {
+      hojas.push((hoja as unknown as { name: string }).name);
+      for await (const fila of hoja) {
+        const valores = (fila.values as unknown[]).slice(1);
+        filas.push(valores);
+        textos.push(...valores.filter((v): v is string => typeof v === 'string'));
+      }
+    }
 
-    expect(wb.worksheets).toHaveLength(2);
-    expect(wb.worksheets[0].getCell('B2').value).toBe(50);
-    const textos = wb.worksheets[1].getSheetValues().flat().filter((v): v is string => typeof v === 'string');
+    expect(hojas).toHaveLength(2);
+    expect(filas.find(f => f[0] === 'Ganancias patrimoniales')?.[1]).toBe(50);
     expect(textos).toContain(`'=HIPERVINCULO("x")`);
     expect(textos.some(t => t.startsWith('='))).toBe(false);
   });
