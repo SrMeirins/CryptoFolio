@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { axeEstable } from './axe'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Planificar con plan de ventas (#546): colchón con su composición, añadir
 // sugerencias (botón y tecla A), venta libre, barra fija con el efecto
@@ -22,6 +23,7 @@ interface Simulado { ventas: { asset: string; walletId: string; cantidad: number
 async function preparar(page: Page, opciones: { avisos?: object[]; planGuardado?: object[] } = {}) {
   const escrituras: { metodo: string; url: string; cuerpo: unknown }[] = []
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await sinPreciosEnVivo(page)
   await page.route('**/api/prices/live', r => r.fulfill({ json: { AAA: 100, BBB: 50 } }))
   await page.route('**/api/fiscal/planificador', r => r.fulfill({ json: {
     year: 2026, netoAnio: -800, rendimientosAnio: 0, cuotaActual: 0, colchon: 1_200, pendienteVigente: 600, caducanEsteAnio: 150,

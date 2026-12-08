@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 import { axeEstable } from './axe'
 
 // Saldos residuales (#530): un solo nombre, fichas compactas sin «0,00 €»,
@@ -17,7 +18,7 @@ async function preparar(page: Page) {
   test.skip(posiciones.length === 0, 'Sin posiciones abiertas')
   // Precio sintético pequeño para todo y sin WebSocket: valores conocidos y deterministas.
   await page.route('**/api/prices/live', route => route.fulfill({ json: Object.fromEntries(posiciones.map(p => [p.asset, 1e-10])) }))
-  await page.routeWebSocket(/.*/, () => { /* sin conexión */ })
+  await sinPreciosEnVivo(page)
   await page.route('**/api/settings/config', async route => {
     if (route.request().method() === 'PUT') {
       const { key, value } = route.request().postDataJSON() as { key: string; value: string }

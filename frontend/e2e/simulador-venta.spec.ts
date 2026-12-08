@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './base'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 import { axeEstable } from './axe'
 
 // Simulador de venta (#529): «Qué vendes» y «Qué recibes» con la cascada que
@@ -46,7 +47,7 @@ async function preparar(page: Page) {
   // Precio en vivo sintético (sin mercado en CI): 2 € para todo.
   await page.route('**/api/prices/live', route => route.fulfill({ json: Object.fromEntries(posiciones.map(p => [p.asset, 2])) }))
   // Sin el WebSocket de precios: el precio sintético no se sustituye por el real.
-  await page.routeWebSocket(/.*/, () => { /* sin conexión */ })
+  await sinPreciosEnVivo(page)
   await page.route('**/api/v1/fifo/lots/*', route => {
     const asset = decodeURIComponent(new URL(route.request().url()).pathname.split('/').pop()!)
     return route.fulfill({ json: { asset, lots: [

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './base'
 import { axeEstable } from './axe'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Cabecera de Portfolio (#525): valor grande con coste y 24 h, tira de
 // métricas (P&L que filtra, recuperar el coste, mayor posición que abre su
@@ -16,6 +17,7 @@ async function preparar(page: Page) {
   test.skip(lotes.length === 0, 'Sin posiciones en estos datos')
   const escrituras: { key: string; value: string }[] = []
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await sinPreciosEnVivo(page)
   await page.route('**/api/prices/live', r => r.fulfill({ json: Object.fromEntries([...new Set(lotes.map(l => l.asset))].map(a => [a, 10])) }))
   await page.route('**/api/fifo/fiat-balances', r => r.fulfill({ json: [] }))
   await page.route('**/api/settings/config', async r => {
