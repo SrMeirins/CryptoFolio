@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { excelBuffer } from './excelExport';
-import { construirExport } from './datosExport';
+import { construirExport, TITULO_SECCION } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
 // Excel del ejercicio (#547): el libro generado se vuelve a leer con el lector en
@@ -34,7 +34,7 @@ describe('excelExport', () => {
       }
     }
 
-    expect(hojas).toHaveLength(2);
+    expect(hojas).toEqual([TITULO_SECCION.resumen, TITULO_SECCION.operaciones]);
     expect(filas.find(f => f[0] === 'Ganancias patrimoniales')?.[1]).toBe(50);
     expect(textos).toContain(`'=HIPERVINCULO("x")`);
     expect(textos.some(t => t.startsWith('='))).toBe(false);
