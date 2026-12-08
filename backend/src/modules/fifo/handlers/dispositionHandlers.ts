@@ -188,9 +188,10 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
   // (ver parser Bitvavo/Binance), así que aquí solo consumimos y contabilizamos el G/P.
   // Con el criterio «Sumar al coste» (#532) y destino propio registrado, la
   // comisión no es transmisión: sus unidades salen sin efecto fiscal y su coste
-  // pasa a las unidades que llegan.
+  // pasa a las unidades que llegan. La transferencia interna sigue el mismo
+  // criterio (#679): su `amount` también es lo que llega al destino.
   let extraCostEur = 0;
-  if (tx.operation_type === 'WITHDRAW' && tx.fee_asset === tx.asset && tx.fee_amount) {
+  if (tx.fee_asset === tx.asset && tx.fee_amount) {
     const alCoste = opciones?.comisionRed === 'coste' && tx.destination_wallet_id !== opciones.walletExterna;
     if (alCoste) {
       const fee = await consumeWithoutEffect(client, tx.id, tx.asset, tx.wallet_id, tx.fee_amount, tx.timestamp);
@@ -204,6 +205,12 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
       await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
       await marcarValoracion(client, tx.id, tx.asset, fee.diario ? 'diario' : 'momento');
     }
+  } else if (tx.operation_type === 'TRANSFER_INTERNAL' && tx.fee_asset && tx.fee_amount && !FIAT_NO_LOT.has(tx.fee_asset)) {
+    // Comisión de una transferencia interna en otro activo (#679): entregar ese
+    // activo es una transmisión propia, como en processFee, con cualquier criterio.
+    const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+    await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, tx.fee_amount * fee.precio, tx.timestamp, result, client);
+    await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
   }
 
   // Traslado sin efecto fiscal: el lote conserva su fecha de adquisición (#174, #476).
