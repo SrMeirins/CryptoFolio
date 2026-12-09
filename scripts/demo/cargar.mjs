@@ -2,11 +2,11 @@
 // Carga la cartera de demostración en un backend (versión 1.0): descarga los
 // cierres diarios públicos en EUR de Binance (sin clave; no se envía nada del
 // usuario), genera con ellos el CSV sintético de scripts/demo/cartera.mjs, lo
-// importa y lanza el FIFO. Pensado para el stack
+// importa, da de alta los traspasos sintéticos y lanza el FIFO. Pensado para el stack
 // de `make demo`: se niega a cargar en un backend que ya tenga operaciones,
 // para no mezclar nunca la demo con datos reales.
 // Uso: node scripts/demo/cargar.mjs http://127.0.0.1:<puerto del backend demo>
-import { generarCartera } from './cartera.mjs'
+import { generarCartera, TRASPASOS } from './cartera.mjs'
 
 const base = (process.argv[2] ?? '').replace(/\/$/, '')
 if (!/^https?:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base)) {
@@ -60,6 +60,21 @@ if (importacion?.errors?.length) {
   console.error(`La importación excluyó filas:\n${importacion.errors.join('\n')}`)
   process.exit(1)
 }
+// Traspasos sintéticos (#681): altas manuales en las wallets de sistema.
+const wallets = await pedir('/api/wallets')
+const idDe = nombre => {
+  const w = wallets.find(x => x.name === nombre)
+  if (!w) throw new Error(`Falta la wallet de sistema ${nombre}`)
+  return w.id
+}
+for (const { origen, destino, ...op } of TRASPASOS) {
+  await pedir('/api/transactions/manual', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...op, wallet_id: idDe(origen), ...(destino ? { destinationWalletId: idDe(destino) } : {}) }),
+  })
+}
+
 const tras = await pedir('/api/transactions?limit=1')
 console.log(`Importadas ${tras.total} operaciones de la cartera de demostración.`)
 await pedir('/api/fifo/run', { method: 'POST' })

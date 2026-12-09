@@ -121,6 +121,14 @@ export function generarCartera({ semilla = 2026, meses = 46, inicio = Date.UTC(2
 
     // Una retirada al banco a mitad del periodo.
     if (i === 24) fila(dia(20, 12), 'Spot', 'Fiat Withdraw', 'EUR', '-750.00')
+
+    // Una retirada de cripto sin destino conocido (#681): queda pendiente de
+    // asignar y sus lotes siguen en Spot. No consume aleatorios, así que el
+    // resto del CSV no cambia.
+    if (i === 45 && saldo.LINK >= 2) {
+      fila(dia(20, 12), 'Spot', 'Withdraw', 'LINK', '-2.000')
+      saldo.LINK -= 2
+    }
   }
 
   // En orden cronológico, como el historial de Binance. El orden es estable: las
@@ -130,3 +138,27 @@ export function generarCartera({ semilla = 2026, meses = 46, inicio = Date.UTC(2
     .map(x => x.f)
   return [CABECERA, ...ordenadas].join('\n') + '\n'
 }
+
+/**
+ * Traspasos sintéticos (#681) que cargar.mjs da de alta a mano tras importar el
+ * CSV, para ejercitar el motor: retiradas con destino propio y externo, una
+ * transferencia interna con comisión y los depósitos de cripto de la llegada
+ * de cada traspaso entre exchanges, que el motor empareja con su retirada y no
+ * abren lote. Solo tocan BTC, LINK y DOT en septiembre y octubre de 2026, que
+ * no tienen ventas ni staking: el resto del FIFO de la demo no cambia.
+ * `origen` y `destino` son nombres de wallet; `destinoExterno`, «Wallets externas».
+ */
+export const TRASPASOS = [
+  { operationType: 'WITHDRAW', timestamp: '2026-09-10T10:00:00Z', asset: 'BTC', amount: 0.01, feeAsset: 'BTC', feeAmount: 0.00002,
+    origen: 'Binance Spot', destino: 'Bitvavo', notes: 'Demo: traspaso de Binance a Bitvavo' },
+  { operationType: 'DEPOSIT_CRYPTO', timestamp: '2026-09-10T10:25:00Z', asset: 'BTC', amount: 0.01,
+    origen: 'Bitvavo', notes: 'Demo: llegada del traspaso, emparejada con su retirada' },
+  { operationType: 'TRANSFER_INTERNAL', timestamp: '2026-09-15T08:00:00Z', asset: 'LINK', amount: 10, feeAsset: 'LINK', feeAmount: 0.05,
+    origen: 'Binance Spot', destino: 'Binance Funding', notes: 'Demo: transferencia interna con comisión' },
+  { operationType: 'WITHDRAW', timestamp: '2026-10-05T09:00:00Z', asset: 'BTC', amount: 0.004, feeAsset: 'BTC', feeAmount: 0.00001,
+    origen: 'Bitvavo', destino: 'Binance Spot', notes: 'Demo: traspaso de vuelta de Bitvavo a Binance' },
+  { operationType: 'DEPOSIT_CRYPTO', timestamp: '2026-10-05T09:40:00Z', asset: 'BTC', amount: 0.004,
+    origen: 'Binance Spot', notes: 'Demo: llegada del traspaso, emparejada con su retirada' },
+  { operationType: 'WITHDRAW', timestamp: '2026-10-12T16:00:00Z', asset: 'DOT', amount: 5, feeAsset: 'DOT', feeAmount: 0.1,
+    origen: 'Binance Spot', destinoExterno: true, notes: 'Demo: retirada a una wallet externa' },
+]
