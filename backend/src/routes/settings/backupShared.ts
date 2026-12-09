@@ -36,7 +36,7 @@ export function sendBackupError(res: Response, err: unknown, context: string): v
 
 /** Restaura una copia ya abierta (con su estado previo) y recalcula el FIFO. */
 export async function restoreAndRecalc(opened: OpenedBackup) {
-  const { snapshotId } = await db.transaction(client => restoreBackup(client, opened.data));
+  const { snapshotId } = await db.transaction(client => restoreBackup(client, opened.data, opened.schema));
   const fifo = await runFifoEngine().catch(() => null);
   return { restored: opened.counts, snapshotId, fifo: fifo !== null };
 }

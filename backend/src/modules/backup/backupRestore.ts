@@ -133,8 +133,16 @@ async function mergeByIdOrName(client: PoolClient, table: 'networks' | 'wallets'
   return { map, matched };
 }
 
-/** Sustituye los datos por los de la copia, dentro de la transacción de `client`. */
-export async function replaceData(client: PoolClient, partial: Partial<BackupData>): Promise<void> {
+// Primera versión de datos con las retiradas manuales sin destino ya marcadas como
+// pendientes (migración 033, #680).
+const SCHEMA_RETIRADAS_PENDIENTES = 33;
+
+/**
+ * Sustituye los datos por los de la copia, dentro de la transacción de `client`.
+ * `schema`: la versión de datos de la copia; si es anterior a la 033, se aplica
+ * tras restaurar la misma marca que la migración (#680).
+ */
+export async function replaceData(client: PoolClient, partial: Partial<BackupData>, schema: number = BACKUP_SCHEMA): Promise<void> {
   // Una copia previa de una versión anterior puede no tener las tablas nuevas.
   const data = dropRetiredColumns(Object.fromEntries(BACKUP_TABLE_NAMES.map(t => [t, partial[t] ?? []])) as BackupData);
   checkColumns(data, await tableColumns(client));
@@ -163,6 +171,12 @@ export async function replaceData(client: PoolClient, partial: Partial<BackupDat
     plan_ventas: remap(data.plan_ventas, ['wallet_id'], wallets.map),
   };
   for (const t of INSERT_ORDER) await insertRows(client, t, rows[t] ?? data[t]);
+  if (schema < SCHEMA_RETIRADAS_PENDIENTES) {
+    await client.query(
+      `UPDATE transactions SET destination_pending = TRUE, updated_at = NOW()
+       WHERE operation_type = 'WITHDRAW' AND manually_added = TRUE
+         AND destination_wallet_id IS NULL AND destination_pending = FALSE`);
+  }
 }
 
 export interface SnapshotInfo { id: string; created_at: string; schema: number; counts: BackupCounts }
@@ -188,17 +202,17 @@ export async function listSnapshots(client: Queryable): Promise<SnapshotInfo[]> 
 }
 
 /** Restaura una copia: guarda el estado actual y sustituye los datos. */
-export async function restoreBackup(client: PoolClient, data: BackupData): Promise<{ snapshotId: string }> {
+export async function restoreBackup(client: PoolClient, data: BackupData, schema: number = BACKUP_SCHEMA): Promise<{ snapshotId: string }> {
   const snapshotId = await saveSnapshot(client);
-  await replaceData(client, data);
+  await replaceData(client, data, schema);
   return { snapshotId };
 }
 
 /** Vuelve al estado de una copia previa y la retira. Devuelve false si no existe. */
 export async function revertSnapshot(client: PoolClient, id: string): Promise<boolean> {
-  const { rows } = await client.query<{ data: Partial<BackupData> }>('SELECT data FROM backup_snapshots WHERE id = $1', [id]);
+  const { rows } = await client.query<{ data: Partial<BackupData>; schema: number }>('SELECT data, schema FROM backup_snapshots WHERE id = $1', [id]);
   if (!rows[0]) return false;
-  await replaceData(client, rows[0].data);
+  await replaceData(client, rows[0].data, rows[0].schema);
   await client.query('DELETE FROM backup_snapshots WHERE id = $1', [id]);
   return true;
 }
