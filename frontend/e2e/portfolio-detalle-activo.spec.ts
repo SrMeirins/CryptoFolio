@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from './base'
 import { axeEstable } from './axe'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Detalle del activo (#528): gráfico con compras abiertas, compras vendidas y
 // ventas (puntos o banderas, también desde Ajustes), zoom con rueda, arrastre
@@ -174,6 +175,7 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
     return route.fulfill({ json: { days: 240, closes } })
   })
   // Sin precio en vivo: si llegara tarde, la escala vertical cambiaría con la curva ya medida.
+  await sinPreciosEnVivo(page)
   await page.route('**/api/prices/live', route => route.fulfill({ json: {} }))
   await page.goto('/portfolio')
   await page.getByRole('radio', { name: 'Por activo' }).click()

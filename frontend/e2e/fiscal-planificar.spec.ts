@@ -12,10 +12,10 @@ import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 const LOTES = [
-  // AAA: pérdida latente (comprado a 300, vale 100). BBB: ganancia latente (comprado a 10, vale 50).
-  { asset: 'AAA', walletId: 'w1', walletName: 'Exchange Uno', walletColor: '#888888', walletKind: 'exchange', openedAt: '2025-01-01T00:00:00.000Z', quantity: 10, unitCost: 300 },
-  { asset: 'AAA', walletId: 'w2', walletName: 'Llavero Dos', walletColor: '#777777', walletKind: 'hardware', openedAt: '2025-02-01T00:00:00.000Z', quantity: 4, unitCost: 300 },
-  { asset: 'BBB', walletId: 'w1', walletName: 'Exchange Uno', walletColor: '#888888', walletKind: 'exchange', openedAt: '2025-03-01T00:00:00.000Z', quantity: 20, unitCost: 10 },
+  // SINA: pérdida latente (comprado a 300, vale 100). SINB: ganancia latente (comprado a 10, vale 50).
+  { asset: 'SINA', walletId: 'w1', walletName: 'Exchange Uno', walletColor: '#888888', walletKind: 'exchange', openedAt: '2025-01-01T00:00:00.000Z', quantity: 10, unitCost: 300 },
+  { asset: 'SINA', walletId: 'w2', walletName: 'Llavero Dos', walletColor: '#777777', walletKind: 'hardware', openedAt: '2025-02-01T00:00:00.000Z', quantity: 4, unitCost: 300 },
+  { asset: 'SINB', walletId: 'w1', walletName: 'Exchange Uno', walletColor: '#888888', walletKind: 'exchange', openedAt: '2025-03-01T00:00:00.000Z', quantity: 20, unitCost: 10 },
 ]
 
 interface Simulado { ventas: { asset: string; walletId: string; cantidad: number; precioEur: number }[]; comisionPct: number }
@@ -24,7 +24,7 @@ async function preparar(page: Page, opciones: { avisos?: object[]; planGuardado?
   const escrituras: { metodo: string; url: string; cuerpo: unknown }[] = []
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await sinPreciosEnVivo(page)
-  await page.route('**/api/prices/live', r => r.fulfill({ json: { AAA: 100, BBB: 50 } }))
+  await page.route('**/api/prices/live', r => r.fulfill({ json: { SINA: 100, SINB: 50 } }))
   await page.route('**/api/fiscal/planificador', r => r.fulfill({ json: {
     year: 2026, netoAnio: -800, rendimientosAnio: 0, cuotaActual: 0, colchon: 1_200, pendienteVigente: 600, caducanEsteAnio: 150,
     comprasRecientes: {}, lotes: LOTES,
@@ -98,7 +98,7 @@ test('añadir una sugerencia la guarda y la barra muestra el efecto conjunto', a
   await expect(barra(page)).toContainText('Tu plan: 1 venta')
   await expect(barra(page)).toContainText(/Cuota\s*de 0,00\s€ a 0,00\s€/)
   await expect.poll(() => escrituras.filter(e => e.url === '/api/fiscal/plan').length).toBe(1)
-  expect(escrituras[0].cuerpo).toMatchObject({ ventas: [{ asset: 'AAA', walletId: 'w1', precioEur: null }] })
+  expect(escrituras[0].cuerpo).toMatchObject({ ventas: [{ asset: 'SINA', walletId: 'w1', precioEur: null }] })
 })
 
 test('teclado: A añade la sugerencia enfocada, P abre el plan y Supr quita con Deshacer', async ({ page }) => {
@@ -111,7 +111,7 @@ test('teclado: A añade la sugerencia enfocada, P abre el plan y Supr quita con 
   await page.keyboard.press('p')
   const tabla = barra(page).getByRole('table')
   await expect(tabla.getByRole('row')).toHaveCount(2)
-  await tabla.getByRole('row', { name: /^AAA de Exchange Uno/ }).focus()
+  await tabla.getByRole('row', { name: /^SINA de Exchange Uno/ }).focus()
   await page.keyboard.press('Delete')
   await expect(barra(page)).toContainText('Vacío')
   await page.getByRole('button', { name: 'Deshacer' }).click()
@@ -124,16 +124,16 @@ test('venta libre con precio propio, editar la cantidad y ver el resultado de ca
   await barra(page).getByRole('button', { name: 'Añadir otra venta' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Añadir otra venta al plan' })
   await dialogo.getByRole('button', { name: 'Activo' }).click()
-  await page.getByRole('option', { name: /^BBB/ }).click()
+  await page.getByRole('option', { name: /^SINB/ }).click()
   await dialogo.getByRole('button', { name: 'Máx' }).click()
   await expect(dialogo.getByLabel('Cantidad')).toHaveValue('20')
   await dialogo.getByLabel('Precio por unidad (opcional)').fill('250')
   await dialogo.getByRole('button', { name: 'Añadir al plan' }).click()
-  // La venta libre abre el plan: 20 BBB a 250 dan +1.000 con la simulación sintética.
-  const fila = barra(page).getByRole('row', { name: /^BBB de Exchange Uno/ })
+  // La venta libre abre el plan: 20 SINB a 250 dan +1.000 con la simulación sintética.
+  const fila = barra(page).getByRole('row', { name: /^SINB de Exchange Uno/ })
   await expect(fila).toContainText('precio propio')
   await expect(fila).toContainText(/\+1\.000,00\s€/)
-  const cantidad = fila.getByRole('textbox', { name: 'Cantidad de BBB de Exchange Uno' })
+  const cantidad = fila.getByRole('textbox', { name: 'Cantidad de SINB de Exchange Uno' })
   await cantidad.fill('0.5')
   await cantidad.press('Enter')
   await expect(fila).toContainText(/\+25,00\s€/)
@@ -141,11 +141,11 @@ test('venta libre con precio propio, editar la cantidad y ver el resultado de ca
 
 test('los avisos del plan se dicen en texto', async ({ page }) => {
   await preparar(page, {
-    planGuardado: [{ asset: 'AAA', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 12, precioEur: null }],
+    planGuardado: [{ asset: 'SINA', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 12, precioEur: null }],
     avisos: [
       { tipo: 'colchon', exceso: 700, cuotaExtra: 133 },
-      { tipo: 'recompra', asset: 'AAA', compras: ['2026-10-01'] },
-      { tipo: 'saldo', asset: 'AAA', walletId: 'w1', pedido: 12, disponible: 10 },
+      { tipo: 'recompra', asset: 'SINA', compras: ['2026-10-01'] },
+      { tipo: 'saldo', asset: 'SINA', walletId: 'w1', pedido: 12, disponible: 10 },
     ],
   })
   await page.goto('/fiscal?vista=planificar')
@@ -153,26 +153,26 @@ test('los avisos del plan se dicen en texto', async ({ page }) => {
   await barra(page).getByRole('button', { name: 'Ver plan' }).click()
   const avisos = barra(page).getByRole('list', { name: 'Avisos del plan' })
   await expect(avisos).toContainText(/El plan pasa del colchón en 700,00\s€: añade 133,00\s€ de cuota\./)
-  await expect(avisos).toContainText('Vendes AAA con pérdida y lo compraste hace menos de 2 meses (1 oct 2026)')
-  await expect(avisos).toContainText('Pides 12 AAA de Exchange Uno, pero hay 10')
+  await expect(avisos).toContainText('Vendes SINA con pérdida y lo compraste hace menos de 2 meses (1 oct 2026)')
+  await expect(avisos).toContainText('Pides 12 SINA de Exchange Uno, pero hay 10')
   const r = await (await axeEstable(page)).include('section[aria-label="Tu plan de ventas"]').withTags(WCAG).analyze()
   expect(r.violations).toEqual([])
 })
 
 test('copiar el plan da una lista legible', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await preparar(page, { planGuardado: [{ asset: 'BBB', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 2, precioEur: 250 }] })
+  await preparar(page, { planGuardado: [{ asset: 'SINB', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 2, precioEur: 250 }] })
   await page.goto('/fiscal?vista=planificar')
   await expect(barra(page)).toContainText(/Ganancia\s*100,00\s€/)
   await barra(page).getByRole('button', { name: 'Copiar' }).click()
   const texto = await page.evaluate(() => navigator.clipboard.readText())
   expect(texto.split('\n')[0]).toMatch(/^Plan de fin de año 2026 \(/)
-  expect(texto).toMatch(/- Vender 2 BBB de Exchange Uno a 250,00\s€ \(precio propio\): \+100,00\s€/)
+  expect(texto).toMatch(/- Vender 2 SINB de Exchange Uno a 250,00\s€ \(precio propio\): \+100,00\s€/)
   expect(texto).toContain('Comisión estimada 0,1 %')
 })
 
 test('Ajustes: la comisión del plan se guarda en Fiscal y el plan se vacía desde Datos', async ({ page }) => {
-  const escrituras = await preparar(page, { planGuardado: [{ asset: 'BBB', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 2, precioEur: null }] })
+  const escrituras = await preparar(page, { planGuardado: [{ asset: 'SINB', walletId: 'w1', walletNombre: 'Exchange Uno', cantidad: 2, precioEur: null }] })
   await page.goto('/settings?tab=fiscal')
   const comision = page.getByRole('textbox', { name: 'Comisión estimada del plan en porcentaje' })
   await comision.fill('0,25')
