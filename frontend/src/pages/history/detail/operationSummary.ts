@@ -38,6 +38,9 @@ function verdictOf(m: OperationFigures): Verdict {
   const chips: Verdict['chips'] = m.side ? [{ text: `${m.side.label}: ${signedEur(m.side.value)}`, tone: 'tax' }] : []
   const base = { help: m.relation ?? HELP[m.kind], chips }
   if (m.kind === 'traspaso') {
+    // Llegada de un traspaso (#681): el chip solo si no abre lote, que es este caso.
+    if (m.llegada) return { ...base, tone: 'neutral', icon: 'neutral', eyebrow: 'Llega de un traspaso', value: 'Sin efecto fiscal', isText: true,
+      chips: [{ text: 'No abre lotes: los mueve la salida', tone: 'plain' }] }
     return { ...base, tone: 'neutral', icon: 'neutral', eyebrow: 'Lo traspasado', value: 'Sin efecto fiscal', isText: true }
   }
   if (m.kind === 'transmision') {
@@ -51,7 +54,9 @@ function verdictOf(m: OperationFigures): Verdict {
       tone: 'info', icon: 'income', eyebrow: 'Rendimiento: valor al recibirlo', value: byKey(m, 'coste')?.value ?? '', isText: false }
   }
   if (m.kind === 'lote') {
-    return { ...base, chips: [{ text: 'Sin resultado hasta que vendas', tone: 'plain' }, ...chips],
+    // Llegada de un traspaso con déficit en el origen (#681): solo esa parte abre lote.
+    const first = m.llegada ? 'Lote solo por lo que faltaba en el origen' : 'Sin resultado hasta que vendas'
+    return { ...base, chips: [{ text: first, tone: 'plain' }, ...chips],
       tone: 'info', icon: 'lot', eyebrow: 'Abre un lote con coste', value: byKey(m, 'coste')?.value ?? '', isText: false }
   }
   return { ...base, tone: 'neutral', icon: 'neutral', eyebrow: 'Esta operación', value: 'Sin efecto fiscal', isText: true,

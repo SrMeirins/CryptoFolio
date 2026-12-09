@@ -425,9 +425,12 @@ export interface Transaction {
   import_id: string | null
   import_filename: string | null
   tx_hash: string | null
-  /** En un depósito de cripto: la salida del traslado del que es la llegada (#681), si está registrada. */
+  /** En un depósito de cripto: la salida del traspaso del que es la llegada (#681), si está registrada. */
   traspaso_salida_id?: string | null
   traspaso_origen_wallet_name?: string | null
+  /** En una salida emparejada: su llegada y lo que no llegó sin estar apuntado como comisión (#681). */
+  traspaso_llegada_id?: string | null
+  comision_implicita?: number | null
   /** Valor en EUR de la operación en su fecha (#346); null si no hay precio. */
   value_eur: number | null
   value_source: ValuationSource

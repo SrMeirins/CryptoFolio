@@ -15,6 +15,11 @@ describe('explainOperation (#556)', () => {
     expect(tx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1' })).toBe('Depositaste 1 AAA en Exchange X.')
   })
 
+  it('salida sin comisión apuntada: dice lo que llegó y que la diferencia es la comisión de red (#681)', () => {
+    expect(tx({ operation_type: 'WITHDRAW', asset: 'AAA', amount: '5', destination_wallet_name: 'Fría', comision_implicita: 0.02 }))
+      .toBe('Moviste 5 AAA de Exchange X a Fría, otra wallet tuya. Llegaron 4,98 AAA: la diferencia de 0,02 AAA se trata como comisión de red.')
+  })
+
   it('venta a euros: lo vendido, dónde y por cuánto', () => {
     expect(tx({ operation_type: 'SELL', asset: 'AAA', amount: '0.5', cost_asset: 'EUR', cost_amount: '1000' }))
       .toBe('Vendiste 0,5 AAA en Exchange X por 1.000,00 €.')

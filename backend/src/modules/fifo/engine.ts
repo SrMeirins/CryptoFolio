@@ -193,9 +193,18 @@ async function processTransferEmparejado(
   tx: Transaction, llegada: Emparejamiento, deposito: Transaction | undefined,
   result: FifoRunResult, client: PoolClient, opciones: OpcionesMotor,
 ): Promise<void> {
-  const salida = llegada.comisionImplicita > 0
-    ? { ...tx, amount: tx.amount - llegada.comisionImplicita, fee_asset: tx.asset, fee_amount: llegada.comisionImplicita }
-    : tx;
+  const implicita = llegada.comisionImplicita;
+  let salida = tx;
+  if (implicita > 0) {
+    if (!tx.fee_asset || !tx.fee_amount || tx.fee_asset === tx.asset) {
+      // Se suma a la comisión registrada en el mismo activo: misma regla fiscal (o «Sumar al coste»).
+      salida = { ...tx, amount: tx.amount - implicita, fee_asset: tx.asset, fee_amount: (tx.fee_amount ?? 0) + implicita };
+    } else {
+      // Comisión registrada en otro activo: la implícita se transmite aparte.
+      salida = { ...tx, amount: tx.amount - implicita };
+      await processFee({ ...tx, fee_asset: tx.asset, fee_amount: implicita }, result, client);
+    }
+  }
   const sinMover = await processTransfer(salida, result, client, opciones);
   if (deposito && sinMover > FIFO_DUST_EPSILON) {
     await processIncome({ ...deposito, amount_net: Math.min(sinMover, deposito.amount_net) }, result, client);

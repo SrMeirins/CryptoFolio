@@ -36,5 +36,13 @@ describe('fifoHelp (#556)', () => {
     const t = text({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', traspaso_salida_id: 's' })
     expect(t).toContain('no abre un lote nuevo')
     expect(t).not.toContain('abre un lote al precio de mercado')
+    expect(t).toContain('precio revisado del depósito o, si no lo tiene, al de mercado')
+    expect(t).not.toContain('traslado')
+  })
+
+  it('salida con comisión implícita: explica que es la diferencia con lo que llegó (#681)', () => {
+    const t = text({ operation_type: 'WITHDRAW', asset: 'AAA', destination_wallet_id: 'w', comision_implicita: 0.02 })
+    expect(t).toContain('llegó algo menos')
+    expect(text({ operation_type: 'WITHDRAW', asset: 'AAA', destination_wallet_id: 'w' })).not.toContain('llegó algo menos')
   })
 })

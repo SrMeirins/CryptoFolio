@@ -1,7 +1,7 @@
 import { usdPerEurSql } from '../fiat/displayCurrency';
 import { feeInPriceSql } from './feeInPrice';
 import { buildHistoryOrderBy, buildHistoryWhere, HistoryFilters } from './listFilters';
-import { emparejadoSql, flowDirection, VALUATION_COLUMNS, VALUATION_CTES, valuationJoins } from './valuationSql';
+import { comisionImplicitaSql, emparejadoSql, flowDirection, llegadaSql, VALUATION_COLUMNS, VALUATION_CTES, valuationJoins } from './valuationSql';
 import { FEE_PARENT_CTES, GROUPED_FEES_COLUMN, feeValuedCte } from './feeGrouping';
 import { FEE_TYPES } from './operationGroups';
 
@@ -25,6 +25,7 @@ const ROW_COLUMNS = `
   lt.asset AS linked_tx_asset,
   t.import_id, ci.filename AS import_filename, t.tx_hash,
   t.traspaso_salida_id, sw.name AS traspaso_origen_wallet_name,
+  t.traspaso_llegada_id, t.comision_implicita,
   t.value_eur, t.value_source, t.fee_value_eur, t.fee_value_source,
   fps.parent_id AS fee_parent_id`;
 
@@ -57,7 +58,8 @@ export function filteredValuedCtes(
   const closesTzParam = `$${all.length}`;
   // Depósitos emparejados con su salida (#681), en JSON (emparejadosJson).
   all.push(emparejados);
-  const emparejado = emparejadoSql(`$${all.length}`);
+  const emparejadosParam = `$${all.length}`;
+  const emparejado = emparejadoSql(emparejadosParam);
   // Filtro interno por id (detalle de una transacción, #373); no está en la API pública.
   let where = built.where;
   if (onlyId) { all.push(onlyId); where = `${where ? `${where} AND` : 'WHERE'} t.id = $${all.length}`; }
@@ -70,7 +72,9 @@ export function filteredValuedCtes(
     ${VALUATION_CTES},
     valued AS (
       SELECT t.*, ${VALUATION_COLUMNS}, ${flowDirection(emparejado)},
-        ${emparejado} AS traspaso_salida_id
+        ${emparejado} AS traspaso_salida_id,
+        ${llegadaSql(emparejadosParam)} AS traspaso_llegada_id,
+        ${comisionImplicitaSql(emparejadosParam)} AS comision_implicita
       FROM transactions t ${valuationJoins(closesTzParam)}
       ${where}
     ),

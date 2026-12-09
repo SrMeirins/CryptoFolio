@@ -38,17 +38,21 @@ export function fifoHelp(tx: OpLike): string[] {
     'Pagar una comisión con cripto es una transmisión: consume tus lotes más antiguos y tiene su ganancia o pérdida.',
     'Si la comisión pertenece a una compra o una venta, además cuenta como gasto de esa operación.',
   ]
-  const moves = 'Un traslado entre wallets tuyas mueve los lotes con su fecha y su coste originales: no tiene efecto fiscal.'
+  const moves = 'Un traspaso entre wallets tuyas mueve los lotes con su fecha y su coste originales: no tiene efecto fiscal.'
   if (op === 'TRANSFER_INTERNAL') return [moves]
+  if ((op === 'WITHDRAW' || op === 'TRANSFER_INTERNAL') && Number(tx.comision_implicita ?? 0) > 0) return [
+    moves,
+    'La salida no traía su comisión de red y a la otra wallet llegó algo menos. Esa diferencia se trata como la comisión de red: es una transmisión con su ganancia o pérdida, salvo que en Ajustes hayas elegido «Sumar al coste».',
+  ]
   if (op === 'WITHDRAW') return [
     moves,
     'Si la red se paga con el mismo activo, esa parte es una transmisión con su ganancia o pérdida, salvo que en Ajustes hayas elegido «Sumar al coste»: entonces pasa al coste de lo que llega.',
   ]
   if (op === 'DEPOSIT_CRYPTO' && tx.traspaso_salida_id) return [
-    'Este depósito es la llegada de un traslado desde otra wallet tuya que ya está registrado. El traslado mueve los lotes con su fecha y su coste originales, así que el depósito no abre un lote nuevo ni cuenta como dinero aportado.',
-    'Si en la wallet de origen faltaban unidades, solo esa parte abre un lote al precio del depósito.',
+    'Este depósito es la llegada de un traspaso desde otra wallet tuya que ya está registrado. El traspaso mueve los lotes con su fecha y su coste originales, así que el depósito no abre un lote nuevo ni cuenta como dinero aportado.',
+    'Si en la wallet de origen faltaban unidades, solo esa parte abre un lote, al precio revisado del depósito o, si no lo tiene, al de mercado de ese día.',
   ]
-  if (op === 'DEPOSIT_CRYPTO') return ['Un depósito desde fuera de tus wallets abre un lote al precio de mercado de ese día. Si viene de otra wallet tuya, regístralo como traslado para conservar la fecha y el coste de la compra.']
+  if (op === 'DEPOSIT_CRYPTO') return ['Un depósito desde fuera de tus wallets abre un lote al precio de mercado de ese día. Si viene de otra wallet tuya, regístralo como traspaso para conservar la fecha y el coste de la compra.']
   if (['STAKING_LOCK', 'STAKING_UNLOCK', 'LAUNCHPOOL_LOCK', 'LAUNCHPOOL_UNLOCK'].includes(op)) return ['Bloquear o desbloquear no mueve lotes: siguen en su wallet con su fecha y su coste.']
   if (op === 'FORK') return ['Un fork abre un lote del activo nuevo con coste cero: cuando lo vendas, todo lo obtenido será ganancia.']
   if (opMetaOf(tx).group === 'income') return [

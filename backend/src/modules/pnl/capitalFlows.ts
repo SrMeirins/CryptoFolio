@@ -12,7 +12,8 @@ import { cargarDepositosEmparejados } from '../fifo/depositosEmparejados';
 // No son flujos: transferencias entre wallets propias (TRANSFER_INTERNAL y
 // WITHDRAW, incluidas las retiradas a "Wallets externas"), compras y ventas.
 // Tampoco el DEPOSIT_CRYPTO emparejado con su salida (#681): es la llegada de
-// un traspaso entre wallets propias, no capital nuevo.
+// un traspaso entre wallets propias, no capital nuevo; salvo las unidades por
+// las que abre lote porque a la salida le faltaban.
 // LOST no es flujo: la pérdida de acceso es una pérdida real.
 //
 // Las cantidades coinciden con las que usa el motor FIFO: amount_net en las
@@ -84,5 +85,20 @@ export async function loadCapitalFlows(): Promise<CapitalFlow[]> {
      FROM transactions
      WHERE operation_type IN ('DEPOSIT_FIAT','WITHDRAW_FIAT','DEPOSIT_CRYPTO','MARGIN_BORROW','GIFT_SENT','MARGIN_REPAY')`,
   ), cargarDepositosEmparejados(db)]);
-  return toCapitalFlows((res.rows as (FlowRow & { id: string })[]).filter(r => !emparejados.has(r.id)));
+  // Del depósito emparejado solo es capital lo que abre lote por déficit de su
+  // salida (#681): esas unidades no venían de ningún lote registrado.
+  const ids = [...emparejados.keys()];
+  const porDeficit = new Map<string, number>();
+  if (ids.length > 0) {
+    const lotes = await db.query(
+      `SELECT open_transaction_id AS id, SUM(quantity_original)::float AS q
+       FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[]) GROUP BY open_transaction_id`, [ids]);
+    for (const r of lotes.rows as { id: string; q: number }[]) porDeficit.set(r.id, r.q);
+  }
+  const filas = (res.rows as (FlowRow & { id: string })[]).flatMap(r => {
+    if (!emparejados.has(r.id)) return [r];
+    const q = porDeficit.get(r.id) ?? 0;
+    return q > 0 ? [{ ...r, quantity: q }] : [];
+  });
+  return toCapitalFlows(filas);
 }

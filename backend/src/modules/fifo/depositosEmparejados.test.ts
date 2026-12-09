@@ -98,6 +98,23 @@ describe('emparejarDepositos (#681)', () => {
       expect(r.get('d')?.comisionImplicita).toBeCloseTo(0.002, 12);
     });
 
+    it('mismo hash: toda la diferencia es comisión implícita, aunque pase del 1 %', () => {
+      const r = emparejarDepositos([
+        salida('s', '2024-01-01T10:00:00Z', { tx_hash: 'abc' }),
+        deposito('d', '2024-01-01T10:00:00Z', { tx_hash: 'abc', amount_net: 0.9 }),
+      ]);
+      expect(r.get('d')?.comisionImplicita).toBeCloseTo(0.1, 12);
+    });
+
+    it('mismo hash y comisión registrada menor que la diferencia: lo que no llega también es comisión implícita', () => {
+      // `amount` es lo que debería llegar; la comisión registrada va aparte.
+      const r = emparejarDepositos([
+        salida('s', '2024-01-01T10:00:00Z', { tx_hash: 'abc', fee_amount: 0.001 }),
+        deposito('d', '2024-01-01T10:00:00Z', { tx_hash: 'abc', amount_net: 0.98 }),
+      ]);
+      expect(r.get('d')?.comisionImplicita).toBeCloseTo(0.02, 12);
+    });
+
     it('hashes distintos nunca emparejan', () => {
       expect(emparejarDepositos([
         salida('s', '2024-01-01T10:00:00Z', { tx_hash: 'abc' }),
@@ -153,8 +170,8 @@ describe('emparejarDepositos (#681)', () => {
     expect(emparejarDepositos([salida('s', '2024-01-01T10:00:00Z', { asset: 'EUR' }), deposito('d', '2024-01-01T10:00:00Z', { asset: 'EUR' })]).size).toBe(0);
   });
 
-  it('emparejadosJson da depósito a salida', () => {
-    const r = emparejarDepositos([salida('s', '2024-01-01T10:00:00Z'), deposito('d', '2024-01-01T10:00:00Z')]);
-    expect(JSON.parse(emparejadosJson(r))).toEqual({ d: 's' });
+  it('emparejadosJson: el depósito apunta a su salida y la salida a su llegada, con la comisión implícita', () => {
+    const r = emparejarDepositos([salida('s', '2024-01-01T10:00:00Z'), deposito('d', '2024-01-01T10:00:00Z', { amount_net: 0.995 })]);
+    expect(JSON.parse(emparejadosJson(r))).toEqual({ d: { salida: 's' }, s: { llegada: 'd', comision: expect.closeTo(0.005, 12) } });
   });
 });

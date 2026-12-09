@@ -105,4 +105,30 @@ describe('operationFigures (#556)', () => {
     const eur = detail({ transaction: makeTx({ operation_type: 'DEPOSIT_FIAT', asset: 'EUR', amount: '10', fee_asset: 'EUR', fee_amount: '0.17', fee_value_eur: 0.17 }) })
     expect(norm(fig(eur, 'comision').value)).toBe('0,17 €')
   })
+
+  describe('traspaso con sus dos lados registrados (#681)', () => {
+    const lote = { id: 'l', asset: 'AAA', quantity_original: 0.6, quantity_remaining: 0.6, price_per_unit_eur: 100, fee_eur: 0,
+      opened_at: '2024-02-01', is_closed: false, origin_lot_id: null, wallet_name: 'B', origin: null } as unknown as TransactionDetail['fifo']['opened'][number]
+
+    it('la llegada sin lote es un traspaso sin efecto fiscal', () => {
+      const m = operationFigures(detail({ transaction: makeTx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1', traspaso_salida_id: 's' }) }))
+      expect(m).toMatchObject({ kind: 'traspaso', llegada: true })
+      expect(m.figures[0].label).toBe('Cantidad que llega')
+      expect(m.relation).toContain('llegada de un traspaso')
+    })
+
+    it('la llegada que abre lote por déficit en el origen es un lote, marcado como llegada', () => {
+      const m = operationFigures(detail({
+        transaction: makeTx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1', traspaso_salida_id: 's' }),
+        fifo: { consumed: [], totals: { cost_eur: 0, proceeds_eur: 0, gain_loss_eur: 0 }, opened: [lote] },
+      }))
+      expect(m).toMatchObject({ kind: 'lote', llegada: true })
+    })
+
+    it('la salida sin comisión apuntada muestra la diferencia con lo que llegó como comisión de red', () => {
+      const d = detail({ transaction: makeTx({ operation_type: 'WITHDRAW', asset: 'AAA', amount: '5', destination_wallet_name: 'Fría', comision_implicita: 0.02 }) })
+      expect(norm(fig(d, 'comision').value)).toBe('0,02 AAA')
+      expect(fig(d, 'comision').note).toBe('Incluye lo que no llegó a la otra wallet')
+    })
+  })
 })

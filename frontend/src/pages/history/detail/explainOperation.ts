@@ -6,7 +6,7 @@ import { formatAmount, formatMoney } from '../../../utils/format'
 // 0,5 AAA en Exchange X por 1.000,00 €». Funciones puras, sin estado.
 
 type Tx = Pick<Transaction, 'operation_type' | 'asset' | 'amount' | 'cost_asset' | 'cost_amount'
-  | 'wallet_name' | 'destination_wallet_name' | 'traspaso_salida_id' | 'traspaso_origen_wallet_name'>
+  | 'wallet_name' | 'destination_wallet_name' | 'traspaso_salida_id' | 'traspaso_origen_wallet_name' | 'comision_implicita'>
 
 const isFiat = (a: string | null | undefined) => !!a && FIAT_CURRENCIES.has(a.toUpperCase())
 
@@ -65,7 +65,7 @@ export function explainOperation(tx: Tx): string {
   if (INCOME[op]) return `Recibiste ${q} ${INCOME[op]} en ${w}.`
   switch (op) {
     case 'DEPOSIT_CRYPTO':
-      // Llegada de un traslado ya registrado (#681).
+      // Llegada de un traspaso ya registrado (#681).
       if (tx.traspaso_salida_id) return tx.traspaso_origen_wallet_name
         ? `Recibiste ${q} en ${w} desde ${tx.traspaso_origen_wallet_name}, otra wallet tuya.`
         : `Recibiste ${q} en ${w} desde otra wallet tuya.`
@@ -74,7 +74,14 @@ export function explainOperation(tx: Tx): string {
       return `Depositaste ${q} en ${w}.`
     case 'WITHDRAW':
     case 'TRANSFER_INTERNAL':
-      if (dest && dest !== EXTERNAL_WALLET_NAME) return `Moviste ${q} de ${w} a ${dest}, otra wallet tuya.`
+      if (dest && dest !== EXTERNAL_WALLET_NAME) {
+        const moved = `Moviste ${q} de ${w} a ${dest}, otra wallet tuya.`
+        // Lo que no llegó sin estar apuntado se trata como comisión de red (#681).
+        const implicit = Number(tx.comision_implicita ?? 0)
+        if (implicit <= 0) return moved
+        const arrived = quantity(Number(tx.amount) - implicit, tx.asset)
+        return `${moved} Llegaron ${arrived}: la diferencia de ${quantity(implicit, tx.asset)} se trata como comisión de red.`
+      }
       return `Retiraste ${q} de ${w} a una wallet que no está registrada como tuya.`
     case 'WITHDRAW_FIAT':
       return `Retiraste ${q} de ${w} a tu banco o tarjeta.`

@@ -36,6 +36,9 @@ beforeAll(async () => {
   await tx('compra', { op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
   await tx('retirada', { op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino });
   await tx('llegada', { op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:20:00Z', asset: 'AAA', amount: 1, wallet: W.destino });
+  await tx('compraC', { op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'CCC', amount: 1, cost: 50, wallet: W.origen });
+  await tx('retiradaC', { op: 'WITHDRAW', ts: '2024-02-05T10:00:00Z', asset: 'CCC', amount: 1, wallet: W.origen, dest: W.destino });
+  await tx('llegadaC', { op: 'DEPOSIT_CRYPTO', ts: '2024-02-05T10:20:00Z', asset: 'CCC', amount: 0.995, wallet: W.destino });
   await tx('suelto', { op: 'DEPOSIT_CRYPTO', ts: '2024-03-01T10:00:00Z', asset: 'BBB', amount: 3, wallet: W.destino });
   // Con precio del día, el depósito emparejado tendría valor estimado y contaría si no se excluyera.
   await pool.query(`INSERT INTO price_cache (asset, price_eur, price_date) VALUES ('AAA', 100, '2024-02-01')`);
@@ -67,6 +70,16 @@ describe('Historial con traspaso emparejado (#681)', () => {
     expect(llegada.traspaso_origen_wallet_name).toBe('Binance Spot');
     const suelto = res.body.transactions.find((t: { id: string }) => t.id === ids.suelto);
     expect(suelto.traspaso_salida_id).toBeNull();
+  });
+
+  it('la fila de la salida lleva su llegada y la comisión implícita si la hay', async () => {
+    const res = await request(app).get('/api/transactions?type=WITHDRAW');
+    const sin = res.body.transactions.find((t: { id: string }) => t.id === ids.retirada);
+    expect(sin.traspaso_llegada_id).toBe(ids.llegada);
+    expect(sin.comision_implicita).toBeNull();
+    const con = res.body.transactions.find((t: { id: string }) => t.id === ids.retiradaC);
+    expect(con.traspaso_llegada_id).toBe(ids.llegadaC);
+    expect(con.comision_implicita).toBeCloseTo(0.005, 9);
   });
 
   it('el detalle también lo indica', async () => {

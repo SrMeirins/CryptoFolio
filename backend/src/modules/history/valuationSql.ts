@@ -130,9 +130,12 @@ export const flowDirection = (emparejadoSql: string) => `
 
 /**
  * Salida del traspaso del que este depósito es la llegada (#681), desde el
- * parámetro JSON depósito a salida que da `emparejadosJson`.
+ * parámetro JSON que da `emparejadosJson`.
  */
-export const emparejadoSql = (param: string) => `(${param}::jsonb ->> t.id::text)::uuid`;
+export const emparejadoSql = (param: string) => `(${param}::jsonb -> t.id::text ->> 'salida')::uuid`;
+/** En la salida: su llegada y la comisión implícita (lo que no llega sin estar apuntado). */
+export const llegadaSql = (param: string) => `(${param}::jsonb -> t.id::text ->> 'llegada')::uuid`;
+export const comisionImplicitaSql = (param: string) => `(${param}::jsonb -> t.id::text ->> 'comision')::float`;
 
 /** Activo de la comisión de una fila FEE_* (el motor FIFO usa fee_asset ?? asset). */
 export const FEE_ROW_TYPES = sqlList(FEE_TYPES);
