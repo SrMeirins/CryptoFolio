@@ -513,6 +513,12 @@ export interface TransactionDetail {
   }
   onchain: { tx_hash: string | null; address: string | null; network: string | null; tx_url: string | null; address_url: string | null }
   fiscal_years: number[]
+  /** Traspaso emparejado (#693): el rol de esta operación y la otra punta; null si no está emparejada. */
+  traspaso?: {
+    rol: 'llegada' | 'salida'
+    comision_implicita: number
+    con: { id: string; operation_type: string; timestamp: string; amount: number | null; asset: string; wallet_name: string }
+  } | null
   /** Desglose fiscal de cada consumo con efecto fiscal (#556), con la misma lógica que Fiscal. */
   fiscal: FiscalBreakdownRow[]
   /** Lotes lógicos que toca la operación (#556): uno por compra original, con sus traspasos fundidos. */

@@ -4,6 +4,7 @@ import { LANG_LABELS } from './types'
 import { UnknownOperationsCard } from './UnknownOperationsCard'
 import { TransactionsTable } from './TransactionsTable'
 import type { PreviewResult, DepositReview, ResultadoExistentes, WizardResult } from './types'
+import { LlegadasTraspaso } from './LlegadasTraspaso'
 import { cardClasses, buttonClasses, Notice } from '../../components/ui'
 import { loteIlegible, nadaQueImportar, newTransactions, newWithdrawals, txKey } from './reviewSelection'
 import { EXCHANGE_LABEL, textoPendiente } from './wizard'
@@ -280,6 +281,8 @@ export function PreviewStage({
         <RetiradasCard resumen={preview.retiradas} nombre={retiradasNombre} cargando={cambiando}
           onAnadir={f => onRetiradas(f)} onQuitar={() => onRetiradas(null)} />
       )}
+
+      <LlegadasTraspaso llegadas={preview.llegadasTraspaso ?? []} />
 
       {(withdrawals.length > 0 || depositsForPanel.length > 0) && (
         <WithdrawalDestinations

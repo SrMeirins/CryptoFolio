@@ -243,8 +243,8 @@ export function emparejarDepositos(movimientos: readonly MovimientoTraspaso[]): 
 /** Lo mínimo para consultar: el `db` de la app, un Pool o un cliente. */
 type Consultable = { query: (text: string) => Promise<{ rows: Record<string, unknown>[] }> };
 
-/** Lee los movimientos implicados y devuelve los emparejamientos, por id de depósito. */
-export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<string, Emparejamiento>> {
+/** Lee los movimientos que pueden formar un traspaso (salidas y depósitos de cripto). */
+export async function leerMovimientosTraspaso(q: Consultable): Promise<MovimientoTraspaso[]> {
   const res = await q.query(
     `SELECT id, operation_type, timestamp, asset, amount, amount_net, fee_amount,
             wallet_id, destination_wallet_id, destination_pending, tx_hash
@@ -252,7 +252,7 @@ export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<st
      WHERE operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL', 'DEPOSIT_CRYPTO')
      ORDER BY timestamp, id`,
   );
-  return emparejarDepositos(res.rows.map(r => ({
+  return res.rows.map(r => ({
     id: r.id as string,
     operation_type: r.operation_type as string,
     timestamp: new Date(r.timestamp as string | Date),
@@ -264,7 +264,12 @@ export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<st
     destination_wallet_id: (r.destination_wallet_id as string | null) ?? null,
     destination_pending: Boolean(r.destination_pending),
     tx_hash: (r.tx_hash as string | null) ?? null,
-  })));
+  }));
+}
+
+/** Lee los movimientos implicados y devuelve los emparejamientos, por id de depósito. */
+export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<string, Emparejamiento>> {
+  return emparejarDepositos(await leerMovimientosTraspaso(q));
 }
 
 /**

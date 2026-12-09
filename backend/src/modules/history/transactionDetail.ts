@@ -53,7 +53,9 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   const tx = (await db.query(row.sql, row.params)).rows[0];
   if (!tx) return null;
 
-  const [consumed, opened, origin, raw, chain] = await Promise.all([
+  // La otra punta del traspaso (#693): la salida de una llegada o la llegada de una salida.
+  const parejaId: string | null = tx.traspaso_salida_id ?? tx.traspaso_llegada_id ?? null;
+  const [consumed, opened, origin, raw, chain, pareja] = await Promise.all([
     // De dónde salen sus unidades: lotes que consume esta operación.
     db.query(
       `SELECT c.id, l.id AS lot_id, l.asset, l.opened_at, l.price_per_unit_eur,
@@ -90,6 +92,11 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       `SELECT t.tx_hash, t.counterparty_address, n.name AS network, n.explorer_url, n.explorer_tx_url
        FROM transactions t LEFT JOIN networks n ON n.id = t.counterparty_network_id
        WHERE t.id = $1`, [id]),
+    parejaId
+      ? db.query(
+        `SELECT t.id, t.operation_type, t.timestamp, t.amount, t.asset, w.name AS wallet_name
+         FROM transactions t JOIN wallets w ON w.id = t.wallet_id WHERE t.id = $1`, [parejaId])
+      : Promise.resolve({ rows: [] }),
   ]);
 
   // Lotes que abre la operación y lotes que consume: su cadena y su lote lógico (#556).
@@ -208,6 +215,15 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       tx_url: explorerUrl(c0.explorer_tx_url ?? null, '{tx_hash}', c0.tx_hash ?? null),
       address_url: explorerUrl(c0.explorer_url ?? null, '{address}', c0.counterparty_address ?? null),
     },
+    // Traspaso emparejado (#693): `rol` es el de esta operación; `con` es la otra punta.
+    traspaso: pareja.rows[0] ? {
+      rol: tx.traspaso_salida_id ? 'llegada' : 'salida',
+      comision_implicita: num(tx.comision_implicita) ?? 0,
+      con: {
+        id: pareja.rows[0].id, operation_type: pareja.rows[0].operation_type, timestamp: pareja.rows[0].timestamp,
+        amount: num(pareja.rows[0].amount), asset: pareja.rows[0].asset, wallet_name: pareja.rows[0].wallet_name,
+      },
+    } : null,
     fiscal_years: [...years].sort(),
     lots: logicalLots,
     fiscal: events.map(e => ({

@@ -109,6 +109,16 @@ export function fiatSideNote(tx: Pick<Transaction, 'operation_type' | 'asset' | 
   return null
 }
 
+/**
+ * Marca de una fila que es una punta de un traspaso registrado entre wallets
+ * propias (#693): la llegada de una salida, o la salida con su llegada. null en el resto.
+ */
+export function traspasoNote(tx: Pick<Transaction, 'traspaso_salida_id' | 'traspaso_llegada_id'>): string | null {
+  if (tx.traspaso_salida_id) return 'llegada de un traslado'
+  if (tx.traspaso_llegada_id) return 'con llegada registrada'
+  return null
+}
+
 /** Signo de la cantidad: entrada, salida o neutra (transferencias, bloqueos). */
 export function flowSign(operationType: string): '+' | '−' | '' {
   if (INFLOW.has(operationType)) return '+'

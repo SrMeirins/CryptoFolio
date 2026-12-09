@@ -190,3 +190,13 @@ describe('TxRow, texto secundario de la wallet (#554)', () => {
     expect(html).toMatch(/<div class="text-xs text-fg-subtle mt-0\.5 px-2">Spot<\/div>/)
   })
 })
+
+describe('marca de traspaso en la fila (#693)', () => {
+  it('la llegada y la salida emparejadas lo indican', () => {
+    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO', traspaso_salida_id: 's1' }))).toContain('llegada de un traslado')
+    expect(render(tx({ operation_type: 'WITHDRAW', traspaso_llegada_id: 'd1' }))).toContain('con llegada registrada')
+  })
+  it('un depósito suelto no lleva marca', () => {
+    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO' }))).not.toContain('traslado')
+  })
+})

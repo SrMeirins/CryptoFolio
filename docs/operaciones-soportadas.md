@@ -631,6 +631,11 @@ Casos límite:
 - Sin hash, si la diferencia de cantidades supera el 1 %, o la salida ya tiene su comisión y aun así llega menos, no se emparejan: ajusta la cantidad de uno de los dos lados o añade el hash a los dos.
 - Si la salida tiene una comisión registrada en otro activo, la comisión implícita se trata aparte como transmisión.
 
+Vínculo y vista previa (#693):
+
+- En el detalle, la llegada enlaza con su salida («Salida del traslado») y la salida con su llegada («Llegada del traslado», con la comisión implícita si la hubo). En el Historial, la fila lleva la marca «llegada de un traslado» o «con llegada registrada».
+- En la vista previa de importación, un depósito se empareja con las salidas ya guardadas con ese destino y con las transferencias internas del propio lote, con las mismas reglas de arriba. Si se empareja, no pide coste y se lista como «llegada de un traslado desde X». El destino de una retirada nueva se elige después, en la revisión: hasta entonces no puede emparejarse, y su depósito pide coste. Si lo confirmas así y luego asignas la retirada, el depósito queda emparejado en el siguiente recálculo y el coste que diste no se usa.
+
 Generan los dos lados de un mismo traspaso:
 
 - Binance (`Withdraw`) a Bitvavo (`deposit`), o al revés, con el destino de la retirada asignado a esa wallet en la revisión de retiradas.

@@ -13,7 +13,9 @@ import { FiscalBreakdown } from './FiscalBreakdown'
 import { ImportEditsSection } from './ImportEditsSection'
 import { LotLife } from './LotLife'
 import { TechnicalData } from './TechnicalData'
+import { OpLink } from './OpLink'
 import { fiscalLink, portfolioLink } from './detailLinks'
+import { traspasoVinculo } from './traspasoVinculo'
 
 // Contenido del panel de detalle (#373, rediseñado en #556): cabecera con la
 // cifra protagonista, las cifras y la barra de unidades; datos de la
@@ -57,7 +59,8 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
 }) {
   const tx = data.transaction
   const priceLine = formatPriceLine(tx)
-  const hasExtra = !!(priceLine || tx.linked_tx_id || tx.notes || tx.grouped_fees.length > 0 || tx.fee_parent_id)
+  const vinculo = traspasoVinculo(data.traspaso, tx.asset)
+  const hasExtra = !!(vinculo || priceLine || tx.linked_tx_id || tx.notes || tx.grouped_fees.length > 0 || tx.fee_parent_id)
   const fiscal = data.fiscal
   return (
     <div className="@container">
@@ -66,6 +69,12 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
         <Section title="Datos de la operación" icon={Info}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
             {priceLine && <div><dt className="text-fg-subtle">Precio unitario</dt><dd className="mono text-fg">{priceLine}</dd></div>}
+            {vinculo && (
+              <div className="col-span-2"><dt className="text-fg-subtle">{vinculo.titulo}</dt>
+                <dd><OpLink id={vinculo.con.id} op={vinculo.con.operation_type} at={vinculo.con.timestamp} onOpen={onOpen} />
+                  <span className="text-fg-muted"> · {vinculo.detalle}</span>
+                  {vinculo.comision && <span className="block text-fg-muted">{vinculo.comision}</span>}</dd></div>
+            )}
             {tx.linked_tx_id && (
               <div className="col-span-2"><dt className="text-fg-subtle">{tx.operation_type === 'STAKING_UNLOCK' ? 'Bloqueo de staking vinculado' : 'Desbloqueo de staking vinculado'}</dt>
                 <dd><button type="button" onClick={() => onOpen(tx.linked_tx_id!)}
