@@ -616,15 +616,25 @@ Aparece como **"Depósito crypto"**.
 
 Se abre un lote al precio de mercado del momento del depósito (CoinGecko histórico).
 
-Excepción, el traspaso con sus dos lados registrados (#681): si el depósito es la llegada de una retirada o transferencia interna con destino en esa misma wallet, la salida ya movió los lotes con su coste y su fecha, y el depósito no abre otro. El motor los empareja en cada recálculo, uno a uno: mismo activo, la wallet del depósito es el destino de la salida y, si ambos tienen hash de transacción, el mismo hash; si no, la misma cantidad (la que llega, tolerancia relativa de 1e-6) y la llegada entre 1 h antes y 72 h después de la salida. El depósito emparejado tampoco cuenta como capital aportado en el P&L.
+Excepción, el traspaso con sus dos lados registrados (#681): si el depósito es la llegada de una retirada o transferencia interna con destino en esa misma wallet, la salida ya movió los lotes con su coste y su fecha, y el depósito no abre otro. Tampoco cuenta como capital aportado en el P&L ni como entrada en el resumen del Historial, y su detalle indica de qué wallet llega. El motor los empareja en cada recálculo, uno a uno, y por este orden:
+
+1. Mismo hash de transacción en los dos lados, con el depósito igual o menor que la salida. Si los dos tienen hash y es distinto, nunca se emparejan.
+2. Misma cantidad (la que llega, con tolerancia relativa de 1e-6) y llegada entre 1 h antes y 24 h después de la salida.
+3. Salida sin comisión registrada y depósito algo menor (hasta un 1 % menos), en la misma ventana, solo si es el único candidato por los dos lados. Es el caso de una retirada de Binance importada sin su historial de retiradas: el CSV da la cantidad bruta y el depósito, la neta. La diferencia se trata como comisión de red de la salida, con su efecto fiscal (o sumada al coste, según el criterio de Ajustes).
+
+Dentro de cada paso se asignan primero los depósitos con un único candidato y después el par más próximo en el tiempo; los empates se deciden por id. Sin hash, dos traspasos con la misma cantidad, activo y wallets en la misma ventana pueden cruzarse: los dos depósitos quedan emparejados y los saldos no cambian, solo qué salida figura como origen de cada llegada.
+
+Casos límite:
+
+- Si a la salida le faltan lotes en la wallet de origen, el déficit se sigue avisando y el depósito abre lote solo por las unidades que no se pudieron mover, a su precio (el revisado o el de mercado), para que el destino no se quede sin saldo.
+- El traslado ocurre en el instante de la salida. Si el depósito figura hasta 1 h antes y en ese hueco se vende en el destino, esa venta queda con déficit: corrige la hora de uno de los dos lados.
+- Si la diferencia de cantidades supera el 1 %, o la salida ya tiene su comisión y aun así llega menos, no se emparejan: ajusta la cantidad de uno de los dos lados.
 
 Generan los dos lados de un mismo traspaso:
 
 - Binance (`Withdraw`) a Bitvavo (`deposit`), o al revés, con el destino de la retirada asignado a esa wallet en la revisión de retiradas.
 - Una retirada importada de Binance o Bitvavo y un depósito cripto dado de alta a mano en la wallet destino, o las dos operaciones a mano.
 - Las transferencias internas de Binance no: el importador registra solo la salida (`TRANSFER_INTERNAL`) e ignora la entrada.
-
-Si las cantidades no coinciden (por ejemplo, el destino cobra su propia comisión al recibir), no se emparejan: ajusta la cantidad de uno de los dos lados.
 
 ### Fiscalmente (España — IRPF)
 

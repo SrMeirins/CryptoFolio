@@ -6,6 +6,7 @@ import { originalRowsTable } from '../csv/originalRows';
 import { consumptionRole, feePaymentEffect } from './consumptionRole';
 import { getEventosAnio } from '../fiscal/eventosAnio';
 import { getLogicalLots } from './logicalLots';
+import { cargarDepositosEmparejados, emparejadosJson } from '../fifo/depositosEmparejados';
 
 /** Saltos máximos al seguir la cadena de un lote (#556): un lote real rara vez pasa de unos pocos traslados. */
 const MAX_CHAIN_DEPTH = 50;
@@ -46,7 +47,9 @@ export function explorerUrl(template: string | null, placeholder: '{tx_hash}' | 
 
 export async function getTransactionDetail(db: Queryable, id: string, tz: string) {
   const defaults = historyExportSchema.parse({});
-  const row = historyRowsSql(defaults, tz, undefined, true, id);
+  // Si es la llegada de un traspaso (#681), su salida: el detalle lo explica.
+  const emparejados = emparejadosJson(await cargarDepositosEmparejados(db));
+  const row = historyRowsSql(defaults, tz, undefined, true, id, emparejados);
   const tx = (await db.query(row.sql, row.params)).rows[0];
   if (!tx) return null;
 

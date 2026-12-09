@@ -6,7 +6,7 @@ import { formatAmount, formatMoney } from '../../../utils/format'
 // 0,5 AAA en Exchange X por 1.000,00 €». Funciones puras, sin estado.
 
 type Tx = Pick<Transaction, 'operation_type' | 'asset' | 'amount' | 'cost_asset' | 'cost_amount'
-  | 'wallet_name' | 'destination_wallet_name'>
+  | 'wallet_name' | 'destination_wallet_name' | 'traspaso_salida_id' | 'traspaso_origen_wallet_name'>
 
 const isFiat = (a: string | null | undefined) => !!a && FIAT_CURRENCIES.has(a.toUpperCase())
 
@@ -64,8 +64,13 @@ export function explainOperation(tx: Tx): string {
   if (BUYS.has(op) || SELLS.has(op)) return trade(tx)
   if (INCOME[op]) return `Recibiste ${q} ${INCOME[op]} en ${w}.`
   switch (op) {
-    case 'DEPOSIT_FIAT':
     case 'DEPOSIT_CRYPTO':
+      // Llegada de un traslado ya registrado (#681).
+      if (tx.traspaso_salida_id) return tx.traspaso_origen_wallet_name
+        ? `Recibiste ${q} en ${w} desde ${tx.traspaso_origen_wallet_name}, otra wallet tuya.`
+        : `Recibiste ${q} en ${w} desde otra wallet tuya.`
+      return `Depositaste ${q} en ${w}.`
+    case 'DEPOSIT_FIAT':
       return `Depositaste ${q} en ${w}.`
     case 'WITHDRAW':
     case 'TRANSFER_INTERNAL':

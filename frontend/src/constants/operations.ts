@@ -71,6 +71,8 @@ export interface OpLike {
   cost_asset?: string | null
   destination_wallet_id?: string | null
   destination_wallet_name?: string | null
+  /** Depósito que es la llegada de un traslado ya registrado (#681). */
+  traspaso_salida_id?: string | null
 }
 
 /**

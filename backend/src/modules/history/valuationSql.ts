@@ -110,13 +110,16 @@ const SIDE = cardSql('t');
 
 /**
  * Sentido de la operación en el total filtrado: 'in', 'out' o NULL (neutra).
- * Un retiro a una wallet propia es un movimiento interno, no una salida.
+ * Un retiro a una wallet propia es un movimiento interno, no una salida; y el
+ * depósito que es la llegada de ese traspaso (#681), tampoco una entrada:
+ * `emparejadoSql` es la expresión que da su salida (NULL si no está emparejado).
  * Por el lado del fiat, como el resumen (#416): comprar cripto es entrada y
  * venderla por fiat, salida, aunque el exchange lo registre al revés; pasar
  * una stablecoin a fiat no cuenta.
  */
-export const FLOW_DIRECTION = `
+export const flowDirection = (emparejadoSql: string) => `
   (CASE
+    WHEN ${emparejadoSql} IS NOT NULL THEN NULL
     WHEN ${SIDE.stableToFiat} THEN NULL
     WHEN ${SIDE.fiatSold} THEN 'in'
     WHEN ${SIDE.fiatBought} THEN 'out'
@@ -125,16 +128,11 @@ export const FLOW_DIRECTION = `
     WHEN t.operation_type IN ${sqlList(OUTFLOW_TYPES)} THEN 'out'
   END) AS flow_direction`;
 
+/**
+ * Salida del traspaso del que este depósito es la llegada (#681), desde el
+ * parámetro JSON depósito a salida que da `emparejadosJson`.
+ */
+export const emparejadoSql = (param: string) => `(${param}::jsonb ->> t.id::text)::uuid`;
+
 /** Activo de la comisión de una fila FEE_* (el motor FIFO usa fee_asset ?? asset). */
 export const FEE_ROW_TYPES = sqlList(FEE_TYPES);
-
-/**
- * Subconsulta con cada transacción valorada (alias de salida `vt`), para las
- * estadísticas. Requiere el WITH de VALUATION_CTES delante.
- */
-export function valuedTransactionsSql(tzParam: string): string {
-  return `(
-    SELECT t.*, ${VALUATION_COLUMNS}, ${FLOW_DIRECTION}
-    FROM transactions t ${valuationJoins(tzParam)}
-  )`;
-}

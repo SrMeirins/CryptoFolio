@@ -5,6 +5,7 @@ import { getAppTimezone } from '../../modules/time/appTimezone';
 import { historyQuerySchema } from '../../modules/history/listFilters';
 import { filteredValuedCtes, groupingEnabled, historyRowsSql } from '../../modules/history/historyQuery';
 import { sendZodError } from './transactionsShared';
+import { cargarDepositosEmparejados, emparejadosJson } from '../../modules/fifo/depositosEmparejados';
 
 const router = Router();
 
@@ -34,13 +35,15 @@ router.get('/', async (req: Request, res: Response) => {
   // Orden en el servidor (#349): se valora todo lo filtrado antes de paginar,
   // así «ordenar por valor» abarca todas las páginas.
   const grouped = groupingEnabled(filters);
-  const rows = historyRowsSql(filters, tz, { limit: filters.limit, offset: filters.offset }, grouped);
+  // Depósitos que son la llegada de un traspaso (#681): ni entrada en los flujos ni lote propio.
+  const emparejados = emparejadosJson(await cargarDepositosEmparejados(db));
+  const rows = historyRowsSql(filters, tz, { limit: filters.limit, offset: filters.offset }, grouped, undefined, emparejados);
   const result = await db.query(rows.sql, rows.params);
 
   // Total y flujos sobre todo lo filtrado (los mismos CTEs que la página, #366):
   // entradas y salidas por separado, en ambas monedas.
   // El recuento es de filas visibles (#371); los flujos, de todo lo filtrado.
-  const { ctes, params } = filteredValuedCtes(filters, tz, grouped);
+  const { ctes, params } = filteredValuedCtes(filters, tz, grouped, undefined, emparejados);
   const sumRes = await db.query(
     `WITH ${ctes},
      fx AS (SELECT f.*, ${usdPerEurSql('f.timestamp')} AS usd_per_eur FROM filtered f WHERE f.flow_direction IS NOT NULL AND f.value_eur IS NOT NULL)

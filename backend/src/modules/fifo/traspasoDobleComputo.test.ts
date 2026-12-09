@@ -40,13 +40,19 @@ beforeEach(async () => {
   await db.query('DELETE FROM transactions');
 });
 
-async function tx(f: { op: string; ts: string; asset: string; amount: number; cost?: number; wallet: string; dest?: string; feeAsset?: string; fee?: number; hash?: string }) {
+async function tx(f: { op: string; ts: string; asset: string; amount: number; cost?: number; wallet: string; dest?: string; feeAsset?: string; fee?: number; hash?: string; pending?: boolean }) {
+  const id = randomUUID();
   await db.query(
     `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, fee_asset, fee_amount, wallet_id, destination_wallet_id, destination_pending, account, tx_hash)
-     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, FALSE, 'Spot', $12)`,
-    [randomUUID(), f.op, f.ts, f.asset, f.amount, f.cost ? 'EUR' : null, f.cost ?? null, f.feeAsset ?? null, f.fee ?? null, f.wallet, f.dest ?? null, f.hash ?? null],
+     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $13, 'Spot', $12)`,
+    [id, f.op, f.ts, f.asset, f.amount, f.cost ? 'EUR' : null, f.cost ?? null, f.feeAsset ?? null, f.fee ?? null, f.wallet, f.dest ?? null, f.hash ?? null, f.pending ?? false],
   );
+  return id;
 }
+const fiscales = async () => (await db.query(
+  `SELECT fl.asset, fl.wallet_id, SUM(flc.quantity_consumed)::float AS q, SUM(flc.gain_loss_eur)::float AS g
+   FROM fifo_lot_consumptions flc JOIN fifo_lots fl ON fl.id = flc.lot_id
+   WHERE flc.fiscal_event_type <> 'NONE' GROUP BY fl.asset, fl.wallet_id`)).rows;
 
 const abierto = async (wallet: string, asset: string) => (await db.query(
   `SELECT COALESCE(SUM(quantity_remaining), 0)::float AS q, COALESCE(SUM(cost_basis_eur), 0)::float AS c, COUNT(*)::int AS n
@@ -91,15 +97,70 @@ describe('traspaso con retirada y depósito registrados (#681)', () => {
     expect(destino.c).toBeCloseTo(100, 9);
   });
 
-  it('la retirada sin destino deja el depósito como entrada nueva', async () => {
+  it('la retirada pendiente deja el depósito como entrada nueva; al asignarle destino se empareja', async () => {
     await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
-    await db.query(
-      `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, wallet_id, destination_pending, account)
-       VALUES ($1, 'WITHDRAW', '2024-02-01T10:00:00Z', 'AAA', 1, 1, $2, TRUE, 'Spot')`, [randomUUID(), W.origen]);
+    const retirada = await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, pending: true });
     await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:05:00Z', asset: 'AAA', amount: 1, wallet: W.destino });
     const r = await runFifoEngine();
     expect(r.pendingWithdrawals).toBe(1);
     expect((await abierto(W.origen, 'AAA')).q).toBeCloseTo(1, 12);
+    expect((await abierto(W.destino, 'AAA')).q).toBeCloseTo(1, 12);
+
+    await db.query(`UPDATE transactions SET destination_wallet_id = $1, destination_pending = FALSE WHERE id = $2`, [W.destino, retirada]);
+    await runFifoEngine();
+    expect((await abierto(W.origen, 'AAA')).q).toBeCloseTo(0, 12);
+    const destino = await abierto(W.destino, 'AAA');
+    expect(destino.q).toBeCloseTo(1, 12);
+    expect(destino.c).toBeCloseTo(50, 9);
+  });
+
+  it('no depende del orden de alta: el depósito registrado antes que su retirada da lo mismo', async () => {
+    await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:05:00Z', asset: 'AAA', amount: 1, wallet: W.destino });
+    await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino });
+    await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
+    const r = await runFifoEngine();
+    expect(r.errors).toEqual([]);
+    const destino = await abierto(W.destino, 'AAA');
+    expect(destino).toEqual({ q: expect.closeTo(1, 12), c: expect.closeTo(50, 9), n: 1 });
+  });
+
+  it('salida sin comisión y depósito un 0,5 % menor: la diferencia es comisión de red con su efecto fiscal', async () => {
+    await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
+    await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino });
+    await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:30:00Z', asset: 'AAA', amount: 0.995, wallet: W.destino });
+    const r = await runFifoEngine();
+    expect(r.errors).toEqual([]);
+    const destino = await abierto(W.destino, 'AAA');
+    expect(destino.q).toBeCloseTo(0.995, 12);
+    expect(destino.n).toBe(1);
+    expect(destino.c).toBeCloseTo(0.995 * 50, 9);
+    expect((await abierto(W.origen, 'AAA')).q).toBeCloseTo(0, 12);
+    const f = await fiscales();
+    expect(f).toHaveLength(1);
+    expect(f[0].q).toBeCloseTo(0.005, 12);
+    expect(f[0].g).toBeCloseTo(0.005 * (100 - 50), 9); // vende 0,005 a 100 con coste 50
+  });
+
+  it('salida sin lotes suficientes: el depósito abre lote solo por lo que no se movió, a su precio', async () => {
+    await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 0.4, cost: 20, wallet: W.origen });
+    await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino });
+    await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:30:00Z', asset: 'AAA', amount: 1, wallet: W.destino });
+    const r = await runFifoEngine();
+    expect(r.shortfalls.map(s => s.missing)).toEqual([expect.closeTo(0.6, 12)]); // el déficit del origen sigue avisándose
+    const destino = await abierto(W.destino, 'AAA');
+    expect(destino.q).toBeCloseTo(1, 12);
+    expect(destino.n).toBe(2);
+    expect(destino.c).toBeCloseTo(20 + 0.6 * 100, 9); // 0,4 movidas con su coste y 0,6 a mercado
+  });
+
+  it('depósito apuntado antes que su retirada: una venta en el destino en ese hueco queda con déficit', async () => {
+    // Comportamiento fijado: el traslado ocurre en el instante de la salida.
+    await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
+    await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T09:30:00Z', asset: 'AAA', amount: 1, wallet: W.destino });
+    const venta = await tx({ op: 'SELL', ts: '2024-02-01T09:45:00Z', asset: 'AAA', amount: 0.5, wallet: W.destino });
+    await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino });
+    const r = await runFifoEngine();
+    expect(r.shortfalls.map(s => s.txId)).toEqual([venta]);
     expect((await abierto(W.destino, 'AAA')).q).toBeCloseTo(1, 12);
   });
 

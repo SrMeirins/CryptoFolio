@@ -30,4 +30,11 @@ describe('fifoHelp (#556)', () => {
     expect(text({ operation_type: 'DEPOSIT_FIAT', asset: 'EUR' })).toContain('no mueve lotes')
     expect(text({ operation_type: 'IGNORED', asset: 'AAA' })).toContain('no mueve lotes')
   })
+
+  it('depósito de cripto: suelto abre lote; el que es llegada de un traslado registrado no (#681)', () => {
+    expect(text({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA' })).toContain('abre un lote al precio de mercado')
+    const t = text({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', traspaso_salida_id: 's' })
+    expect(t).toContain('no abre un lote nuevo')
+    expect(t).not.toContain('abre un lote al precio de mercado')
+  })
 })
