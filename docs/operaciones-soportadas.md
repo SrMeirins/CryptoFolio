@@ -667,7 +667,9 @@ El retiro a una wallet propia **no es un hecho imponible** (no hay cambio de pro
 
 La comisión de red cobrada en el mismo activo (`fee_asset = asset`) sí es una transmisión: el motor consume esos lotes con ganancia o pérdida, salvo que el criterio de Ajustes la sume al coste de lo que llega. `amount` es la cantidad neta, la que llega al destino.
 
-Ningún importador ni el formulario registran hoy la comisión en otro activo. Si una retirada la trae, es siempre una transmisión de ese activo: el motor consume sus lotes en la wallet de origen con ganancia o pérdida, con cualquier criterio de Ajustes, igual que en la transferencia interna (#690).
+Los importadores de Binance y Bitvavo y el formulario de «Nueva operación» solo registran la comisión de una retirada en el mismo activo (Bitvavo descarta la cobrada en otra moneda). La API de operaciones sí admite otro activo. Si una retirada la trae, es siempre una transmisión de ese activo: el motor consume sus lotes en la wallet de origen con ganancia o pérdida, con cualquier criterio de Ajustes, igual que en la transferencia interna (#690). Si además se empareja con su depósito por hash y llega menos de lo enviado, la diferencia es una comisión implícita en el activo retirado, que también se transmite.
+
+Límite: mientras la retirada tiene el destino pendiente, el motor no la procesa y su comisión (en el mismo activo o en otro) no consume lotes hasta que se le asigna un destino. Tampoco la consume si el activo retirado es fiat.
 
 ### Alta manual
 

@@ -40,12 +40,14 @@ beforeEach(async () => {
   await db.query(`DELETE FROM app_config WHERE key = 'fifo_comision_red_traspaso'`);
 });
 
-async function tx(f: { op: string; ts: string; asset: string; amount: number; cost?: number; wallet: string; dest?: string; feeAsset?: string; fee?: number }) {
+async function tx(f: { op: string; ts: string; asset: string; amount: number; cost?: number; wallet: string; dest?: string; feeAsset?: string; fee?: number; pending?: boolean }) {
+  const id = randomUUID();
   await db.query(
     `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, fee_asset, fee_amount, wallet_id, destination_wallet_id, destination_pending, account)
-     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, FALSE, 'Spot')`,
-    [randomUUID(), f.op, f.ts, f.asset, f.amount, f.cost ? 'EUR' : null, f.cost ?? null, f.feeAsset ?? null, f.fee ?? null, f.wallet, f.dest ?? null],
+     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, 'Spot')`,
+    [id, f.op, f.ts, f.asset, f.amount, f.cost ? 'EUR' : null, f.cost ?? null, f.feeAsset ?? null, f.fee ?? null, f.wallet, f.dest ?? null, f.pending ?? false],
   );
+  return id;
 }
 
 const fiscales = async () => (await db.query(
@@ -130,5 +132,28 @@ describe('retirada con comisión de red (#690)', () => {
     const r = await runFifoEngine();
     expect(r.errors).toEqual([]);
     expect(await fiscales()).toHaveLength(0);
+  });
+
+  it('límite: con destino pendiente la comisión en otro activo no se consume hasta asignar el destino', async () => {
+    // Comportamiento fijado, igual que la comisión en el mismo activo: sin destino no se procesa la salida.
+    await compras();
+    const retirada = await tx({ op: 'WITHDRAW', ts: '2024-02-01T00:00:00Z', asset: 'AAA', amount: 1, wallet: W.spot, feeAsset: 'BBB', fee: 0.1, pending: true });
+    const r = await runFifoEngine();
+    expect(r.pendingWithdrawals).toBe(1);
+    expect(await fiscales()).toHaveLength(0);
+    expect((await abierto(W.spot, 'BBB')).q).toBeCloseTo(1, 12);
+
+    await db.query(`UPDATE transactions SET destination_wallet_id = $1, destination_pending = FALSE WHERE id = $2`, [W.externa, retirada]);
+    await runFifoEngine();
+    expect((await fiscales()).map(x => x.asset)).toEqual(['BBB']);
+    expect((await abierto(W.spot, 'BBB')).q).toBeCloseTo(0.9, 12);
+  });
+
+  it('límite: si el activo retirado es fiat, la comisión en otro activo no se consume', async () => {
+    await compras();
+    await tx({ op: 'WITHDRAW', ts: '2024-02-01T00:00:00Z', asset: 'EUR', amount: 10, wallet: W.spot, dest: W.externa, feeAsset: 'BBB', fee: 0.1 });
+    await runFifoEngine();
+    expect(await fiscales()).toHaveLength(0);
+    expect((await abierto(W.spot, 'BBB')).q).toBeCloseTo(1, 12);
   });
 });
