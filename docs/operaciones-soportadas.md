@@ -518,9 +518,11 @@ Aparece como **"Transferencia"** indicando el wallet de origen y el de destino.
 
 Se mueven los lotes del wallet de origen al wallet de destino, manteniendo íntegramente su `cost_basis_eur` original. No se crea ganancia ni pérdida.
 
+Las transferencias entre sub-cuentas de Binance no cobran comisión. Si se añade una al editar la operación, se trata como en una retirada (sección 14): `amount` es la cantidad neta, la que llega al destino, y la comisión sale aparte de la wallet de origen. En el mismo activo es una transmisión con ganancia o pérdida, salvo que el criterio de Ajustes la sume al coste de lo que llega; en otro activo, siempre es una transmisión de ese activo.
+
 ### Fiscalmente (España — IRPF)
 
-Una transferencia interna entre sub-cuentas del mismo exchange **no es un hecho imponible**. El propietario no cambia.
+Una transferencia interna entre sub-cuentas del mismo exchange **no es un hecho imponible**. El propietario no cambia. La comisión de red, si la hay, sí lo es (ver «En FIFO»).
 
 ---
 

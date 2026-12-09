@@ -31,6 +31,9 @@ export interface FilaManual {
   txHash?: string | null
 }
 
+/** Comisión con importe y sin activo (#679): qué pasó y qué hacer, también en la vista previa. */
+export const COMISION_SIN_ACTIVO = 'Falta el activo de la comisión de red: elígelo o deja la comisión a cero';
+
 /** Compras y ventas con EUR: sin importe en euros, el motor les daría coste o ingreso 0 (#551). */
 const EXIGEN_IMPORTE_EUR = new Set(['BUY_FIAT', 'SELL_FIAT']);
 
@@ -82,6 +85,8 @@ export async function prepararOperacion(data: TransactionFields, editId: string 
 
   if (!isIgnored && !isFeeOp && (!finalAsset || !finalAmount)) return { error: 'asset y amount son requeridos para este tipo de operación' };
   if (isFeeOp && !finalAsset) return { error: 'fee_asset es requerido para operaciones de fee' };
+  // Comisión sin activo (#679): el motor la ignoraría en silencio. Las filas de comisión usan su activo principal.
+  if (!isFeeOp && data.feeAmount && data.feeAmount > 0 && !data.feeAsset) return { error: COMISION_SIN_ACTIVO };
 
   if (finalAsset && requiresExistingAsset(operationType) && !(await assetExistsInPortfolio(db, finalAsset))) {
     return { error: `El activo ${finalAsset.toUpperCase()} no existe en tu cartera` };

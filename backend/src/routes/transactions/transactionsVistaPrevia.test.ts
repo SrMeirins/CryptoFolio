@@ -62,6 +62,17 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
     expect(await huella()).toEqual(antes);
   });
 
+  it('una comisión sin activo no se simula: el motivo dice qué hacer (#679)', async () => {
+    const destino = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Destino vista previa', 'exchange') RETURNING id`)).rows[0].id;
+    const res = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'TRANSFER_INTERNAL', asset: 'BTC', amount: 0.1, feeAmount: 0.001,
+      wallet_id: walletId, destinationWalletId: destino, timestamp: '2024-03-01T12:00:00.000Z',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.efecto).toBeFalsy();
+    expect(res.body.motivoSinEfecto).toBe('Falta el activo de la comisión de red: elígelo o deja la comisión a cero');
+  });
+
   it('el hash se guarda al crear, se conserva al editar sin enviarlo y se cambia al enviarlo', async () => {
     const hash = 'A'.repeat(64);
     const crea = await request(app).post('/api/transactions/manual').send({

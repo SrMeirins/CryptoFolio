@@ -131,3 +131,4 @@ describe('respondWithFifoRecalc', () => {
     expect(payload.fifoError).not.toContain('fifo_lots');
   });
 });
+

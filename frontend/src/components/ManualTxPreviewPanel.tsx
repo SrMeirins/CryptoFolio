@@ -3,7 +3,7 @@ import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import { type WizardResult } from './OperationWizard'
 import { formatAmount, formatEur, formatPrice, pnlColor } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { conSigno, construirResumen, MUEVE_LOTES } from './nuevaOperacion/resumenVivoLogic'
+import { conSigno, construirResumen, TRASLADA_LOTES } from './nuevaOperacion/resumenVivoLogic'
 import { getAppTimezone } from '../constants/timezone'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES')
@@ -26,9 +26,9 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
   const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
   const efecto = preview.efecto ?? null
   // En un traspaso o una retirada el lote «nuevo» es el que se mueve, y el precio del día no cuenta.
-  const mueve = tipo ? MUEVE_LOTES.has(tipo.id) : false
+  const mueve = tipo ? TRASLADA_LOTES.has(tipo.id) : false
   const resumen = tipo ? construirResumen({ tipo, campos, preview, calculando: false, saldo: null, nombreWallet }) : null
-  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale', 'Mueve', 'Comisión', 'Comisión de red'].includes(l.etiqueta)) ?? []
+  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale', 'Comisión', 'Comisión de red'].includes(l.etiqueta)) ?? []
   // En un traspaso o una retirada, los consumos sin efecto son los lotes que se mueven; en el resto, consumos sin más.
   const consumos = efecto?.consumos.filter(c => !(mueve && c.tipoFiscal === 'NONE')) ?? []
   const movidos = mueve ? efecto?.consumos.filter(c => c.tipoFiscal === 'NONE') ?? [] : []
