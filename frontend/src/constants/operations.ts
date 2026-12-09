@@ -71,6 +71,10 @@ export interface OpLike {
   cost_asset?: string | null
   destination_wallet_id?: string | null
   destination_wallet_name?: string | null
+  /** Depósito que es la llegada de un traspaso ya registrado (#681). */
+  traspaso_salida_id?: string | null
+  /** Salida de un traspaso: lo que no llegó sin estar apuntado como comisión (#681). */
+  comision_implicita?: number | null
 }
 
 /**

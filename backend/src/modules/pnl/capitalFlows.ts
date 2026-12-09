@@ -1,4 +1,5 @@
 import { db } from '../../db/client';
+import { cargarDepositosEmparejados } from '../fifo/depositosEmparejados';
 
 // Flujos de capital (#165): dinero o activos que entran o salen de la cartera
 // sin ser rendimiento. Se restan del cambio de valor para obtener el P&L.
@@ -10,6 +11,9 @@ import { db } from '../../db/client';
 //           el interés pagado es un coste y queda como pérdida, #185).
 // No son flujos: transferencias entre wallets propias (TRANSFER_INTERNAL y
 // WITHDRAW, incluidas las retiradas a "Wallets externas"), compras y ventas.
+// Tampoco el DEPOSIT_CRYPTO emparejado con su salida (#681): es la llegada de
+// un traspaso entre wallets propias, no capital nuevo; salvo las unidades por
+// las que abre lote porque a la salida le faltaban.
 // LOST no es flujo: la pérdida de acceso es una pérdida real.
 //
 // Las cantidades coinciden con las que usa el motor FIFO: amount_net en las
@@ -68,8 +72,8 @@ export function toCapitalFlows(rows: readonly FlowRow[]): CapitalFlow[] {
 const marginOrder = (op: string): number => (op === 'MARGIN_BORROW' ? 0 : op === 'MARGIN_REPAY' ? 2 : 1);
 
 export async function loadCapitalFlows(): Promise<CapitalFlow[]> {
-  const res = await db.query(
-    `SELECT asset, wallet_id, operation_type, timestamp,
+  const [res, emparejados] = await Promise.all([db.query(
+    `SELECT id, asset, wallet_id, operation_type, timestamp,
             CASE operation_type
               WHEN 'DEPOSIT_FIAT'   THEN  amount
               WHEN 'WITHDRAW_FIAT'  THEN -amount
@@ -80,6 +84,21 @@ export async function loadCapitalFlows(): Promise<CapitalFlow[]> {
             END::float AS quantity
      FROM transactions
      WHERE operation_type IN ('DEPOSIT_FIAT','WITHDRAW_FIAT','DEPOSIT_CRYPTO','MARGIN_BORROW','GIFT_SENT','MARGIN_REPAY')`,
-  );
-  return toCapitalFlows(res.rows as FlowRow[]);
+  ), cargarDepositosEmparejados(db)]);
+  // Del depósito emparejado solo es capital lo que abre lote por déficit de su
+  // salida (#681): esas unidades no venían de ningún lote registrado.
+  const ids = [...emparejados.keys()];
+  const porDeficit = new Map<string, number>();
+  if (ids.length > 0) {
+    const lotes = await db.query(
+      `SELECT open_transaction_id AS id, SUM(quantity_original)::float AS q
+       FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[]) GROUP BY open_transaction_id`, [ids]);
+    for (const r of lotes.rows as { id: string; q: number }[]) porDeficit.set(r.id, r.q);
+  }
+  const filas = (res.rows as (FlowRow & { id: string })[]).flatMap(r => {
+    if (!emparejados.has(r.id)) return [r];
+    const q = porDeficit.get(r.id) ?? 0;
+    return q > 0 ? [{ ...r, quantity: q }] : [];
+  });
+  return toCapitalFlows(filas);
 }

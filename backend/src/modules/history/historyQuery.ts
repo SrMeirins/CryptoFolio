@@ -1,7 +1,7 @@
 import { usdPerEurSql } from '../fiat/displayCurrency';
 import { feeInPriceSql } from './feeInPrice';
 import { buildHistoryOrderBy, buildHistoryWhere, HistoryFilters } from './listFilters';
-import { FLOW_DIRECTION, VALUATION_COLUMNS, VALUATION_CTES, valuationJoins } from './valuationSql';
+import { comisionImplicitaSql, emparejadoSql, flowDirection, llegadaSql, VALUATION_COLUMNS, VALUATION_CTES, valuationJoins } from './valuationSql';
 import { FEE_PARENT_CTES, GROUPED_FEES_COLUMN, feeValuedCte } from './feeGrouping';
 import { FEE_TYPES } from './operationGroups';
 
@@ -24,6 +24,8 @@ const ROW_COLUMNS = `
   lt.amount AS linked_tx_amount,
   lt.asset AS linked_tx_asset,
   t.import_id, ci.filename AS import_filename, t.tx_hash,
+  t.traspaso_salida_id, sw.name AS traspaso_origen_wallet_name,
+  t.traspaso_llegada_id, t.comision_implicita,
   t.value_eur, t.value_source, t.fee_value_eur, t.fee_value_source,
   fps.parent_id AS fee_parent_id`;
 
@@ -46,12 +48,18 @@ export function groupingEnabled(f: Filters): boolean {
  * con rango, las filas sin precio quedan fuera. Lo usan la página, los totales
  * y el CSV, así que todos respetan los mismos filtros.
  */
-export function filteredValuedCtes(f: Filters, tz: string, grouped = false, onlyId?: string): { ctes: string; params: unknown[] } {
+export function filteredValuedCtes(
+  f: Filters, tz: string, grouped = false, onlyId?: string, emparejados = '{}',
+): { ctes: string; params: unknown[] } {
   const built = buildHistoryWhere(f, tz);
   // Zona de la aplicación (#388, #389): la de los filtros y la de los cierres
   // diarios con que se cruza cada operación.
   const all = [...built.params, tz];
   const closesTzParam = `$${all.length}`;
+  // Depósitos emparejados con su salida (#681), en JSON (emparejadosJson).
+  all.push(emparejados);
+  const emparejadosParam = `$${all.length}`;
+  const emparejado = emparejadoSql(emparejadosParam);
   // Filtro interno por id (detalle de una transacción, #373); no está en la API pública.
   let where = built.where;
   if (onlyId) { all.push(onlyId); where = `${where ? `${where} AND` : 'WHERE'} t.id = $${all.length}`; }
@@ -63,7 +71,10 @@ export function filteredValuedCtes(f: Filters, tz: string, grouped = false, only
   const ctes = `
     ${VALUATION_CTES},
     valued AS (
-      SELECT t.*, ${VALUATION_COLUMNS}, ${FLOW_DIRECTION}
+      SELECT t.*, ${VALUATION_COLUMNS}, ${flowDirection(emparejado)},
+        ${emparejado} AS traspaso_salida_id,
+        ${llegadaSql(emparejadosParam)} AS traspaso_llegada_id,
+        ${comisionImplicitaSql(emparejadosParam)} AS comision_implicita
       FROM transactions t ${valuationJoins(closesTzParam)}
       ${where}
     ),
@@ -88,9 +99,9 @@ export function filteredValuedCtes(f: Filters, tz: string, grouped = false, only
  * LIMIT/OFFSET como parámetros; sin él devuelve todas (para un cursor).
  */
 export function historyRowsSql(
-  f: Filters, tz: string, page?: { limit: number; offset: number }, grouped = false, onlyId?: string,
+  f: Filters, tz: string, page?: { limit: number; offset: number }, grouped = false, onlyId?: string, emparejados = '{}',
 ): { sql: string; params: unknown[] } {
-  const { ctes, params } = filteredValuedCtes(f, tz, grouped, onlyId);
+  const { ctes, params } = filteredValuedCtes(f, tz, grouped, onlyId, emparejados);
   const all = [...params];
   let paging = '';
   if (page) {
@@ -111,6 +122,8 @@ export function historyRowsSql(
     JOIN wallets w ON w.id = t.wallet_id
     LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
     LEFT JOIN transactions lt ON lt.id = t.linked_tx_id
+    LEFT JOIN transactions st ON st.id = t.traspaso_salida_id
+    LEFT JOIN wallets sw ON sw.id = st.wallet_id
     LEFT JOIN csv_imports ci ON ci.id = t.import_id
     LEFT JOIN fee_parent fps ON fps.fee_id = t.id
     ${buildHistoryOrderBy(f.sort, f.dir)}`;

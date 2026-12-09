@@ -7,6 +7,19 @@ import { accountLabel, explainOperation } from './explainOperation'
 const tx = (o: Parameters<typeof makeTx>[0]) => explainOperation(makeTx({ wallet_name: 'Exchange X', ...o })).replace(/\u00a0/g, ' ')
 
 describe('explainOperation (#556)', () => {
+  it('depósito de cripto que es la llegada de un traslado registrado (#681)', () => {
+    expect(tx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1', traspaso_salida_id: 's', traspaso_origen_wallet_name: 'Fría' }))
+      .toBe('Recibiste 1 AAA en Exchange X desde Fría, otra wallet tuya.')
+    expect(tx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1', traspaso_salida_id: 's' }))
+      .toBe('Recibiste 1 AAA en Exchange X desde otra wallet tuya.')
+    expect(tx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'AAA', amount: '1' })).toBe('Depositaste 1 AAA en Exchange X.')
+  })
+
+  it('salida sin comisión apuntada: dice lo que llegó y que la diferencia es la comisión de red (#681)', () => {
+    expect(tx({ operation_type: 'WITHDRAW', asset: 'AAA', amount: '5', destination_wallet_name: 'Fría', comision_implicita: 0.02 }))
+      .toBe('Moviste 5 AAA de Exchange X a Fría, otra wallet tuya. Llegaron 4,98 AAA: la diferencia de 0,02 AAA se trata como comisión de red.')
+  })
+
   it('venta a euros: lo vendido, dónde y por cuánto', () => {
     expect(tx({ operation_type: 'SELL', asset: 'AAA', amount: '0.5', cost_asset: 'EUR', cost_amount: '1000' }))
       .toBe('Vendiste 0,5 AAA en Exchange X por 1.000,00 €.')

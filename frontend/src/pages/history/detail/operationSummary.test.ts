@@ -47,4 +47,13 @@ describe('operationSummary (#556)', () => {
     // Sin relación entre cifras, la ayuda explica la cifra protagonista.
     expect(m.verdict.help).toContain('no abre ni consume lotes FIFO')
   })
+
+  it('llegada de un traspaso (#681): «Llega de un traspaso» con su chip; si abre lote por déficit, el chip lo dice', () => {
+    const llega = operationSummary(model({ kind: 'traspaso', llegada: true }))
+    expect(llega.verdict).toMatchObject({ eyebrow: 'Llega de un traspaso', value: 'Sin efecto fiscal' })
+    expect(llega.verdict.chips.map(c => c.text)).toEqual(['No abre lotes: los mueve la salida'])
+    const lote = operationSummary(model({ kind: 'lote', llegada: true, figures: [fig('importe', '1 AAA'), fig('coste', '60,00 €')] }))
+    expect(lote.verdict.chips[0].text).toBe('Lote solo por lo que faltaba en el origen')
+    expect(lote.verdict.chips.map(c => c.text)).not.toContain('No abre lotes: los mueve la salida')
+  })
 })

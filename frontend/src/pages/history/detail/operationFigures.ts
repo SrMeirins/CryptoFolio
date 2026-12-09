@@ -31,6 +31,8 @@ export interface OperationFigures {
   side?: { label: string; value: number }
   /** Relación entre las cifras («Resultado = …») o por qué no hay resultado. */
   relation: string | null
+  /** Depósito que es la llegada de un traspaso registrado (#681). */
+  llegada?: boolean
 }
 
 // Solo los traspasos mueven lotes: un bloqueo de staking o launchpool no (engine.ts).
@@ -66,9 +68,14 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
 
   // Traspaso entre wallets: lo traspasado no tiene efecto; la comisión de red, sí.
   if (MOVES.has(op)) {
+    // Sin comisión apuntada, lo que no llegó a la otra wallet es la comisión de red (#681).
+    const implicit = Number(tx.comision_implicita ?? 0)
+    const implicitText = implicit > 0 ? quantity(implicit, tx.asset) : null
     const feeFig: Figure = {
-      key: 'comision', label: 'Comisión de red', value: fee, note: fee ? undefined : 'Sin comisión',
-      tip: 'Lo que cobra la red por el envío. Si se paga con el mismo activo, entregar esas unidades es una transmisión: su valor es el valor transmitido.',
+      key: 'comision', label: 'Comisión de red',
+      value: implicitText && fee ? `${fee} + ${implicitText}` : fee ?? implicitText,
+      note: implicitText ? 'Incluye lo que no llegó a la otra wallet' : fee ? undefined : 'Sin comisión',
+      tip: 'Lo que cobra la red por el envío. Si se paga con el mismo activo, entregar esas unidades es una transmisión: su valor es el valor transmitido. Si la salida no la traía apuntada, es la diferencia con lo que llegó.',
     }
     if (!totals) {
       const toCost = fee && data.fifo.consumed.length > 0
@@ -105,6 +112,22 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
   const feeFig: Figure = {
     key: 'comision', label: 'Comisión', value: fee, note: fee ? undefined : 'Sin comisión',
     tip: 'Gastos de la operación. En una venta restan del valor transmitido; en una compra se suman al coste del lote.',
+  }
+
+  // Llegada de un traspaso registrado (#681): los lotes los mueve la salida.
+  const llegada = op === 'DEPOSIT_CRYPTO' && !!tx.traspaso_salida_id
+  if (llegada && data.fifo.opened.length === 0) {
+    return {
+      kind: 'traspaso',
+      llegada: true,
+      figures: [
+        { ...amount, label: 'Cantidad que llega', tip: 'Unidades que llegan a esta wallet desde la de origen.' },
+        { key: 'coste', label: 'Coste', value: null, note: 'No aplica', tip: 'Las unidades llegan con la fecha y el coste de su compra: los mueve la salida del traspaso.' },
+        { key: 'resultado', label: 'Resultado', value: null, note: 'No aplica', tip: 'Un traspaso entre tus wallets no tiene ganancia ni pérdida.' },
+        feeFig,
+      ],
+      relation: 'Sin efecto fiscal: es la llegada de un traspaso y los lotes los mueve su salida, con su fecha y su coste.',
+    }
   }
 
   // Lo que entrega la operación y, aparte, el pago de una comisión en otro
@@ -170,6 +193,7 @@ export function operationFigures(data: TransactionDetail): OperationFigures {
     }
     return {
       kind: 'lote',
+      llegada: llegada || undefined,
       figures: [
         amount, lotCost,
         { key: 'resultado', label: 'Resultado', value: null, note: 'No aplica', tip: 'Comprar no tiene ganancia ni pérdida: se calcula cuando vendas esas unidades.' },

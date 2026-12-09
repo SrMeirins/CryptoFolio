@@ -172,13 +172,14 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
 // ── TRANSFER / WITHDRAW ───────────────────────────────────────────────────
 // Si destination_pending=true o no hay destination_wallet_id, los lotes se
 // quedan en el wallet origen hasta que el usuario asigne el destino.
-export async function processTransfer(tx: Transaction, result: FifoRunResult, client: PoolClient, opciones?: OpcionesMotor): Promise<void> {
+// Devuelve las unidades que no se pudieron mover por falta de lotes (#681).
+export async function processTransfer(tx: Transaction, result: FifoRunResult, client: PoolClient, opciones?: OpcionesMotor): Promise<number> {
   // Transferencia interna de fiat entre sub-cuentas: sin lotes que mover, sin ruido
-  if (FIAT_NO_LOT.has(tx.asset)) return;
+  if (FIAT_NO_LOT.has(tx.asset)) return 0;
 
   if (tx.destination_pending || !tx.destination_wallet_id) {
     result.pendingWithdrawals++;
-    return;
+    return 0;
   }
 
   // Fee de retiro cobrada en el mismo activo (ej. fee de red al retirar a wallet externa):
@@ -230,6 +231,7 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
   if (quantityToMove > FIFO_SHORTFALL_EPSILON) {
     result.shortfalls.push({ txId: tx.id, asset: tx.asset, walletId: tx.wallet_id, requested: tx.amount, missing: quantityToMove });
   }
+  return Math.max(0, quantityToMove);
 }
 
 // ── FEE ───────────────────────────────────────────────────────────────────

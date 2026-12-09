@@ -1,9 +1,10 @@
 import { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, type OpcionesMotor } from './constants';
+import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, FIFO_DUST_EPSILON, type OpcionesMotor } from './constants';
 import { getOpenLots } from './lotPrimitives';
 import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
+import { cargarDepositosEmparejados, type Emparejamiento } from './depositosEmparejados';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
 
@@ -95,6 +96,13 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
     if (c) tx.comisiones_enlazadas = c;
   }
 
+  // Depósitos que son la llegada de un traspaso ya movido por su salida (#681):
+  // no abren lote, o las unidades contarían dos veces. Se tratan al procesar su
+  // salida, que es la que mueve los lotes.
+  const emparejados = await cargarDepositosEmparejados(client);
+  const txPorId = new Map(transactions.map(t => [t.id, t]));
+  const llegadaDe = new Map([...emparejados.values()].map(e => [e.salidaId, e]));
+
   // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
   // (ver ordering.ts) con los timestamps ya corregidos.
   reorderTransactions(transactions);
@@ -119,6 +127,7 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
     if (onProgress && i % pasoAviso === 0) onProgress(i, transactions.length);
     const tx = transactions[i];
     if (processedIds.has(tx.id)) continue;
+    if (emparejados.has(tx.id)) { processedIds.add(tx.id); continue; }
 
     try {
       // Lookahead: si este BUY va a gastar más cost_asset del que hay disponible en la wallet,
@@ -148,8 +157,11 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
         }
       }
 
+      const llegada = llegadaDe.get(tx.id);
       if (tx.operation_type === 'MARGIN_BORROW') {
         await processBorrow(tx);
+      } else if (llegada) {
+        await processTransferEmparejado(tx, llegada, txPorId.get(llegada.depositoId), result, client, opciones);
       } else {
         await processTransaction(tx, result, marginDebt, client, opciones);
       }
@@ -166,6 +178,37 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
   await saveShortfalls(result.shortfalls, client);
 
   return result;
+}
+
+/**
+ * Salida con su depósito emparejado (#681). La parte que no llega y no estaba
+ * apuntada como comisión es la comisión de red de la salida, con su efecto
+ * fiscal (como en un WITHDRAW). Si a la salida le faltan lotes, el depósito
+ * abre lote solo por las unidades que no se pudieron mover, a su precio (el
+ * revisado o el de mercado), para que el destino no se quede sin saldo.
+ * El traslado ocurre en el instante de la salida: si el depósito figura hasta
+ * 1 h antes y en ese hueco se vende en el destino, esa venta queda con déficit.
+ */
+async function processTransferEmparejado(
+  tx: Transaction, llegada: Emparejamiento, deposito: Transaction | undefined,
+  result: FifoRunResult, client: PoolClient, opciones: OpcionesMotor,
+): Promise<void> {
+  const implicita = llegada.comisionImplicita;
+  let salida = tx;
+  if (implicita > 0) {
+    if (!tx.fee_asset || !tx.fee_amount || tx.fee_asset === tx.asset) {
+      // Se suma a la comisión registrada en el mismo activo: misma regla fiscal (o «Sumar al coste»).
+      salida = { ...tx, amount: tx.amount - implicita, fee_asset: tx.asset, fee_amount: (tx.fee_amount ?? 0) + implicita };
+    } else {
+      // Comisión registrada en otro activo: la implícita se transmite aparte.
+      salida = { ...tx, amount: tx.amount - implicita };
+      await processFee({ ...tx, fee_asset: tx.asset, fee_amount: implicita }, result, client);
+    }
+  }
+  const sinMover = await processTransfer(salida, result, client, opciones);
+  if (deposito && sinMover > FIFO_DUST_EPSILON) {
+    await processIncome({ ...deposito, amount_net: Math.min(sinMover, deposito.amount_net) }, result, client);
+  }
 }
 
 /** Guarda los déficits en lotes de 500 filas (consultas parametrizadas). */

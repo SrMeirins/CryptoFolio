@@ -96,6 +96,7 @@ Para el depósito de cripto, se marca `needsCostReview: true` — la app avisa d
 
 - `DEPOSIT_FIAT`: no genera lotes, es un apunte contable.
 - `DEPOSIT_CRYPTO`: se abre un lote al precio de mercado del momento del depósito (CoinGecko histórico) como valor de referencia — ajustable manualmente después si el coste real era otro.
+- Si el depósito es la llegada de una retirada de otra wallet registrada con destino Bitvavo (por ejemplo, un `Withdraw` de Binance), no abre lote: la retirada ya movió los lotes con su coste (#681, ver «DEPOSIT_CRYPTO» en `operaciones-soportadas.md`).
 
 ### Fiscalmente (España — IRPF)
 
