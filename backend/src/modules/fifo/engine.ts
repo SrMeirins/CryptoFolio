@@ -4,6 +4,7 @@ import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, type Opcio
 import { getOpenLots } from './lotPrimitives';
 import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
+import { cargarDepositosEmparejados } from './depositosEmparejados';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
 
@@ -95,6 +96,10 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
     if (c) tx.comisiones_enlazadas = c;
   }
 
+  // Depósitos que son la llegada de un traspaso ya movido por su salida (#681):
+  // no abren lote, o las unidades contarían dos veces.
+  const emparejados = await cargarDepositosEmparejados(client);
+
   // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
   // (ver ordering.ts) con los timestamps ya corregidos.
   reorderTransactions(transactions);
@@ -119,6 +124,7 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
     if (onProgress && i % pasoAviso === 0) onProgress(i, transactions.length);
     const tx = transactions[i];
     if (processedIds.has(tx.id)) continue;
+    if (emparejados.has(tx.id)) { processedIds.add(tx.id); continue; }
 
     try {
       // Lookahead: si este BUY va a gastar más cost_asset del que hay disponible en la wallet,

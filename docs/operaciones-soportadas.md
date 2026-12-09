@@ -616,6 +616,16 @@ Aparece como **"Depósito crypto"**.
 
 Se abre un lote al precio de mercado del momento del depósito (CoinGecko histórico).
 
+Excepción, el traspaso con sus dos lados registrados (#681): si el depósito es la llegada de una retirada o transferencia interna con destino en esa misma wallet, la salida ya movió los lotes con su coste y su fecha, y el depósito no abre otro. El motor los empareja en cada recálculo, uno a uno: mismo activo, la wallet del depósito es el destino de la salida y, si ambos tienen hash de transacción, el mismo hash; si no, la misma cantidad (la que llega, tolerancia relativa de 1e-6) y la llegada entre 1 h antes y 72 h después de la salida. El depósito emparejado tampoco cuenta como capital aportado en el P&L.
+
+Generan los dos lados de un mismo traspaso:
+
+- Binance (`Withdraw`) a Bitvavo (`deposit`), o al revés, con el destino de la retirada asignado a esa wallet en la revisión de retiradas.
+- Una retirada importada de Binance o Bitvavo y un depósito cripto dado de alta a mano en la wallet destino, o las dos operaciones a mano.
+- Las transferencias internas de Binance no: el importador registra solo la salida (`TRANSFER_INTERNAL`) e ignora la entrada.
+
+Si las cantidades no coinciden (por ejemplo, el destino cobra su propia comisión al recibir), no se emparejan: ajusta la cantidad de uno de los dos lados.
+
 ### Fiscalmente (España — IRPF)
 
 El depósito en sí no es un hecho imponible. El coste de adquisición real a efectos fiscales es el que se pagó originalmente por esos tokens, independientemente de dónde estén custodiados.
