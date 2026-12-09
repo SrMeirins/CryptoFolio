@@ -201,9 +201,13 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
     return iguales >= 2
   }, { intervals: [150] }).toBe(true)
   const linea = (await curva.boundingBox())!
+  // Las dos cajas incluyen la mitad del trazo: 0,65 px del mástil (1,3 px) y 1 px de la curva (2 px).
+  // Con 1 px de margen la medida caía en 275,65 frente a 275 según el redondeo del navegador (#683);
+  // 2 px cubren ambas mitades y siguen detectando una bandera que tape la línea (decenas de px).
+  const TRAZOS = 2
   for (const b of await grafico.locator('[data-marker]').all()) {
     const caja = (await b.boundingBox())!
-    expect(caja.y + caja.height).toBeLessThanOrEqual(linea.y + 1)
+    expect(caja.y + caja.height).toBeLessThanOrEqual(linea.y + TRAZOS)
   }
 })
 
