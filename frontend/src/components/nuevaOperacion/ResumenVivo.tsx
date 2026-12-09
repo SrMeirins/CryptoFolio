@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import { Skeleton } from '../ui'
-import type { Resumen, Tono } from './resumenVivoLogic'
+import type { LineaCartera, Resumen, Tono } from './resumenVivoLogic'
 import { TACTIL } from './estilos'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }
 const PRINCIPALES = new Set(['Entra', 'Sale'])
+/** Línea que va junto a lo que entra y sale (también la comisión en otro activo, #679). */
+const esPrincipal = (l: LineaCartera) => PRINCIPALES.has(l.etiqueta) || !!l.principal
 
 type Ayuda = { titulo: string; texto: string; ejemplo?: string; fiscal: string }
 
@@ -24,7 +26,7 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
   ayuda: Ayuda
 }) {
   const [abiertoMovil, setAbiertoMovil] = useState(false)
-  const principales = resumen.cartera.filter(l => PRINCIPALES.has(l.etiqueta))
+  const principales = resumen.cartera.filter(esPrincipal)
   // Dato de la barra móvil: el efecto fiscal si lo hay; si no, lo primero que entra o sale.
   const dato = resumen.fiscal.valor !== null
     ? { texto: resumen.fiscal.valor, tono: resumen.fiscal.tono, etiqueta: resumen.fiscal.titulo }
@@ -58,6 +60,7 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
                       <dt className="sr-only">{l.etiqueta}</dt>
                       <dd className={`mono text-lg font-semibold ${COLOR[l.tono]}`}>{l.valor}</dd>
                       {l.nota && <dd className="text-sm text-fg-muted">{l.nota}</dd>}
+                      {l.principal && <dd className="text-sm text-fg-muted">{l.etiqueta.toLowerCase()}</dd>}
                     </div>
                   ))}
                 </dl>}
@@ -94,7 +97,7 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
 export function DetalleResumen({ resumen, ayuda, id = 'resumen-detalle' }: { resumen: Resumen; ayuda: Ayuda; id?: string }) {
   const [abierto, setAbierto] = useState(false)
   const { cartera, fiscal } = resumen
-  const detalle = cartera.filter(l => !PRINCIPALES.has(l.etiqueta))
+  const detalle = cartera.filter(l => !esPrincipal(l))
   return (
     <div>
       <button type="button" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto(a => !a)}

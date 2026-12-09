@@ -28,7 +28,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
   const wallets = useWalletsQuery()
   const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
   const resumen = tipo ? construirResumen({ tipo, campos: wizardResult.fields, preview, calculando: false, saldo: null, nombreWallet }) : null
-  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale'].includes(l.etiqueta)) ?? []
+  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale'].includes(l.etiqueta) || l.principal) ?? []
   const g = preview?.efecto?.consumos.some(c => c.tipoFiscal !== 'NONE') ? preview.efecto.gananciaPerdidaEur : null
 
   return (
@@ -57,6 +57,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
                   <li key={l.etiqueta + l.valor} className="flex flex-wrap items-baseline gap-x-2">
                     <span className={`mono text-lg font-semibold ${COLOR[l.tono]}`}>{l.valor}</span>
                     {l.nota && <span className="text-sm text-fg-muted">{l.nota}</span>}
+                    {l.principal && <span className="text-sm text-fg-muted">{l.etiqueta.toLowerCase()}</span>}
                   </li>
                 ))}
               </ul>

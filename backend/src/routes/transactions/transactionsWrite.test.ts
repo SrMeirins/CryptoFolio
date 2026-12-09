@@ -56,6 +56,31 @@ describe('routes/transactions — escritura', () => {
     expect(res.body.fifoError).toBeUndefined();
   });
 
+  it('una comisión con importe y sin activo se rechaza con un mensaje que dice qué hacer (#679)', async () => {
+    const otra = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Destino write test', 'exchange') RETURNING id`)).rows[0].id;
+    const base = { operationType: 'TRANSFER_INTERNAL', asset: 'BTC', amount: 0.1, wallet_id: walletId, destinationWalletId: otra, timestamp: '2024-02-01T00:00:00.000Z' };
+    const antes = (await pool.query('SELECT COUNT(*)::int AS n FROM transactions')).rows[0].n;
+    const res = await request(app).post('/api/transactions/manual').send({ ...base, feeAmount: 0.001 });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Falta el activo de la comisión de red: elígelo o deja la comisión a cero');
+    expect((await pool.query('SELECT COUNT(*)::int AS n FROM transactions')).rows[0].n).toBe(antes);
+    // Con su activo, o con la comisión a cero, se guarda.
+    expect((await request(app).post('/api/transactions/manual').send({ ...base, feeAmount: 0.001, feeAsset: 'BTC' })).status).toBe(200);
+    expect((await request(app).post('/api/transactions/manual').send({ ...base, feeAmount: 0 })).status).toBe(200);
+    // Una fila de comisión usa su activo principal.
+    expect((await request(app).post('/api/transactions/manual').send({ operationType: 'FEE_NETWORK', asset: 'BTC', feeAmount: 0.0001, wallet_id: walletId, timestamp: '2024-02-02T00:00:00.000Z' })).status).toBe(200);
+  });
+
+  it('al editar, la comisión sin activo también se rechaza (#679)', async () => {
+    const tx = await pool.query(`SELECT id, destination_wallet_id FROM transactions WHERE operation_type = 'TRANSFER_INTERNAL' LIMIT 1`);
+    const res = await request(app).put(`/api/transactions/${tx.rows[0].id}`).send({
+      operationType: 'TRANSFER_INTERNAL', asset: 'BTC', amount: 0.1, feeAmount: 0.002, feeAsset: '',
+      wallet_id: walletId, destinationWalletId: tx.rows[0].destination_wallet_id, timestamp: '2024-02-01T00:00:00.000Z',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('Falta el activo de la comisión de red');
+  });
+
   it('PUT /:id edita la transacción y recalcula FIFO', async () => {
     const tx = await pool.query(`SELECT id FROM transactions WHERE asset = 'BTC' LIMIT 1`);
     const res = await request(app).put(`/api/transactions/${tx.rows[0].id}`).send({

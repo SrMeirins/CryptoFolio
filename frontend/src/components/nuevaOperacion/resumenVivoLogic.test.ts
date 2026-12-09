@@ -145,6 +145,31 @@ describe('construirResumen: transferencia interna con comisión (#679)', () => {
     expect(r.fiscal.tono).toBe('negativo')
   })
 
+  it('la comisión en otro activo es una línea principal; en el mismo activo, no', () => {
+    const otro = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BNB', fee_amount: 0.01 }, preview: null, calculando: false, saldo: null })
+    expect(otro.cartera.find(l => l.etiqueta === 'Comisión de red')?.principal).toBe(true)
+    const mismo = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BTC', fee_amount: 0.001 }, preview: null, calculando: false, saldo: null })
+    expect(mismo.cartera.find(l => l.etiqueta === 'Comisión de red')?.principal).toBeFalsy()
+  })
+
+  it('comisión en otro activo sin lotes: avisa del déficit y no habla de «Sumar al coste»', () => {
+    const p = preview({ efecto: { ...efecto([consumo('NONE', 0)]), faltantes: [{ asset: 'BNB', cantidad: 0.002 }] } })
+    const campos = { asset: 'BTC', amount: 0.4, fee_asset: 'BNB', fee_amount: 0.002 }
+    const r = construirResumen({ tipo: INTERNA, campos, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.valor).toBeNull()
+    expect(r.fiscal.detalle).not.toContain('se suma')
+    expect(r.fiscal.detalle).toContain('0,002 BNB')
+    expect(r.avisos.some(a => a.includes('0,002 BNB'))).toBe(true)
+    expect(avisoSaldo({ tipo: INTERNA, campos, preview: p, saldo: null })).toContain('0,002 BNB')
+  })
+
+  it('comisión en otro activo con lotes en parte: muestra la cifra y avisa de lo que falta', () => {
+    const p = preview({ efecto: { ...efecto([consumo('NONE', 0), consumo('PERDIDA', -1)]), faltantes: [{ asset: 'BNB', cantidad: 0.001 }] } })
+    const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BNB', fee_amount: 0.002 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.valor).toContain('1')
+    expect(r.avisos.some(a => a.includes('0,001 BNB'))).toBe(true)
+  })
+
   it('sin comisión sigue sin efecto fiscal', () => {
     const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4 }, preview: null, calculando: false, saldo: null })
     expect(r.fiscal).toMatchObject({ titulo: 'Efecto fiscal', valor: null })
