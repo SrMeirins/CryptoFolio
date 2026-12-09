@@ -65,9 +65,13 @@ test('traspasos (#681): retiradas con destino propio y externo, transferencia in
   assert.ok(TRASPASOS.some(t => t.operationType === 'TRANSFER_INTERNAL' && t.feeAmount > 0))
   const depositos = TRASPASOS.filter(t => t.operationType === 'DEPOSIT_CRYPTO')
   assert.ok(depositos.length > 0)
-  // Cada depósito es la llegada de una retirada a su wallet: misma cantidad, minutos después.
+  // Cada depósito es la llegada de una retirada a su wallet, minutos después: la
+  // misma cantidad, o hasta un 1 % menos si la retirada no trae su comisión.
+  const llega = (t, d) => t.amount === d.amount || (!t.feeAmount && d.amount < t.amount && t.amount - d.amount <= 0.01 * t.amount)
+  assert.ok(depositos.some(d => !TRASPASOS.some(t => t.operationType === 'WITHDRAW' && t.amount === d.amount && t.asset === d.asset)),
+    'falta una llegada con la comisión descontada')
   for (const d of depositos) {
-    const salida = TRASPASOS.find(t => t.operationType === 'WITHDRAW' && t.destino === d.origen && t.asset === d.asset && t.amount === d.amount)
+    const salida = TRASPASOS.find(t => t.operationType === 'WITHDRAW' && t.destino === d.origen && t.asset === d.asset && llega(t, d))
     assert.ok(salida, `depósito ${d.asset} ${d.timestamp} sin su retirada`)
     const delta = Date.parse(d.timestamp) - Date.parse(salida.timestamp)
     assert.ok(delta >= 0 && delta < 60 * 60 * 1000)

@@ -144,7 +144,7 @@ export function generarCartera({ semilla = 2026, meses = 46, inicio = Date.UTC(2
  * CSV, para ejercitar el motor: retiradas con destino propio y externo, una
  * transferencia interna con comisión y los depósitos de cripto de la llegada
  * de cada traspaso entre exchanges, que el motor empareja con su retirada y no
- * abren lote. Solo tocan BTC, LINK y DOT en septiembre y octubre de 2026, que
+ * abren lote (uno llega algo menor porque su retirada no trae la comisión). Solo tocan BTC, LINK y DOT en septiembre y octubre de 2026, que
  * no tienen ventas ni staking: el resto del FIFO de la demo no cambia.
  * `origen` y `destino` son nombres de wallet; `destinoExterno`, «Wallets externas».
  */
@@ -159,6 +159,12 @@ export const TRASPASOS = [
     origen: 'Bitvavo', destino: 'Binance Spot', notes: 'Demo: traspaso de vuelta de Bitvavo a Binance' },
   { operationType: 'DEPOSIT_CRYPTO', timestamp: '2026-10-05T09:40:00Z', asset: 'BTC', amount: 0.004,
     origen: 'Binance Spot', notes: 'Demo: llegada del traspaso, emparejada con su retirada' },
+  // Retirada de Binance sin su historial de retiradas: el CSV da el bruto, sin
+  // comisión, y llega un 0,4 % menos; esa diferencia es la comisión de red.
+  { operationType: 'WITHDRAW', timestamp: '2026-10-15T11:00:00Z', asset: 'LINK', amount: 5,
+    origen: 'Binance Spot', destino: 'Bitvavo', notes: 'Demo: traspaso sin comisión registrada' },
+  { operationType: 'DEPOSIT_CRYPTO', timestamp: '2026-10-15T11:40:00Z', asset: 'LINK', amount: 4.98,
+    origen: 'Bitvavo', notes: 'Demo: llegada con la comisión de red descontada' },
   { operationType: 'WITHDRAW', timestamp: '2026-10-12T16:00:00Z', asset: 'DOT', amount: 5, feeAsset: 'DOT', feeAmount: 0.1,
     origen: 'Binance Spot', destinoExterno: true, notes: 'Demo: retirada a una wallet externa' },
 ]
