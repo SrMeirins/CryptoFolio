@@ -48,6 +48,13 @@ async function simularListado(page: Page) {
   })
 }
 
+/** Espera a que el guardado de la preferencia (optimista en la interfaz) llegue al backend: si se recarga antes, la petición se aborta y la preferencia se pierde (#683). */
+async function guardado(page: Page, accion: () => Promise<void>) {
+  const respuesta = page.waitForResponse(r => r.url().endsWith('/api/settings/config') && r.request().method() === 'PUT')
+  await accion()
+  expect((await respuesta).ok()).toBe(true)
+}
+
 async function abrir(page: Page) {
   await simularListado(page)
   await page.goto('/history')
@@ -102,9 +109,9 @@ test('densidad y columnas se guardan y sobreviven a la recarga', async ({ page }
   await abrir(page)
   await abrirOpcionesVista(page)
   const opciones = page.getByRole('dialog', { name: 'Opciones de vista' })
-  await opciones.getByRole('radio', { name: 'Compacta' }).click()
+  await guardado(page, () => opciones.getByRole('radio', { name: 'Compacta' }).click())
   await expect(page.locator('table[data-densidad="compacta"]')).toBeVisible()
-  await opciones.getByRole('group', { name: 'Columnas de la tabla' }).getByRole('checkbox', { name: 'Fee' }).click()
+  await guardado(page, () => opciones.getByRole('group', { name: 'Columnas de la tabla' }).getByRole('checkbox', { name: 'Fee' }).click())
   await expect(page.getByRole('columnheader', { name: 'Fee' })).toHaveCount(0)
   await page.reload()
   await expect(page.locator('table[data-densidad="compacta"]')).toBeVisible()
@@ -117,12 +124,12 @@ test('densidad compacta desde las opciones de vista, reflejada en Ajustes', asyn
   await abrir(page)
   await abrirOpcionesVista(page)
   const opciones = page.getByRole('dialog', { name: 'Opciones de vista' })
-  await opciones.getByRole('radio', { name: 'Compacta' }).click()
+  await guardado(page, () => opciones.getByRole('radio', { name: 'Compacta' }).click())
   await expect(page.locator('table[data-densidad="compacta"]')).toBeVisible()
   await page.goto('/settings?tab=general')
   await expect(page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Compacta' })).toBeChecked()
   // Y de vuelta, desde Ajustes.
-  await page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Cómoda' }).click()
+  await guardado(page, () => page.getByRole('radiogroup', { name: 'Densidad del Historial' }).getByRole('radio', { name: 'Cómoda' }).click())
   await abrir(page)
   await expect(page.locator('table[data-densidad="comoda"]')).toBeVisible()
 })

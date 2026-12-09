@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Ahorro de IRPF en Planificar (#533). Solo lectura: el planificador, los
 // precios y las cuotas se interceptan con datos sintéticos; la base de datos
@@ -8,6 +9,7 @@ const N = 60 // más de las 50 que antes se calculaban
 const ACTIVOS = Array.from({ length: N }, (_, i) => `SINT${String(i).padStart(2, '0')}`)
 
 async function fakePlanificador(page: Page, cuotas: { fallar: boolean; peticiones: number }) {
+  await sinPreciosEnVivo(page)
   await page.route('**/api/prices/live', route => route.fulfill({ json: Object.fromEntries(ACTIVOS.map(a => [a, 1])) }))
   await page.route('**/api/fiscal/planificador', route => route.fulfill({
     json: {
