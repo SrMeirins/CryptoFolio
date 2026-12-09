@@ -667,6 +667,8 @@ El retiro a una wallet propia **no es un hecho imponible** (no hay cambio de pro
 
 La comisión de red cobrada en el mismo activo (`fee_asset = asset`) sí es una transmisión: el motor consume esos lotes con ganancia o pérdida, salvo que el criterio de Ajustes la sume al coste de lo que llega. `amount` es la cantidad neta, la que llega al destino.
 
+Ningún importador ni el formulario registran hoy la comisión en otro activo. Si una retirada la trae, es siempre una transmisión de ese activo: el motor consume sus lotes en la wallet de origen con ganancia o pérdida, con cualquier criterio de Ajustes, igual que en la transferencia interna (#690).
+
 ### Alta manual
 
 En «Nueva operación» se registra como **Traspaso** (destino: otra wallet tuya registrada) o **Retirada** (destino: otra wallet o «Wallet externa»). Ambos guardan exactamente lo mismo que el importador: `WITHDRAW` con `destination_wallet_id`, `amount` neto y la comisión de red en el mismo activo (ver el apéndice E).

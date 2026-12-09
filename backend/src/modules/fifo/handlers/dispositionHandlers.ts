@@ -206,9 +206,10 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
       await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
       await marcarValoracion(client, tx.id, tx.asset, fee.diario ? 'diario' : 'momento');
     }
-  } else if (tx.operation_type === 'TRANSFER_INTERNAL' && tx.fee_asset && tx.fee_amount && !FIAT_NO_LOT.has(tx.fee_asset)) {
-    // Comisión de una transferencia interna en otro activo (#679): entregar ese
-    // activo es una transmisión propia, como en processFee, con cualquier criterio.
+  } else if (tx.fee_asset && tx.fee_amount && !FIAT_NO_LOT.has(tx.fee_asset)) {
+    // Comisión en otro activo, de una transferencia interna (#679) o de una
+    // retirada (#690): entregar ese activo es una transmisión propia, como en
+    // processFee, con cualquier criterio.
     const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
     await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, tx.fee_amount * fee.precio, tx.timestamp, result, client);
     await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
