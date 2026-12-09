@@ -23,7 +23,7 @@ const assetSymbol = (name: string) => z.string()
   // En mayúsculas desde el límite: los símbolos se guardan y se consultan así.
   .transform(v => v.toUpperCase());
 
-export const transactionFieldsSchema = z.object({
+const transactionFieldsObject = z.object({
   operationType:        z.enum(DB_OPERATION_TYPES, { error: 'tipo de operación no válido' }),
   asset:                assetSymbol('asset').nullish(),
   amount:               z.coerce.number().positive('amount debe ser mayor que 0').nullish(),
@@ -47,10 +47,27 @@ export const transactionFieldsSchema = z.object({
   notes:                z.string().max(MAX_LENGTH_LONG, `notes no puede superar ${MAX_LENGTH_LONG} caracteres`).nullish(),
 });
 
+/**
+ * Una comisión con importe exige su activo (#679): sin él, el motor la ignoraría
+ * en silencio. Las filas de comisión usan su activo principal si no lo traen.
+ */
+function comisionConActivo(d: { operationType: string; feeAsset?: string | null; feeAmount?: number | null }, ctx: z.RefinementCtx): void {
+  if (d.feeAmount && d.feeAmount > 0 && !d.feeAsset && !isFeeOperation(d.operationType)) {
+    ctx.addIssue({ code: 'custom', path: ['feeAsset'], message: 'feeAsset es requerido si hay comisión' });
+  }
+}
+
+/**
+ * Campos sin la regla de la comisión, para extenderlos (zod no extiende un esquema
+ * con refinamientos). La vista previa la usa así: se calcula mientras se escribe.
+ */
+export const transactionFieldsBase = transactionFieldsObject;
+export const transactionFieldsSchema = transactionFieldsObject.superRefine(comisionConActivo);
+
 // PUT /:id exige wallet_id igual que antes.
-export const transactionUpdateSchema = transactionFieldsSchema.extend({
+export const transactionUpdateSchema = transactionFieldsObject.extend({
   wallet_id: z.uuid({ error: iss => (iss.input === undefined ? 'wallet_id es requerido' : 'debe ser un UUID válido') }),
-});
+}).superRefine(comisionConActivo);
 
 /** Id de transacción en la ruta (#378): 400 en vez de un error de Postgres. */
 export const transactionIdSchema = z.uuid('id de transacción no válido');

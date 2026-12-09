@@ -204,6 +204,25 @@ describe('routes/fifo — endpoints de agregación', () => {
     }
   });
 
+  it('GET /realized-by-asset cuenta la comisión de una transferencia interna como comisión (#679)', async () => {
+    const lot = (await pool.query(`SELECT id FROM fifo_lots WHERE asset = 'BTC' LIMIT 1`)).rows[0].id;
+    const ops = await pool.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id) VALUES
+       ('TRANSFER_INTERNAL', '2024-03-02T00:00:00Z', 'BTC', 0.01, 0.01, $1) RETURNING id`, [walletId]);
+    await pool.query(
+      `INSERT INTO fifo_lot_consumptions (lot_id, consuming_transaction_id, quantity_consumed, cost_basis_consumed_eur, proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at)
+       VALUES ($1, $2, 0.01, 1, 0.75, -0.25, 'LOSS', '2024-03-02T00:00:00Z')`, [lot, ops.rows[0].id]);
+    try {
+      const res = await request(app).get('/api/fifo/realized-by-asset');
+      const btc = res.body.filter((r: { asset: string }) => r.asset === 'BTC');
+      expect(btc).toContainEqual({ asset: 'BTC', categoria: 'comisiones', operations: 1, net_eur: -0.25 });
+      expect(btc.some((r: { categoria: string }) => r.categoria === 'otros')).toBe(false);
+    } finally {
+      await pool.query(`DELETE FROM fifo_lot_consumptions WHERE consuming_transaction_id = ANY($1)`, [ops.rows.map(r => r.id)]);
+      await pool.query(`DELETE FROM transactions WHERE id = ANY($1)`, [ops.rows.map(r => r.id)]);
+    }
+  });
+
   it('GET /locked devuelve vacío cuando no hay operaciones de staking/launchpool', async () => {
     const res = await request(app).get('/api/fifo/locked');
     expect(res.status).toBe(200);

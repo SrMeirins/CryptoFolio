@@ -120,6 +120,37 @@ describe('construirResumen: traspaso, retirada y depósito (#676)', () => {
   })
 })
 
+describe('construirResumen: transferencia interna con comisión (#679)', () => {
+  const INTERNA = tipo('TRANSFER_INTERNAL', 'MOVE_LOT', 'NO_TAXABLE_EVENT', 'Sin efecto fiscal, salvo la comisión')
+  const consumo = (tipoFiscal: string, g: number) => ({ loteAbiertoEn: '2024-01-01T00:00:00.000Z', cantidad: 0.001, costeEur: 10, ingresosEur: 10 + g, gananciaPerdidaEur: g, tipoFiscal })
+  const efecto = (consumos: ReturnType<typeof consumo>[]) => ({ gananciaPerdidaEur: consumos.reduce((s, c) => s + c.gananciaPerdidaEur, 0), ingresosEur: 0, costeEur: 0, consumos, lotesNuevos: [], faltantes: [], errores: [] })
+
+  it('comisión en el mismo activo: sale lo que llega más la comisión, como en un traspaso', () => {
+    const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BTC', fee_amount: 0.001 }, preview: null, calculando: false, saldo: 1 })
+    expect(r.cartera.map(l => [l.etiqueta, l.valor])).toEqual([
+      ['Sale', '−0,401 BTC'], ['Entra', '+0,4 BTC'], ['Comisión de red', '−0,001 BTC'], ['Saldo actual de BTC, tras la operación', '0,599 BTC'],
+    ])
+  })
+
+  it('comisión en otro activo: se mueve la cantidad completa y la comisión sale en su activo', () => {
+    const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BNB', fee_amount: 0.01 }, preview: null, calculando: false, saldo: null })
+    expect(r.cartera.map(l => [l.etiqueta, l.valor])).toEqual([['Sale', '−0,4 BTC'], ['Entra', '+0,4 BTC'], ['Comisión de red', '−0,01 BNB']])
+  })
+
+  it('muestra el efecto fiscal de la comisión que calcula el motor', () => {
+    const p = preview({ efecto: efecto([consumo('NONE', 0), consumo('PERDIDA', -3)]) })
+    const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4, fee_asset: 'BNB', fee_amount: 0.01 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Efecto fiscal de la comisión')
+    expect(r.fiscal.valor).toContain('3')
+    expect(r.fiscal.tono).toBe('negativo')
+  })
+
+  it('sin comisión sigue sin efecto fiscal', () => {
+    const r = construirResumen({ tipo: INTERNA, campos: { asset: 'BTC', amount: 0.4 }, preview: null, calculando: false, saldo: null })
+    expect(r.fiscal).toMatchObject({ titulo: 'Efecto fiscal', valor: null })
+  })
+})
+
 // Saldo insuficiente junto al campo (#551): avisa pero no bloquea. Datos sintéticos.
 describe('avisoSaldo (#551)', () => {
   const efecto = (faltantes: { asset: string; cantidad: number }[]) => ({ gananciaPerdidaEur: 0, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [], faltantes, errores: [] })

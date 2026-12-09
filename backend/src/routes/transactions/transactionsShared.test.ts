@@ -19,6 +19,7 @@ vi.mock('../../modules/fifo/engine', () => ({
 import {
   resolveFinalAssetAmount, resolveFinalPricePerUnit, resolveCostAsset,
   resolveFinalCostAmount, respondWithFifoRecalc,
+  transactionFieldsSchema, transactionUpdateSchema,
 } from './transactionsShared';
 
 describe('resolveFinalAssetAmount', () => {
@@ -129,5 +130,31 @@ describe('respondWithFifoRecalc', () => {
     expect(payload.fifo).toBeNull();
     expect(payload.fifoError).not.toContain('detalle interno sensible');
     expect(payload.fifoError).not.toContain('fifo_lots');
+  });
+});
+
+// Comisión sin activo (#679): el motor la ignoraría en silencio, así que se rechaza en el límite.
+describe('esquema: comisión con importe exige su activo', () => {
+  const base = { asset: 'BTC', amount: 1, timestamp: '2024-01-01T00:00:00Z', destinationWalletId: '00000000-0000-4000-8000-000000000001' };
+  const wallet_id = '00000000-0000-4000-8000-000000000002';
+
+  it.each(['TRANSFER_INTERNAL', 'WITHDRAW', 'SELL'])('%s con feeAmount y sin feeAsset da error en feeAsset', (operationType) => {
+    const r = transactionFieldsSchema.safeParse({ ...base, operationType, feeAmount: 0.01 });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0].path).toEqual(['feeAsset']);
+  });
+
+  it('también al editar (PUT)', () => {
+    expect(transactionUpdateSchema.safeParse({ ...base, wallet_id, operationType: 'TRANSFER_INTERNAL', feeAmount: 0.01, feeAsset: '' }).success).toBe(false);
+  });
+
+  it('con activo, con comisión 0 o sin comisión es válido', () => {
+    expect(transactionFieldsSchema.safeParse({ ...base, operationType: 'TRANSFER_INTERNAL', feeAmount: 0.01, feeAsset: 'BNB' }).success).toBe(true);
+    expect(transactionFieldsSchema.safeParse({ ...base, operationType: 'TRANSFER_INTERNAL', feeAmount: 0 }).success).toBe(true);
+    expect(transactionFieldsSchema.safeParse({ ...base, operationType: 'TRANSFER_INTERNAL' }).success).toBe(true);
+  });
+
+  it('una fila de comisión usa su activo principal si no trae feeAsset', () => {
+    expect(transactionFieldsSchema.safeParse({ ...base, operationType: 'FEE_NETWORK', feeAmount: 0.01 }).success).toBe(true);
   });
 });

@@ -175,14 +175,14 @@ router.get('/lots', async (_req, res) => {
 // para el desglose del «Resultado total» de Portfolio. Mismo criterio que
 // /realized-pnl (toda transmisión con efecto fiscal), separado según la
 // operación que consumió el lote: venta, permuta (se pagó otra cripto con
-// este activo), comisión (de red al retirar o del exchange) u otra.
+// este activo), comisión (de red al retirar o transferir, #679, o del exchange) u otra.
 router.get('/realized-by-asset', async (_req, res) => {
   const result = await db.query(`
     SELECT fl.asset,
            CASE
              WHEN t.operation_type = 'SELL' THEN 'ventas'
              WHEN t.operation_type = 'BUY' THEN 'permutas'
-             WHEN t.operation_type IN ('WITHDRAW', 'FEE_EXCHANGE') THEN 'comisiones'
+             WHEN t.operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL', 'FEE_EXCHANGE') THEN 'comisiones'
              ELSE 'otros'
            END AS categoria,
            COUNT(DISTINCT flc.consuming_transaction_id)::int AS operations,

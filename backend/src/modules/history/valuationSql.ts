@@ -70,8 +70,8 @@ export function valuationJoins(tzParam: string): string {
 const IS_ACQ = `(t.operation_type IN ${sqlList(ACQUISITION_TYPES)} AND vl.qty > 0 AND vl.qty >= ABS(t.amount_net) * ${DUST})`;
 const IS_DIS = `(t.operation_type IN ${sqlList(DISPOSAL_TYPES)} AND vc.qty > 0 AND vc.qty >= ABS(t.amount) * ${DUST})`;
 const HAS_FEE = `(t.fee_asset IS NOT NULL AND t.fee_amount > 0)`;
-// Retiro con comisión en el mismo activo: la única parte con G/P es la comisión.
-const WITHDRAW_FEE = `(t.operation_type = 'WITHDRAW' AND t.fee_asset = t.asset AND vc.qty > 0)`;
+// Retiro o transferencia interna (#679) con comisión en el mismo activo: la única parte con G/P es la comisión.
+const WITHDRAW_FEE = `(t.operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL') AND t.fee_asset = t.asset AND vc.qty > 0)`;
 
 /** Columnas value_eur, value_source, fee_value_eur y fee_value_source. */
 export const VALUATION_COLUMNS = `

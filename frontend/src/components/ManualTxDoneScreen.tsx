@@ -3,7 +3,7 @@ import { X, CheckCircle, History } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import type { WizardResult } from './OperationWizard'
 import { useWalletsQuery } from '../hooks/useWallets'
-import { conSigno, construirResumen, MUEVE_LOTES, type Tono } from './nuevaOperacion/resumenVivoLogic'
+import { conSigno, construirResumen, TRASLADA_LOTES, type Tono } from './nuevaOperacion/resumenVivoLogic'
 import { Button, iconButtonClasses } from './ui'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }
@@ -28,7 +28,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
   const wallets = useWalletsQuery()
   const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
   const resumen = tipo ? construirResumen({ tipo, campos: wizardResult.fields, preview, calculando: false, saldo: null, nombreWallet }) : null
-  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale', 'Mueve'].includes(l.etiqueta)) ?? []
+  const lineas = resumen?.cartera.filter(l => ['Entra', 'Sale'].includes(l.etiqueta)) ?? []
   const g = preview?.efecto?.consumos.some(c => c.tipoFiscal !== 'NONE') ? preview.efecto.gananciaPerdidaEur : null
 
   return (
@@ -63,7 +63,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
             )}
             {g !== null && (
               <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm text-fg-muted">
-                {tipo && MUEVE_LOTES.has(tipo.id) ? 'Ganancia o pérdida de la comisión' : 'Ganancia o pérdida'}
+                {tipo && TRASLADA_LOTES.has(tipo.id) ? 'Ganancia o pérdida de la comisión' : 'Ganancia o pérdida'}
                 <span className={`mono text-lg font-semibold ${g > 0.004 ? COLOR.positivo : g < -0.004 ? COLOR.negativo : COLOR.neutro}`}>{conSigno(g)}</span>
               </p>
             )}

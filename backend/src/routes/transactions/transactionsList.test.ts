@@ -207,6 +207,22 @@ describe('routes/transactions — listado, estadísticas y facetas', () => {
       expect(r.value_eur).toBeCloseTo(30, 10);
     });
 
+    it('transferencia interna con comisión en el mismo activo: la comisión sale del FIFO (#679)', async () => {
+      const w = wallets.a;
+      const compra = await tx('xrpBuy679', { wallet_id: w, operation_type: 'BUY', timestamp: at(20), asset: 'XRP', amount: 10, amount_net: 10 });
+      const xrpLot = await lot(compra, 'XRP', w, 0.4, 10);
+      const id = await tx('interna679', { wallet_id: w, operation_type: 'TRANSFER_INTERNAL', timestamp: at(21), asset: 'XRP', amount: 5, amount_net: 5, fee_asset: 'XRP', fee_amount: 1, destination_wallet_id: wallets.b, notes: 'interna679' });
+      await consume(xrpLot, id, 1, 0.6);
+      try {
+        const r = (await request(app).get('/api/transactions?search=interna679')).body.transactions[0];
+        expect(r).toMatchObject({ fee_value_eur: 0.6, fee_value_source: 'fifo' });
+      } finally {
+        await pool.query('DELETE FROM fifo_lot_consumptions WHERE consuming_transaction_id = $1', [id]);
+        await pool.query('DELETE FROM fifo_lots WHERE id = $1', [xrpLot]);
+        await pool.query('DELETE FROM transactions WHERE id = ANY($1)', [[id, compra]]);
+      }
+    });
+
     it('sin ningún precio: valor nulo y motivo', () => {
       expect(byId(rows, 'noPrice')).toMatchObject({ value_eur: null, value_source: 'sin_precio', fee_value_eur: null, fee_value_source: null });
     });

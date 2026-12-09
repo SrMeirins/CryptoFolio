@@ -39,6 +39,12 @@ export interface EntradaResumen {
 /** Traspaso y retirada (#676): mueven lotes de una wallet a otra; la comisión de red va en el mismo activo. */
 export const MUEVE_LOTES = new Set(['TRANSFER', 'WITHDRAW'])
 
+/**
+ * Además, la transferencia entre subcuentas (#679): también mueve lotes y su
+ * comisión de red tiene efecto fiscal, pero puede ir en otro activo (`fee_asset`).
+ */
+export const TRASLADA_LOTES = new Set([...MUEVE_LOTES, 'TRANSFER_INTERNAL'])
+
 /** Comisión en el activo que sale: también sale de la wallet (traspaso, retirada o una comisión pagada con lo vendido). */
 export function comisionEnSalida(t: Pick<OperationType, 'id' | 'fifoEffect'>, c: Record<string, unknown>): number {
   const salida = campoDeSalida(t)
@@ -82,7 +88,7 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
       entra(activo, cant); sale('EUR', costeCant); break
     case 'FEE_NETWORK': case 'FEE_EXCHANGE':
       sale(comisionActivo, comision); break
-    case 'TRANSFER': case 'WITHDRAW': {
+    case 'TRANSFER': case 'WITHDRAW': case 'TRANSFER_INTERNAL': {
       // De la de origen sale lo que llega más la comisión; a la de destino llega lo indicado.
       const fee = comisionEnSalida(t, c)
       const de = typeof c.from_wallet === 'string' ? nombreWallet?.(c.from_wallet) : null
@@ -97,17 +103,15 @@ function lineasCartera(t: OperationType, c: Record<string, unknown>, saldo: numb
       entra('EUR', cant); break
     case 'WITHDRAW_FIAT':
       sale('EUR', cant); break
-    case 'TRANSFER_INTERNAL':
-      if (activo && cant) lineas.push({ etiqueta: 'Mueve', valor: cantidad(cant, activo), tono: 'neutro' })
-      break
     default:
       if (t.fifoEffect === 'OPEN_LOT') entra(activo, cant)
       else if (t.fifoEffect === 'CLOSE_LOT' || t.fifoEffect === 'REDUCE_LOT') sale(activo, cant)
       else if (activo && cant) lineas.push({ etiqueta: 'Cantidad', valor: cantidad(cant, activo), tono: 'neutro' })
   }
 
-  if (MUEVE_LOTES.has(t.id) && comision && activo) {
-    lineas.push({ etiqueta: 'Comisión de red', valor: `−${cantidad(comision, activo)}`, tono: 'negativo' })
+  const activoComisionRed = MUEVE_LOTES.has(t.id) ? activo : comisionActivo
+  if (TRASLADA_LOTES.has(t.id) && comision && activoComisionRed) {
+    lineas.push({ etiqueta: 'Comisión de red', valor: `−${cantidad(comision, activoComisionRed)}`, tono: 'negativo' })
   } else if (comision && comisionActivo && t.id !== 'FEE_NETWORK' && t.id !== 'FEE_EXCHANGE') {
     lineas.push({ etiqueta: 'Comisión', valor: `−${cantidad(comision, comisionActivo)}`, tono: 'negativo' })
   }
@@ -155,7 +159,8 @@ function motivoSinSimulacion(preview: ManualTxPreview): string {
 
 function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: ManualTxPreview | null, calculando: boolean): EfectoFiscal {
   // Traspaso y retirada (#676): sin efecto, salvo la comisión de red en el mismo activo, que el motor consume.
-  if (MUEVE_LOTES.has(t.id)) {
+  // En la transferencia entre subcuentas (#679), también en otro activo.
+  if (TRASLADA_LOTES.has(t.id)) {
     const fee = num(c.fee_amount)
     if (!fee || fee <= 0) return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal: los lotes conservan su coste y su fecha de compra.' }
     const titulo = 'Efecto fiscal de la comisión'
@@ -165,7 +170,12 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
     // Con el criterio «Sumar al coste» la comisión no es transmisión: su coste pasa a lo que llega.
     if (!preview.efecto.consumos.some(x => x.tipoFiscal !== 'NONE')) return { titulo, valor: conSigno(0), tono: 'neutro', detalle: 'Con tu criterio de Ajustes, el coste de la comisión se suma al de lo que llega.' }
     const v = g ?? 0
-    return { titulo, valor: conSigno(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle: 'La comisión de red pagada con el propio activo es una transmisión. Calculado igual que al guardar.' }
+    const activoFee = texto(c.fee_asset)
+    const otroActivo = !MUEVE_LOTES.has(t.id) && activoFee && activoFee !== texto(c.asset)
+    const detalle = otroActivo
+      ? `La comisión de red pagada en ${activoFee} es una transmisión de ese activo. Calculado igual que al guardar.`
+      : 'La comisión de red pagada con el propio activo es una transmisión. Calculado igual que al guardar.'
+    return { titulo, valor: conSigno(v), tono: v > 0.004 ? 'positivo' : v < -0.004 ? 'negativo' : 'neutro', detalle }
   }
   // Compra con EUR y depósito (#676): sin efecto fiscal, pero se ve el coste que tendrá el lote.
   if (t.fiscalTreatment === 'NO_TAXABLE_EVENT' && t.fifoEffect === 'OPEN_LOT') {

@@ -5,7 +5,7 @@ import type { Resumen, Tono } from './resumenVivoLogic'
 import { TACTIL } from './estilos'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }
-const PRINCIPALES = new Set(['Entra', 'Sale', 'Mueve'])
+const PRINCIPALES = new Set(['Entra', 'Sale'])
 
 type Ayuda = { titulo: string; texto: string; ejemplo?: string; fiscal: string }
 

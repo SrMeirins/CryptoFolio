@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
-import { ZERO_COST_OPS, transactionFieldsSchema, transactionIdSchema, resolveFinalAssetAmount, sendZodError } from './transactionsShared';
+import { ZERO_COST_OPS, transactionFieldsBase, transactionIdSchema, resolveFinalAssetAmount, sendZodError } from './transactionsShared';
 import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
@@ -10,7 +10,7 @@ import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 const router = Router();
 
 /** Cuerpo de la vista previa: los campos de la operación y, al editar, su id. */
-const vistaPreviaSchema = transactionFieldsSchema.extend({ editId: transactionIdSchema.nullish() });
+const vistaPreviaSchema = transactionFieldsBase.extend({ editId: transactionIdSchema.nullish() });
 type VistaPrevia = z.infer<typeof vistaPreviaSchema>;
 
 /** Símbolos (en mayúsculas) que la app no conoce: ni en asset_metadata ni en ninguna transacción. */
