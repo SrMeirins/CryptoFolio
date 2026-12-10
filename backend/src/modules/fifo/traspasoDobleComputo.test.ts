@@ -202,4 +202,44 @@ describe('traspaso con retirada y depósito registrados (#681)', () => {
     expect((await abierto(W.origen, 'AAA')).q).toBeCloseTo(0, 12);
     expect((await fiscales())[0].q).toBeCloseTo(0.03, 12);
   });
+
+  describe('retirada con comisión en otro activo y depósito emparejado por hash (#690)', () => {
+    const porActivo = async () => Object.fromEntries((await fiscales()).map(f => [f.asset, f]));
+
+    it('se transmiten la comisión implícita en AAA y la registrada en BBB; el depósito no abre lote', async () => {
+      await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 1, cost: 50, wallet: W.origen });
+      await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'BBB', amount: 1, cost: 30, wallet: W.origen });
+      await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino, feeAsset: 'BBB', fee: 0.1, hash: 'h3' });
+      await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:30:00Z', asset: 'AAA', amount: 0.99, wallet: W.destino, hash: 'h3' });
+      const r = await runFifoEngine();
+      expect(r.errors).toEqual([]);
+      const f = await porActivo();
+      expect(Object.keys(f).sort()).toEqual(['AAA', 'BBB']);
+      expect(f.AAA.q).toBeCloseTo(0.01, 12);
+      expect(f.AAA.g).toBeCloseTo(0.01 * (100 - 50), 9);
+      expect(f.BBB.q).toBeCloseTo(0.1, 12);
+      expect(f.BBB.g).toBeCloseTo(0.1 * (100 - 30), 9);
+      const destino = await abierto(W.destino, 'AAA');
+      expect(destino).toEqual({ q: expect.closeTo(0.99, 12), c: expect.closeTo(0.99 * 50, 9), n: 1 });
+      expect((await abierto(W.origen, 'BBB')).q).toBeCloseTo(0.9, 12);
+    });
+
+    it('con déficit de AAA en origen: el depósito abre lote solo por lo no movido y BBB se transmite igual', async () => {
+      await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'AAA', amount: 0.5, cost: 25, wallet: W.origen });
+      await tx({ op: 'BUY', ts: '2024-01-01T00:00:00Z', asset: 'BBB', amount: 1, cost: 30, wallet: W.origen });
+      await tx({ op: 'WITHDRAW', ts: '2024-02-01T10:00:00Z', asset: 'AAA', amount: 1, wallet: W.origen, dest: W.destino, feeAsset: 'BBB', fee: 0.1, hash: 'h4' });
+      await tx({ op: 'DEPOSIT_CRYPTO', ts: '2024-02-01T10:30:00Z', asset: 'AAA', amount: 0.99, wallet: W.destino, hash: 'h4' });
+      const r = await runFifoEngine();
+      // La implícita (0,01) se consume primero; quedan 0,49 para mover de las 0,99.
+      expect(r.shortfalls.map(s => s.asset)).toEqual(['AAA']);
+      expect(r.shortfalls[0].missing).toBeCloseTo(0.5, 12);
+      const destino = await abierto(W.destino, 'AAA');
+      expect(destino.q).toBeCloseTo(0.99, 12);
+      expect(destino.n).toBe(2);
+      expect(destino.c).toBeCloseTo(0.49 * 50 + 0.5 * 100, 9); // 0,49 con su coste y 0,5 a mercado
+      const f = await porActivo();
+      expect(f.BBB.q).toBeCloseTo(0.1, 12);
+      expect(f.BBB.g).toBeCloseTo(0.1 * (100 - 30), 9);
+    });
+  });
 });
