@@ -120,24 +120,29 @@ export async function prepararOperacion(data: TransactionFields, editId: string 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[] }> };
 
+/** Una retirada sin wallet de destino queda pendiente de destino (#680): así sale en el aviso. */
+function pendienteDeDestino(f: FilaManual): boolean {
+  return f.operationType === 'WITHDRAW' && !f.destinationWalletId;
+}
+
 async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<string> {
   const { rows } = await q.query(
     `INSERT INTO transactions (
        operation_type, timestamp, asset, amount, amount_net,
        cost_asset, cost_amount, price_per_unit,
        fee_asset, fee_amount,
-       wallet_id, destination_wallet_id, account, notes, manually_added, tx_hash
+       wallet_id, destination_wallet_id, destination_pending, account, notes, manually_added, tx_hash
      ) VALUES (
        $1::operation_type, $2, $3, $4, $5,
        $6, $7, $8,
        $9, $10,
-       $11, $12, 'Manual', $13, true, $14
+       $11, $12, $15, 'Manual', $13, true, $14
      ) RETURNING id`,
     [
       f.operationType, f.timestamp, f.asset, f.amount, f.amountNet,
       f.costAsset, f.costAmount, f.pricePerUnit,
       f.feeAsset, f.feeAmount,
-      f.walletId, f.destinationWalletId, f.notes, f.txHash ?? null,
+      f.walletId, f.destinationWalletId, f.notes, f.txHash ?? null, pendienteDeDestino(f),
     ],
   );
   return rows[0].id as string;
@@ -145,22 +150,22 @@ async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<string> 
 
 /**
  * Actualiza la fila `id`. Con destino, o si deja de ser una retirada, deja de
- * estar pendiente de destino (como al asignarlo desde Historial).
+ * estar pendiente de destino (como al asignarlo desde Historial); una retirada
+ * sin destino queda pendiente (#680).
  */
 async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Promise<void> {
-  const dejaDeEstarPendiente = f.operationType !== 'WITHDRAW' || !!f.destinationWalletId;
   await q.query(
     `UPDATE transactions SET
        operation_type = $1::operation_type, timestamp = $2, asset = $3, amount = $4, amount_net = $5,
        cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
        wallet_id = $11, destination_wallet_id = $12, notes = $13,
-       destination_pending = CASE WHEN $15::boolean THEN FALSE ELSE destination_pending END,
+       destination_pending = $15::boolean,
        tx_hash = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
        updated_at = NOW()
      WHERE id = $14`,
     [f.operationType, f.timestamp, f.asset, f.amount, f.amountNet, f.costAsset, f.costAmount, f.pricePerUnit,
       f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id,
-      dejaDeEstarPendiente, f.txHash !== undefined, f.txHash ?? null],
+      pendienteDeDestino(f), f.txHash !== undefined, f.txHash ?? null],
   );
 }
 
