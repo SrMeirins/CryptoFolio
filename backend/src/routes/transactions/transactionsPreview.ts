@@ -6,6 +6,7 @@ import { ZERO_COST_OPS, transactionFieldsSchema, transactionIdSchema, resolveFin
 import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
+import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
 
 const router = Router();
 
@@ -17,13 +18,13 @@ type VistaPrevia = z.infer<typeof vistaPreviaSchema>;
 async function simbolosDesconocidos(simbolos: string[]): Promise<string[]> {
   const lista = [...new Set(simbolos.map(x => x.toUpperCase()))].filter(s => s !== 'EUR');
   if (lista.length === 0) return [];
-  const { rows } = await db.query(
-    `SELECT s FROM unnest($1::text[]) AS s
-     WHERE NOT EXISTS (SELECT 1 FROM asset_metadata m WHERE m.symbol = s)
-       AND NOT EXISTS (SELECT 1 FROM transactions t WHERE UPPER(t.asset) = s OR UPPER(t.cost_asset) = s OR UPPER(t.fee_asset) = s)`,
-    [lista],
-  );
-  return rows.map(r => r.s as string);
+  // En secuencia (como mucho tres símbolos): una sola conexión del pool por vista previa.
+  const desconocidos: string[] = [];
+  for (const s of lista) {
+    const { rows } = await db.query<{ conocido: boolean }>(SQL_SIMBOLO_CONOCIDO, [s]);
+    if (!rows[0].conocido) desconocidos.push(s);
+  }
+  return desconocidos;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Response } from 'express';
+import { SQL_ACTIVO_EN_CARTERA } from './busquedaActivoSql';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { runFifoEngine } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
@@ -156,11 +157,8 @@ export async function assetExistsInPortfolio(
   db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> },
   asset: string,
 ): Promise<boolean> {
-  const { rows } = await db.query(
-    'SELECT 1 FROM transactions WHERE UPPER(asset) = UPPER($1) OR UPPER(cost_asset) = UPPER($1) LIMIT 1',
-    [asset],
-  );
-  return rows.length > 0;
+  const { rows } = await db.query(SQL_ACTIVO_EN_CARTERA, [asset]);
+  return (rows[0] as { existe: boolean }).existe;
 }
 
 /** Ops que sacan el activo de una wallet y por tanto exigen que exista (#551, #676). */
