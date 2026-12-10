@@ -6,6 +6,7 @@ import { ZERO_COST_OPS, transactionFieldsSchema, transactionIdSchema, resolveFin
 import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
+import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
 
 const router = Router();
 
@@ -17,16 +18,13 @@ type VistaPrevia = z.infer<typeof vistaPreviaSchema>;
 async function simbolosDesconocidos(simbolos: string[]): Promise<string[]> {
   const lista = [...new Set(simbolos.map(x => x.toUpperCase()))].filter(s => s !== 'EUR');
   if (lista.length === 0) return [];
-  // Una consulta por símbolo y un EXISTS por columna (#684): así el planificador
-  // estima con el valor concreto y usa los índices de expresión sobre UPPER().
-  const conocidos = await Promise.all(lista.map(async s => (await db.query(
-    `SELECT EXISTS (SELECT 1 FROM asset_metadata m WHERE m.symbol = $1)
-         OR EXISTS (SELECT 1 FROM transactions t WHERE UPPER(t.asset) = $1)
-         OR EXISTS (SELECT 1 FROM transactions t WHERE UPPER(t.cost_asset) = $1)
-         OR EXISTS (SELECT 1 FROM transactions t WHERE UPPER(t.fee_asset) = $1) AS conocido`,
-    [s],
-  )).rows[0].conocido as boolean));
-  return lista.filter((_, i) => !conocidos[i]);
+  // En secuencia (como mucho tres símbolos): una sola conexión del pool por vista previa.
+  const desconocidos: string[] = [];
+  for (const s of lista) {
+    const { rows } = await db.query<{ conocido: boolean }>(SQL_SIMBOLO_CONOCIDO, [s]);
+    if (!rows[0].conocido) desconocidos.push(s);
+  }
+  return desconocidos;
 }
 
 /**

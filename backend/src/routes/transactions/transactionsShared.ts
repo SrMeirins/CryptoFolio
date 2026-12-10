@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Response } from 'express';
+import { SQL_ACTIVO_EN_CARTERA } from './busquedaActivoSql';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { runFifoEngine } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
@@ -156,13 +157,7 @@ export async function assetExistsInPortfolio(
   db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> },
   asset: string,
 ): Promise<boolean> {
-  // Un EXISTS por columna (#684): con OR el planificador recorre la tabla en vez
-  // de usar los índices de expresión sobre UPPER().
-  const { rows } = await db.query(
-    `SELECT EXISTS (SELECT 1 FROM transactions WHERE UPPER(asset) = UPPER($1))
-         OR EXISTS (SELECT 1 FROM transactions WHERE UPPER(cost_asset) = UPPER($1)) AS existe`,
-    [asset],
-  );
+  const { rows } = await db.query(SQL_ACTIVO_EN_CARTERA, [asset]);
   return (rows[0] as { existe: boolean }).existe;
 }
 

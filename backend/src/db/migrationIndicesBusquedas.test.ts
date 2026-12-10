@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../test/setup-test-db';
+import { SQL_ACTIVO_EN_CARTERA, SQL_SIMBOLO_CONOCIDO } from '../routes/transactions/busquedaActivoSql';
 
 // Migración 034 (#684): solo índices para las búsquedas por activo y por
 // importación; no cambia datos. Datos sintéticos.
@@ -61,12 +62,35 @@ describe('migración 034_indices_busquedas', () => {
     expect(await filas()).toEqual(antes);
   });
 
-  it('la búsqueda por activo en mayúsculas usa el índice de expresión', async () => {
-    await pool.query('SET enable_seqscan = off');
-    const plan = (await pool.query(
-      `EXPLAIN SELECT 1 FROM transactions WHERE UPPER(fee_asset) = 'BNB'`,
-    )).rows.map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN']).join('\n');
-    await pool.query('RESET enable_seqscan');
-    expect(plan).toContain('idx_transactions_fee_asset_upper');
+  // Las consultas reales (#684), con enable_seqscan = off porque la tabla de
+  // prueba es pequeña: comprueba que cada condición puede ir por su índice.
+  const plan = async (sql: string, params: unknown[]) => {
+    const client = await pool.connect();
+    try {
+      await client.query('SET enable_seqscan = off');
+      return (await client.query(`EXPLAIN ${sql}`, params)).rows
+        .map((r: { 'QUERY PLAN': string }) => r['QUERY PLAN']).join('\n');
+    } finally {
+      await client.query('RESET enable_seqscan');
+      client.release();
+    }
+  };
+
+  it('assetExistsInPortfolio usa los índices de asset y cost_asset', async () => {
+    const p = await plan(SQL_ACTIVO_EN_CARTERA, ['ada']);
+    expect(p).toContain('idx_transactions_asset_upper');
+    expect(p).toContain('idx_transactions_cost_asset_upper');
+  });
+
+  it('la vista previa usa los índices de asset, cost_asset y fee_asset', async () => {
+    const p = await plan(SQL_SIMBOLO_CONOCIDO, ['ADA']);
+    expect(p).toContain('idx_transactions_asset_upper');
+    expect(p).toContain('idx_transactions_cost_asset_upper');
+    expect(p).toContain('idx_transactions_fee_asset_upper');
+  });
+
+  it('las filas de una importación se buscan por idx_transactions_import', async () => {
+    const p = await plan('SELECT id FROM transactions WHERE import_id = $1', ['00000000-0000-0000-0000-000000000000']);
+    expect(p).toContain('idx_transactions_import');
   });
 });
