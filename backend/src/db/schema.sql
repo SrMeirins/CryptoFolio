@@ -340,6 +340,11 @@ CREATE INDEX idx_transactions_type      ON transactions(operation_type);
 CREATE INDEX idx_transactions_wallet    ON transactions(wallet_id);
 CREATE INDEX idx_transactions_dest      ON transactions(destination_wallet_id);
 CREATE INDEX idx_transactions_editadas  ON transactions(timestamp) WHERE original_import IS NOT NULL;
+-- Búsquedas por activo sin distinguir mayúsculas y por importación (#684).
+CREATE INDEX idx_transactions_asset_upper      ON transactions(UPPER(asset));
+CREATE INDEX idx_transactions_cost_asset_upper ON transactions(UPPER(cost_asset));
+CREATE INDEX idx_transactions_fee_asset_upper  ON transactions(UPPER(fee_asset));
+CREATE INDEX idx_transactions_import           ON transactions(import_id);
 ALTER TABLE transactions ADD CONSTRAINT chk_transactions_included_fee CHECK (
   (included_fee_asset IS NULL) = (included_fee_amount IS NULL)
   AND (included_fee_amount IS NULL OR included_fee_amount > 0)

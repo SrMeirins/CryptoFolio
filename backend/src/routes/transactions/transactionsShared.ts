@@ -156,11 +156,14 @@ export async function assetExistsInPortfolio(
   db: { query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }> },
   asset: string,
 ): Promise<boolean> {
+  // Un EXISTS por columna (#684): con OR el planificador recorre la tabla en vez
+  // de usar los índices de expresión sobre UPPER().
   const { rows } = await db.query(
-    'SELECT 1 FROM transactions WHERE UPPER(asset) = UPPER($1) OR UPPER(cost_asset) = UPPER($1) LIMIT 1',
+    `SELECT EXISTS (SELECT 1 FROM transactions WHERE UPPER(asset) = UPPER($1))
+         OR EXISTS (SELECT 1 FROM transactions WHERE UPPER(cost_asset) = UPPER($1)) AS existe`,
     [asset],
   );
-  return rows.length > 0;
+  return (rows[0] as { existe: boolean }).existe;
 }
 
 /** Ops que sacan el activo de una wallet y por tanto exigen que exista (#551, #676). */
