@@ -2,6 +2,8 @@ import { db } from '../../db/client';
 import { Exchange, parseExchangeCsv, type OpcionesLectura } from './exchanges';
 import { importCsvFile, ImportResult } from './importer';
 import type { ResumenImportacion } from './resumenImportacion';
+import { destinosDeRetiros } from './retiradas/destinosDb';
+import { conComision } from './retiradas/comision';
 import { clavesDeLlegadas, type Nueva } from './llegadasEmparejadas';
 import { runFifoEngine, FifoRunResult } from '../fifo/engine';
 import { loadAssetMetadata, getHistoricalPriceEur } from '../prices/binance';
@@ -38,6 +40,7 @@ export async function checkPreImportDepositGate(
   fileBuffer: Buffer,
   depositCostsRaw: Record<string, number | null>,
   lectura: OpcionesLectura = {},
+  retiradasBuffers: readonly Buffer[] = [],
 ): Promise<DepositGateResult & { preparse: Awaited<ReturnType<typeof parseExchangeCsv>>; faltan: string[]; nuevas: Nueva[] }> {
   const preparse = await parseExchangeCsv(exchange, fileBuffer, lectura);
   const csvExternalDeposits = preparse.transactions.filter(tx => tx.needsCostReview);
@@ -65,7 +68,14 @@ export async function checkPreImportDepositGate(
   const guardadas = hashes.length > 0
     ? new Set((await db.query('SELECT row_hash FROM raw_transactions WHERE row_hash = ANY($1)', [hashes])).rows.map((r: { row_hash: string }) => r.row_hash))
     : new Set<string>();
-  const nuevas: Nueva[] = preparse.transactions.map(tx => ({ ...tx, isNew: !guardadas.has(tx.rawRowHashes[0]) }));
+  // Los retiros con el hash y la comisión que les pondrá el importador: sin ellos el gate
+  // podría emparejar lo que el motor no empareja (hashes distintos) o al revés.
+  const { destinos } = await destinosDeRetiros(exchange, preparse, retiradasBuffers);
+  const nuevas: Nueva[] = preparse.transactions.map(tx => {
+    const destino = destinos.get(tx.rawRowHashes[0]);
+    const base = tx.operationType === 'WITHDRAW' ? conComision(tx, destino?.fee ?? null) : tx;
+    return { ...base, isNew: !guardadas.has(tx.rawRowHashes[0]), ...(destino ? { destino } : {}) };
+  });
 
   const faltan = [...missingNewDeposits.map(tx => tx.rawRowHashes[0]), ...missingDbDeposits];
   const missingCount = faltan.length;

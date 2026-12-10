@@ -29,6 +29,8 @@ describe('vista previa y confirmación con la llegada de un traspaso (#693)', ()
   let app: express.Express;
 
   beforeAll(async () => {
+    // Tras confirmar, la app lanza en segundo plano la descarga de cierres: sin red en el test.
+    vi.stubEnv('PRICE_SOURCES_OFFLINE', 'true');
     testDb = await createTestDatabase();
     process.env.DATABASE_URL = testDb.connectionString;
     pool = new Pool({ connectionString: testDb.connectionString });
@@ -67,5 +69,53 @@ describe('vista previa y confirmación con la llegada de un traspaso (#693)', ()
     const ev = eventos(res.text);
     expect(ev.at(-1)?.phase).toBe('error');
     expect(ev.at(-1)?.message).toMatch(/1 depósito externo sin coste/);
+  });
+
+  // Lote de dos archivos: el retiro de Binance (destino elegido en la revisión) y su depósito en Bitvavo.
+  const BITVAVO_HEADER = 'Timezone,Date,Time,Type,Currency,Amount,Quote Currency,Quote Price,Received / Paid Currency,Received / Paid Amount,Fee currency,Fee amount,Status,Transaction ID,Address';
+  const bitvavo = (rows: string[]) => Buffer.from([BITVAVO_HEADER, ...rows].join('\n'), 'utf-8');
+  const retiro = (a: string) => `1,2024-07-01 10:00:00,Spot,Withdraw,${a},-10,`;
+  const llegadaBitvavo = (a: string) => `UTC,2024-07-01,10:20:00,deposit,${a},10,,,,,,,Completed,tx-${a},`;
+
+  async function confirmarLote(asset: string, destinos: (hash: string, wallet: string) => Record<string, string>) {
+    const wallet = (await pool.query(`SELECT id FROM wallets WHERE name = 'Bitvavo'`)).rows[0].id;
+    const vista = await request(app).post('/api/imports/preview')
+      .attach('files', csv([retiro(asset)]), 'binance.csv').attach('files', bitvavo([llegadaBitvavo(asset)]), 'bitvavo.csv');
+    const hash = vista.body.transactions.find((t: { operationType: string }) => t.operationType === 'WITHDRAW').rawRowHashes[0];
+    return eventos((await request(app).post('/api/imports/confirm')
+      .attach('files', csv([retiro(asset)]), 'binance.csv').attach('files', bitvavo([llegadaBitvavo(asset)]), 'bitvavo.csv')
+      .field('exchanges', JSON.stringify(['binance', 'bitvavo']))
+      .field('withdrawalDestinations', JSON.stringify(destinos(hash, wallet)))).text);
+  }
+
+  it('un retiro nuevo con destino elegido en el mismo lote exime a su depósito, por hash o por activo', async () => {
+    const porHash = await confirmarLote('ADA', (h, w) => ({ [h]: w }));
+    expect(porHash.find(e => e.phase === 'error')).toBeUndefined();
+    expect(porHash.at(-1)?.phase).toBe('done');
+  });
+
+  it('con el destino por activo (como lo acepta el importador) también', async () => {
+    const porActivo = await confirmarLote('ATOM', (_h, w) => ({ ATOM: w }));
+    expect(porActivo.find(e => e.phase === 'error')).toBeUndefined();
+    expect(porActivo.at(-1)?.phase).toBe('done');
+  });
+
+  it('sin destino elegido, el depósito del lote sigue bloqueando', async () => {
+    const sin = await confirmarLote('NEAR', () => ({}));
+    expect(sin.at(-1)?.phase).toBe('error');
+  });
+
+  it('un depósito guardado sin coste se cuenta una sola vez aunque haya varios archivos', async () => {
+    await pool.query(
+      `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, wallet_id, destination_pending, account, notes)
+       VALUES ($1, 'DEPOSIT_CRYPTO', '2024-01-01T00:00:00Z', 'DOT', 5, 5, (SELECT id FROM wallets WHERE name = 'Bitvavo'), FALSE, 'Bitvavo', 'Depósito de cripto externo')`,
+      [randomUUID()],
+    );
+    const res = await request(app).post('/api/imports/confirm')
+      .attach('files', csv(['1,2024-08-01 10:00:00,Spot,Withdraw,LINK,-1,']), 'a.csv')
+      .attach('files', csv(['1,2024-08-02 10:00:00,Spot,Withdraw,LINK,-2,']), 'b.csv');
+    const ev = eventos(res.text);
+    expect(ev.at(-1)?.phase).toBe('error');
+    expect(ev.at(-1)?.message).toMatch(/hay 1 depósito externo/);
   });
 });

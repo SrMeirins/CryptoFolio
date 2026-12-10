@@ -53,7 +53,7 @@ export function movimientosNuevos(
       out.push({ ...base, operation_type: 'DEPOSIT_CRYPTO', destination_wallet_id: null });
     } else if (tx.operationType === 'WITHDRAW') {
       // Sin destino resuelto no hay con qué emparejar: queda fuera (límite de la vista previa).
-      const dest = destinos[tx.rawRowHashes[0]];
+      const dest = destinos[tx.rawRowHashes[0]] ?? destinos[tx.asset]; // como el importador
       if (dest && UUID.test(dest)) out.push({ ...base, operation_type: 'WITHDRAW', destination_wallet_id: dest });
     } else if (tx.operationType === 'TRANSFER_INTERNAL') {
       const dest = resolveDestinationWalletId(tx.notes, tx.account, tx.rawRowHashes[0], new Map(), walletIdByName);

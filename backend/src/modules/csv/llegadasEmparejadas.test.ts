@@ -66,4 +66,11 @@ describe('movimientosNuevos con destinos elegidos (#693)', () => {
     expect(r[0]).toMatchObject({ operation_type: 'WITHDRAW', destination_wallet_id: destino })
     expect(movimientosNuevos([retiro], WALLETS, { r1: '__external__' })).toEqual([])
   })
+
+  it('el retiro lleva el hash del historial de retiradas, como lo guarda el importador, y también el destino por activo', () => {
+    const destino = '11111111-1111-1111-1111-111111111111'
+    const r = movimientosNuevos([{ ...retiro, destino: { txHash: 'abc' } }], WALLETS, { AAA: destino })
+    expect(r).toHaveLength(1)
+    expect(r[0].tx_hash).toBe('abc')
+  })
 })

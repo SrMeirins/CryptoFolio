@@ -80,7 +80,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
     // Un depósito que es la llegada de un traspaso (con las filas de todo el lote y los
     // destinos elegidos) no abre lote y no necesita coste (#693): se calcula con todos los archivos.
     const lecturas = [];
-    for (const [i, f] of archivos.entries()) lecturas.push(await checkPreImportDepositGate(exchangeDe(i), f.buffer, depositCostsRaw, lecturaDe(i)));
+    for (const [i, f] of archivos.entries()) lecturas.push(await checkPreImportDepositGate(exchangeDe(i), f.buffer, depositCostsRaw, lecturaDe(i), retiradasDe(req)));
     const exentos = lecturas.some(g => g.blocked)
       ? await clavesDeLlegadas(db, lecturas.flatMap(g => g.nuevas), withdrawalDestinations)
       : new Set<string>();
