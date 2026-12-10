@@ -1,13 +1,19 @@
-import { Readable } from 'node:stream';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { excelBuffer } from './excelExport';
 import { construirExport, TITULO_SECCION } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
-// Excel del ejercicio (#547): el libro generado se vuelve a leer con el lector en
-// streaming de exceljs, el único que usa unzipper (override 0.12.5 por
-// GHSA-2756-j7rr-9464); `wb.xlsx.read` usaría JSZip. Datos sintéticos.
+// Excel del ejercicio (#547): el contenido se lee con `wb.xlsx.load` y el
+// paquete se abre con unzipper (override 0.12.5 por GHSA-2756-j7rr-9464). No se
+// usa el lector en streaming de exceljs: con unzipper 0.12 pierde a veces el
+// índice del libro y el test fallaba de forma intermitente. Datos sintéticos.
+
+// unzipper solo llega como dependencia de exceljs y no trae tipos: basta este contrato.
+type Unzipper = { Open: { buffer(b: Buffer): Promise<{ files: { path: string }[] }> } };
+const unzipper = createRequire(__filename)('unzipper') as Unzipper;
+
 const ev: EventoFiscal = {
   fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'SELL', activoTransmitido: 'AAA', activoRecibido: 'EUR',
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
@@ -21,18 +27,20 @@ describe('excelExport', () => {
     const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const buf = await excelBuffer(d, ['resumen', 'operaciones']);
 
-    const hojas: string[] = [];
-    const textos: string[] = [];
-    const filas: unknown[][] = [];
-    const lector = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(buf), {});
-    for await (const hoja of lector) {
-      hojas.push((hoja as unknown as { name: string }).name);
-      for await (const fila of hoja) {
-        const valores = (fila.values as unknown[]).slice(1);
-        filas.push(valores);
-        textos.push(...valores.filter((v): v is string => typeof v === 'string'));
-      }
-    }
+    const { files } = await unzipper.Open.buffer(buf);
+    const rutas = files.map(f => f.path);
+    expect(rutas).toContain('xl/workbook.xml');
+    expect(rutas.filter(r => /^xl\/worksheets\/sheet\d+\.xml$/.test(r))).toHaveLength(2);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const hojas = wb.worksheets.map(h => h.name);
+    const filas = wb.worksheets.flatMap(h => {
+      const out: unknown[][] = [];
+      h.eachRow(fila => { out.push((fila.values as unknown[]).slice(1)); });
+      return out;
+    });
+    const textos = filas.flat().filter((v): v is string => typeof v === 'string');
 
     expect(hojas).toEqual([TITULO_SECCION.resumen, TITULO_SECCION.operaciones]);
     expect(filas.find(f => f[0] === 'Ganancias patrimoniales')?.[1]).toBe(50);
