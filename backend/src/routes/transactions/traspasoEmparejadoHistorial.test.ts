@@ -88,4 +88,22 @@ describe('Historial con traspaso emparejado (#681)', () => {
     expect(res.body.transaction.traspaso_salida_id).toBe(ids.retirada);
     expect(res.body.fifo.opened).toEqual([]); // no abre lote
   });
+
+  it('el detalle enlaza la llegada con su salida y la salida con su llegada (#693)', async () => {
+    const llegada = (await request(app).get(`/api/transactions/${ids.llegada}/detalle`)).body.traspaso;
+    expect(llegada).toMatchObject({ rol: 'llegada', comision_implicita: 0, con: { id: ids.retirada, operation_type: 'WITHDRAW', wallet_name: 'Binance Spot' } });
+    const salida = (await request(app).get(`/api/transactions/${ids.retirada}/detalle`)).body.traspaso;
+    expect(salida).toMatchObject({ rol: 'salida', con: { id: ids.llegada, operation_type: 'DEPOSIT_CRYPTO', wallet_name: 'Exchange sintético' } });
+  });
+
+  it('con comisión implícita, la salida la lleva en el vínculo (#693)', async () => {
+    const salida = (await request(app).get(`/api/transactions/${ids.retiradaC}/detalle`)).body.traspaso;
+    expect(salida.rol).toBe('salida');
+    expect(salida.comision_implicita).toBeCloseTo(0.005, 9);
+    expect(salida.con.id).toBe(ids.llegadaC);
+  });
+
+  it('un depósito suelto no tiene vínculo (#693)', async () => {
+    expect((await request(app).get(`/api/transactions/${ids.suelto}/detalle`)).body.traspaso).toBeNull();
+  });
 });

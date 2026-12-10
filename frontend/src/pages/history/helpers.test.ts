@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toDisplayAmount, localDayKey, fmtDate, fmtDateGroup, calcEurValue, calcFeeEur, valuationHint, flowSign, feeSummary, walletFlow, rowFlowSign, fiatSideNote, agruparPorDia, parDeActivos } from './helpers'
+import { toDisplayAmount, localDayKey, fmtDate, fmtDateGroup, calcEurValue, calcFeeEur, valuationHint, flowSign, feeSummary, walletFlow, rowFlowSign, fiatSideNote, traspasoNote, agruparPorDia, parDeActivos } from './helpers'
 import { makeTx } from '../../test/fixtures/transaction'
 
 describe('toDisplayAmount (#177)', () => {
@@ -174,5 +174,16 @@ describe('parDeActivos (#554)', () => {
     expect(par('BUY', 'BTC', null)).toBeNull()
     expect(par('BUY', 'BTC', 'BTC')).toBeNull()
     expect(par('STAKING_REWARD', 'ETH', 'EUR')).toBeNull()
+  })
+})
+
+describe('traspasoNote (#693)', () => {
+  it('marca la llegada y la salida emparejadas, y nada más', () => {
+    expect(traspasoNote({ traspaso_salida_id: 's1', traspaso_origen_wallet_name: 'Binance Spot' })).toBe('Llega de Binance Spot')
+    expect(traspasoNote({ traspaso_llegada_id: 'd1', destination_wallet_name: 'Bitvavo' })).toBe('Llega a Bitvavo')
+    expect(traspasoNote({ traspaso_salida_id: 's1' })).toBe('Llegada de un traspaso')
+    expect(traspasoNote({ traspaso_llegada_id: 'd1' })).toBe('Salida de un traspaso')
+    expect(traspasoNote({ traspaso_salida_id: null, traspaso_llegada_id: null })).toBeNull()
+    expect(traspasoNote({})).toBeNull()
   })
 })

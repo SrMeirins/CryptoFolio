@@ -23,6 +23,10 @@ Norma para los textos de la interfaz de CryptoFolio: etiquetas, botones, avisos,
 - **Hechos: participio.** «Importación completada», «Wallet guardada», «Renta de 2024 declarada el 3 jun 2025».
 - **Nombre accesible con destino.** Un enlace o celda pulsable dice adónde lleva: «Ver Pérdidas en Operaciones».
 
+## Vocabulario
+
+- **Traspaso**, no «traslado»: el movimiento de un activo entre dos wallets propias. Sus dos puntas son la «salida» y la «llegada»: «Salida del traspaso», «Llegada del traspaso», «Llega de Binance Spot».
+
 ## Cifras y fechas
 
 - **Formato común** de `frontend/src/utils/format.ts` (#489): nunca se escribe una cifra a mano.

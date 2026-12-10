@@ -78,6 +78,15 @@ export interface DepositReview {
   kind?: 'deposito' | 'compra'
 }
 
+/** Depósito que es la llegada de un traspaso entre wallets propias: no necesita coste (#693). */
+export interface LlegadaTraspaso {
+  txKey: string
+  timestamp: string
+  asset: string
+  amount: number
+  origen: string | null
+}
+
 export interface PreviewResult {
   validation: ValidationResult
   transactions: PreviewTransaction[]
@@ -86,6 +95,8 @@ export interface PreviewResult {
   errors: string[]
   unknownOperationSamples: Record<string, UnknownOperationSample>
   depositReviews: DepositReview[]
+  /** Depósitos que llegan de un traspaso ya registrado: sin coste que revisar (#693). */
+  llegadasTraspaso?: LlegadaTraspaso[]
   /** Exchange con el que se ha leído el archivo (detectado o elegido) (#318). */
   exchange?: 'binance' | 'bitvavo'
   deteccion?: { exchange: 'binance' | 'bitvavo' | null; idioma: string; reconocido: boolean; esperadas: Record<'binance' | 'bitvavo', string> }

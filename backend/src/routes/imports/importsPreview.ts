@@ -4,6 +4,8 @@ import { CABECERAS_ESPERADAS, detectarExchange, Exchange } from '../../modules/c
 import { combinarVistasPrevias, type VistaArchivo } from '../../modules/csv/lote';
 import { compararCobertura } from '../../modules/csv/cobertura';
 import { coberturaActual } from '../../modules/csv/coberturaDb';
+import { sinLlegadasEmparejadas } from '../../modules/csv/llegadasEmparejadas';
+import { db } from '../../db/client';
 import { retirosExistentes } from '../../modules/csv/retiradas/existentes';
 import { archivosDe, desfasesElegidos, exchangesForzados, retiradasDe, uploadCsv } from './importsValidation';
 
@@ -39,7 +41,8 @@ router.post('/preview', uploadCsv, async (req: Request, res: Response) => {
         resultado: await previewCsvFile(f.buffer, exchange, retiradas, { desfaseHoras: desfases[i] ?? 0 }),
       });
     }
-    const lote = combinarVistasPrevias(vistas);
+    // Los depósitos que son la llegada de un traspaso no piden coste (#693).
+    const lote = await sinLlegadasEmparejadas(combinarVistasPrevias(vistas), db);
     const primera = vistas[0];
 
     // Encaje del lote en la cobertura de cada exchange (#328): solo los archivos con novedades.

@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react'
-import { Trash2, PenLine, PanelRightOpen, ArrowRight } from 'lucide-react'
+import { Trash2, PenLine, PanelRightOpen, ArrowRight, ArrowLeftRight } from 'lucide-react'
 import type { Transaction } from '../../api/portfolio'
 import { CryptoIcon } from '../../components/CryptoIcon'
 import { formatMoney, formatAmount, type Currency } from '../../utils/format'
 import { opMetaOf, type OpLike } from '../../constants/operations'
-import { fmtDate, calcEurValue, parDeActivos, formatPriceLine, toDisplayAmount, valuationHint, rowFlowSign, walletFlow, fiatSideNote } from './helpers'
+import { fmtDate, calcEurValue, parDeActivos, formatPriceLine, toDisplayAmount, valuationHint, rowFlowSign, walletFlow, fiatSideNote, traspasoNote } from './helpers'
 import { T, alpha, ink } from '../../utils/colors'
 import { iconButtonClasses, Hint, TextTooltip } from '../../components/ui'
 import { DeleteConfirm } from './DeleteConfirm'
@@ -99,6 +99,7 @@ export function TxRow({
   const meta   = opMetaOf(tx)
   const sign = rowFlowSign(tx, walletId)
   const sideNote = fiatSideNote(tx)
+  const traspaso = traspasoNote(tx)
   const flow = walletFlow(tx, walletId)
   const amountColor = sign === '+' ? 'text-positive' : sign === '−' && meta.group === 'sell' ? 'text-negative' : 'text-fg'
 
@@ -141,8 +142,14 @@ export function TxRow({
               <span className="text-xs px-1 py-0.5 rounded-lg bg-warning/15 text-warning-ink font-bold shrink-0"><TextTooltip label="Editada a mano" tip="Importada y editada a mano" tabIndex={tabbable ? undefined : -1}><span aria-hidden="true">E</span><span className="sr-only">Importada y editada a mano</span></TextTooltip></span>
             )}
           </div>
-          {/* Registrada al revés por el exchange (#416): qué es en realidad. */}
+          {/* Registrada al revés por el exchange (#416) o punta de un traspaso (#693): qué es en realidad. */}
           {sideNote && <div className="text-[11px] text-fg-subtle mt-0.5">{sideNote}</div>}
+          {/* Punta de un traspaso registrado (#693): pastilla con la otra wallet. */}
+          {traspaso && (
+            <span className="inline-flex items-center gap-1 mt-0.5 max-w-full text-xs px-1.5 py-0.5 rounded-lg bg-brand/15 text-brand-ink font-semibold whitespace-nowrap">
+              <ArrowLeftRight size={11} aria-hidden="true" className="shrink-0" /><span className="truncate">{traspaso}</span>
+            </span>
+          )}
         </td>
 
         {/* Activo y su par (#554) */}
