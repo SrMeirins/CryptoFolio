@@ -7,12 +7,15 @@ import type { EventoFiscal } from '../eventosAnio';
 
 // Excel del ejercicio (#547): el contenido se lee con `wb.xlsx.load` y el
 // paquete se abre con unzipper (override 0.12.5 por GHSA-2756-j7rr-9464). No se
-// usa el lector en streaming de exceljs: con unzipper 0.12 pierde a veces el
-// índice del libro y el test fallaba de forma intermitente. Datos sintéticos.
+// usa el lector en streaming de exceljs: procesa las hojas sin esperar a
+// `xl/workbook.xml` (workbook-reader.js:110 y :303) y el test fallaba de forma
+// intermitente. Datos sintéticos.
 
 // unzipper solo llega como dependencia de exceljs y no trae tipos: basta este contrato.
 type Unzipper = { Open: { buffer(b: Buffer): Promise<{ files: { path: string }[] }> } };
-const unzipper = createRequire(__filename)('unzipper') as Unzipper;
+const requerir = createRequire(__filename);
+const unzipper = requerir('unzipper') as Unzipper;
+const versionUnzipper = (requerir('unzipper/package.json') as { version: string }).version;
 
 const ev: EventoFiscal = {
   fecha: '2025-03-01', fechaHora: '2025-03-01T10:00:00Z', tipo: 'SELL', activoTransmitido: 'AAA', activoRecibido: 'EUR',
@@ -27,6 +30,7 @@ describe('excelExport', () => {
     const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const buf = await excelBuffer(d, ['resumen', 'operaciones']);
 
+    expect(versionUnzipper).toBe('0.12.5');
     const { files } = await unzipper.Open.buffer(buf);
     const rutas = files.map(f => f.path);
     expect(rutas).toContain('xl/workbook.xml');
