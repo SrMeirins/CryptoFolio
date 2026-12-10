@@ -193,10 +193,10 @@ describe('TxRow, texto secundario de la wallet (#554)', () => {
 
 describe('marca de traspaso en la fila (#693)', () => {
   it('la llegada y la salida emparejadas lo indican', () => {
-    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO', traspaso_salida_id: 's1' }))).toContain('llegada de un traslado')
-    expect(render(tx({ operation_type: 'WITHDRAW', traspaso_llegada_id: 'd1' }))).toContain('con llegada registrada')
+    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO', traspaso_salida_id: 's1', traspaso_origen_wallet_name: 'Wallet A' }))).toContain('Llega de Wallet A')
+    expect(render(tx({ operation_type: 'WITHDRAW', traspaso_llegada_id: 'd1', destination_wallet_name: 'Wallet B' }))).toContain('Llega a Wallet B')
   })
   it('un depósito suelto no lleva marca', () => {
-    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO' }))).not.toContain('traslado')
+    expect(render(tx({ operation_type: 'DEPOSIT_CRYPTO' }))).not.toContain('Llega')
   })
 })

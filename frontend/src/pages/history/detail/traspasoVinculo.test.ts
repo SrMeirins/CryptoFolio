@@ -5,25 +5,20 @@ const con = { id: 'x', operation_type: 'WITHDRAW', timestamp: '2024-02-01T10:00:
 
 describe('traspasoVinculo (#693)', () => {
   it('sin traspaso no hay vínculo', () => {
-    expect(traspasoVinculo(null, 'AAA')).toBeNull()
-    expect(traspasoVinculo(undefined, 'AAA')).toBeNull()
+    expect(traspasoVinculo(null)).toBeNull()
+    expect(traspasoVinculo(undefined)).toBeNull()
   })
 
   it('la llegada apunta a su salida', () => {
-    const v = traspasoVinculo({ rol: 'llegada', comision_implicita: 0, con }, 'AAA')!
-    expect(v.titulo).toBe('Salida del traslado')
+    const v = traspasoVinculo({ rol: 'llegada', comision_implicita: 0, con })!
+    expect(v.titulo).toBe('Salida del traspaso')
     expect(v.con.id).toBe('x')
-    expect(v.detalle).toContain('Wallet A')
-    expect(v.comision).toBeNull()
+    expect(v.detalle).toBe('Wallet A, 1 AAA')
   })
 
-  it('la salida apunta a su llegada y avisa de la comisión implícita', () => {
-    const v = traspasoVinculo({ rol: 'salida', comision_implicita: 0.005, con: { ...con, operation_type: 'DEPOSIT_CRYPTO' } }, 'AAA')!
-    expect(v.titulo).toBe('Llegada del traslado')
-    expect(v.comision).toMatch(/0,005 AAA.*comisión de red/)
-  })
-
-  it('la llegada no repite la comisión', () => {
-    expect(traspasoVinculo({ rol: 'llegada', comision_implicita: 0.005, con }, 'AAA')!.comision).toBeNull()
+  it('la salida apunta a su llegada, sin repetir la comisión implícita', () => {
+    const v = traspasoVinculo({ rol: 'salida', comision_implicita: 0.005, con: { ...con, operation_type: 'DEPOSIT_CRYPTO' } })!
+    expect(v.titulo).toBe('Llegada del traspaso')
+    expect(JSON.stringify(v)).not.toContain('comisión')
   })
 })

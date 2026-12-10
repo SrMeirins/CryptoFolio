@@ -344,15 +344,15 @@ describe('vínculo del traspaso (#693)', () => {
   const con = { id: 'salida-1', operation_type: 'WITHDRAW', timestamp: '2024-02-01T10:00:00Z', amount: 1, asset: 'BTC', wallet_name: 'Wallet A' }
   it('la llegada enlaza con su salida', () => {
     const html = render(detail({ transaction: makeTx({ operation_type: 'DEPOSIT_CRYPTO', asset: 'BTC', traspaso_salida_id: 'salida-1' }), traspaso: { rol: 'llegada', comision_implicita: 0, con } }))
-    expect(html).toContain('Salida del traslado')
+    expect(html).toContain('Salida del traspaso')
     expect(html).toContain('Wallet A')
   })
   it('la salida enlaza con su llegada y muestra la comisión implícita', () => {
     const html = render(detail({ transaction: makeTx({ operation_type: 'WITHDRAW', asset: 'BTC', traspaso_llegada_id: 'd1' }), traspaso: { rol: 'salida', comision_implicita: 0.005, con: { ...con, id: 'd1', operation_type: 'DEPOSIT_CRYPTO' } } }))
-    expect(html).toContain('Llegada del traslado')
-    expect(html).toContain('comisión de red')
+    expect(html).toContain('Llegada del traspaso')
+    expect(html).not.toContain('No llegaron')
   })
   it('sin traspaso no hay sección de vínculo', () => {
-    expect(render(detail())).not.toContain('del traslado')
+    expect(render(detail())).not.toContain('del traspaso')
   })
 })

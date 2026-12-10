@@ -179,8 +179,10 @@ describe('parDeActivos (#554)', () => {
 
 describe('traspasoNote (#693)', () => {
   it('marca la llegada y la salida emparejadas, y nada más', () => {
-    expect(traspasoNote({ traspaso_salida_id: 's1' })).toBe('llegada de un traslado')
-    expect(traspasoNote({ traspaso_llegada_id: 'd1' })).toBe('con llegada registrada')
+    expect(traspasoNote({ traspaso_salida_id: 's1', traspaso_origen_wallet_name: 'Binance Spot' })).toBe('Llega de Binance Spot')
+    expect(traspasoNote({ traspaso_llegada_id: 'd1', destination_wallet_name: 'Bitvavo' })).toBe('Llega a Bitvavo')
+    expect(traspasoNote({ traspaso_salida_id: 's1' })).toBe('Llegada de un traspaso')
+    expect(traspasoNote({ traspaso_llegada_id: 'd1' })).toBe('Salida de un traspaso')
     expect(traspasoNote({ traspaso_salida_id: null, traspaso_llegada_id: null })).toBeNull()
     expect(traspasoNote({})).toBeNull()
   })

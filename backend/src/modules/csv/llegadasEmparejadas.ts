@@ -2,6 +2,7 @@ import { emparejarDepositos, leerMovimientosTraspaso, type MovimientoTraspaso } 
 import { ACCOUNT_TO_WALLET } from './binanceAccounts';
 import { resolveDestinationWalletId } from './importerTransferDestinations';
 import type { PreviewLote } from './lote';
+import type { ParsedTransaction } from './types';
 import type { DepositReview } from './importerPreview';
 
 // Vista previa (#693): un depósito de cripto que es la llegada de un traspaso ya
@@ -13,7 +14,7 @@ import type { DepositReview } from './importerPreview';
 // guardadas, y las transferencias internas nuevas con destino fijo. El destino de un retiro nuevo
 // se elige después, en la revisión, y hasta entonces no puede emparejarse.
 
-/** Llegada de un traslado entre wallets propias: no necesita coste. */
+/** Llegada de un traspaso entre wallets propias: no necesita coste. */
 export interface LlegadaTraspaso {
   txKey: string;
   timestamp: string;
@@ -23,13 +24,21 @@ export interface LlegadaTraspaso {
   origen: string | null;
 }
 
-type Nueva = PreviewLote['transactions'][number];
+/** Lo que hace falta de una fila del archivo: la de la vista previa o la recién leída. */
+export type Nueva = Pick<ParsedTransaction, 'operationType' | 'timestamp' | 'asset' | 'amount' | 'amountNet' | 'feeAmount' | 'account' | 'notes' | 'rawRowHashes'>
+  & { isNew?: boolean; destino?: { txHash: string | null } };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const claveNueva = (tx: Nueva) => `nueva:${tx.rawRowHashes[0]}`;
 
-/** Movimientos de las filas nuevas del lote que pueden formar un traspaso. */
+/**
+ * Movimientos de las filas nuevas del lote que pueden formar un traspaso. Con
+ * `destinos` (los de la confirmación, por primera fila) también entran los retiros
+ * nuevos con wallet destino elegida; la vista previa no los tiene (límite #693).
+ */
 export function movimientosNuevos(
-  transactions: readonly Nueva[], walletIdByName: Record<string, string>,
+  transactions: readonly Nueva[], walletIdByName: Record<string, string>, destinos: Record<string, string> = {},
 ): MovimientoTraspaso[] {
   const out: MovimientoTraspaso[] = [];
   for (const tx of transactions) {
@@ -42,6 +51,10 @@ export function movimientosNuevos(
     };
     if (tx.operationType === 'DEPOSIT_CRYPTO') {
       out.push({ ...base, operation_type: 'DEPOSIT_CRYPTO', destination_wallet_id: null });
+    } else if (tx.operationType === 'WITHDRAW') {
+      // Sin destino resuelto no hay con qué emparejar: queda fuera (límite de la vista previa).
+      const dest = destinos[tx.rawRowHashes[0]];
+      if (dest && UUID.test(dest)) out.push({ ...base, operation_type: 'WITHDRAW', destination_wallet_id: dest });
     } else if (tx.operationType === 'TRANSFER_INTERNAL') {
       const dest = resolveDestinationWalletId(tx.notes, tx.account, tx.rawRowHashes[0], new Map(), walletIdByName);
       if (dest) out.push({ ...base, operation_type: 'TRANSFER_INTERNAL', destination_wallet_id: dest });
@@ -94,4 +107,20 @@ export async function sinLlegadasEmparejadas(
   const existentes = await leerMovimientosTraspaso(db);
   const { depositReviews, llegadas } = separarLlegadas(lote, existentes, walletIdByName, id => nombres.get(id) ?? null);
   return { ...lote, depositReviews, llegadasTraspaso: llegadas };
+}
+
+/**
+ * Claves de los depósitos que son la llegada de un traspaso, para los controles
+ * de la confirmación (#693): el hash de la primera fila si el depósito es nuevo y
+ * el id si ya está guardado. Con las filas nuevas de todo el lote y los destinos
+ * elegidos en la revisión.
+ */
+export async function clavesDeLlegadas(
+  db: { query: (text: string) => Promise<{ rows: Record<string, unknown>[] }> },
+  nuevas: readonly Nueva[], destinos: Record<string, string> = {},
+): Promise<Set<string>> {
+  const wallets = (await db.query(`SELECT id::text AS id, name FROM wallets`)).rows as { id: string; name: string }[];
+  const walletIdByName = Object.fromEntries(wallets.map(w => [w.name, w.id]));
+  const movimientos = [...await leerMovimientosTraspaso(db), ...movimientosNuevos(nuevas, walletIdByName, destinos)];
+  return new Set([...emparejarDepositos(movimientos).keys()].map(id => id.replace(/^nueva:/, '')));
 }

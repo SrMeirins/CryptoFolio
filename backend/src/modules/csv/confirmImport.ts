@@ -2,6 +2,7 @@ import { db } from '../../db/client';
 import { Exchange, parseExchangeCsv, type OpcionesLectura } from './exchanges';
 import { importCsvFile, ImportResult } from './importer';
 import type { ResumenImportacion } from './resumenImportacion';
+import { clavesDeLlegadas, type Nueva } from './llegadasEmparejadas';
 import { runFifoEngine, FifoRunResult } from '../fifo/engine';
 import { loadAssetMetadata, getHistoricalPriceEur } from '../prices/binance';
 import { setCoinGeckoStatusCallback, prefetchHistoricalPrices as prefetchCoinGeckoHistoricalPrices } from '../prices/coingecko';
@@ -30,12 +31,14 @@ export interface DepositGateResult {
 
 // GATE 0: comprobar depósitos externos ANTES de importar nada — depósitos del
 // CSV con needsCostReview que no están ya en DB ni tienen coste en este envío.
+// Devuelve las claves que faltan (`faltan`) y las filas del archivo (`nuevas`): la ruta
+// descuenta después los depósitos que son la llegada de un traspaso (#693).
 export async function checkPreImportDepositGate(
   exchange: Exchange,
   fileBuffer: Buffer,
   depositCostsRaw: Record<string, number | null>,
   lectura: OpcionesLectura = {},
-): Promise<DepositGateResult & { preparse: Awaited<ReturnType<typeof parseExchangeCsv>> }> {
+): Promise<DepositGateResult & { preparse: Awaited<ReturnType<typeof parseExchangeCsv>>; faltan: string[]; nuevas: Nueva[] }> {
   const preparse = await parseExchangeCsv(exchange, fileBuffer, lectura);
   const csvExternalDeposits = preparse.transactions.filter(tx => tx.needsCostReview);
 
@@ -57,18 +60,28 @@ export async function checkPreImportDepositGate(
   const dbPendingIds: string[] = dbPendingRes.rows.map((r: { id: string }) => r.id);
   const missingDbDeposits = dbPendingIds.filter(id => !(id in depositCostsRaw));
 
-  const missingCount = missingNewDeposits.length + missingDbDeposits.length;
-  return { blocked: missingCount > 0, missingCount, preparse };
+  // Filas del archivo que aún no están guardadas, para emparejar con el resto del lote.
+  const hashes = preparse.transactions.map(tx => tx.rawRowHashes[0]).filter(Boolean);
+  const guardadas = hashes.length > 0
+    ? new Set((await db.query('SELECT row_hash FROM raw_transactions WHERE row_hash = ANY($1)', [hashes])).rows.map((r: { row_hash: string }) => r.row_hash))
+    : new Set<string>();
+  const nuevas: Nueva[] = preparse.transactions.map(tx => ({ ...tx, isNew: !guardadas.has(tx.rawRowHashes[0]) }));
+
+  const faltan = [...missingNewDeposits.map(tx => tx.rawRowHashes[0]), ...missingDbDeposits];
+  const missingCount = faltan.length;
+  return { blocked: missingCount > 0, missingCount, preparse, faltan, nuevas };
 }
 
 // GATE posterior: antes de correr FIFO, ningún depósito externo debe quedar
 // sin coste de adquisición asignado (puede haber cambiado tras la fase de import).
 export async function checkPendingDepositGate(): Promise<DepositGateResult> {
   const pendingDepRes = await db.query(
-    `SELECT COUNT(*) AS cnt FROM transactions
+    `SELECT id::text AS id FROM transactions
      WHERE notes LIKE '%Depósito de cripto externo%' AND price_per_unit IS NULL`
   );
-  const missingCount = parseInt(pendingDepRes.rows[0].cnt);
+  // Ya con todo importado, los depósitos que son la llegada de un traspaso no necesitan coste (#693).
+  const exentos = pendingDepRes.rows.length > 0 ? await clavesDeLlegadas(db, []) : new Set<string>();
+  const missingCount = pendingDepRes.rows.filter((r: { id: string }) => !exentos.has(r.id)).length;
   return { blocked: missingCount > 0, missingCount };
 }
 

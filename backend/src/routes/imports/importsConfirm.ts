@@ -16,6 +16,7 @@ import { localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { copiaPreviaImportacion, CopiaPreviaError } from '../../modules/backup/copiaPrevia';
 import { db } from '../../db/client';
+import { clavesDeLlegadas } from '../../modules/csv/llegadasEmparejadas';
 
 const router = Router();
 
@@ -76,8 +77,19 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
 
     // Todos los archivos pasan el gate de depósitos antes de importar ninguno.
     let totalParsed = 0;
+    // Un depósito que es la llegada de un traspaso (con las filas de todo el lote y los
+    // destinos elegidos) no abre lote y no necesita coste (#693): se calcula con todos los archivos.
+    const lecturas = [];
+    for (const [i, f] of archivos.entries()) lecturas.push(await checkPreImportDepositGate(exchangeDe(i), f.buffer, depositCostsRaw, lecturaDe(i)));
+    const exentos = lecturas.some(g => g.blocked)
+      ? await clavesDeLlegadas(db, lecturas.flatMap(g => g.nuevas), withdrawalDestinations)
+      : new Set<string>();
+    const yaContados = new Set<string>();
     for (const [i, f] of archivos.entries()) {
-      const gate0 = await checkPreImportDepositGate(exchangeDe(i), f.buffer, depositCostsRaw, lecturaDe(i));
+      const g = lecturas[i];
+      const faltan = g.faltan.filter(k => !exentos.has(k) && !yaContados.has(k));
+      faltan.forEach(k => yaContados.add(k));
+      const gate0 = { ...g, blocked: faltan.length > 0, missingCount: faltan.length };
       if (gate0.blocked) {
         send('error',
           `⛔ Revisión requerida${lote ? ` en «${f.originalname}»` : ''}: hay ${gate0.missingCount} depósito${gate0.missingCount > 1 ? 's' : ''} ` +

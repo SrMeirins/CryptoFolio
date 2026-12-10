@@ -13,7 +13,7 @@ describe('LlegadasTraspaso (#693)', () => {
       { txKey: 'h2', timestamp: '2024-02-02T10:20:00Z', asset: 'BBB', amount: 2, origen: null },
     ]} />)
     expect(html).toContain('2 llegadas no necesitan coste')
-    expect(html).toContain('llegada de un traslado desde Wallet A')
+    expect(html).toContain('llegada de un traspaso desde Wallet A')
     expect(html).not.toContain('desde null')
   })
 })

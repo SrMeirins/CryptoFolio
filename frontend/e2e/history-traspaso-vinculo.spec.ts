@@ -39,19 +39,19 @@ test('la llegada y la salida de un traspaso se enlazan en el detalle', async ({ 
     await expect(filas).toHaveCount(3)
 
     // Marca visible en la fila.
-    await expect(filas.filter({ hasText: 'llegada de un traslado' })).toHaveCount(1)
-    await expect(filas.filter({ hasText: 'con llegada registrada' })).toHaveCount(1)
+    await expect(filas.filter({ hasText: 'Llega de E2E traspaso origen' })).toHaveCount(1)
+    await expect(filas.filter({ hasText: 'Llega a E2E traspaso destino' })).toHaveCount(1)
 
     // De la llegada a la salida.
-    await filas.filter({ hasText: 'llegada de un traslado' }).click()
+    await filas.filter({ hasText: 'Llega de E2E traspaso origen' }).click()
     const dialogo = page.getByRole('dialog')
-    await expect(dialogo.getByText('Salida del traslado')).toBeVisible()
+    await expect(dialogo.getByText('Salida del traspaso')).toBeVisible()
     await dialogo.getByRole('button', { name: /^Retirada/ }).click()
 
     // De la salida a la llegada.
-    await expect(dialogo.getByText('Llegada del traslado')).toBeVisible()
+    await expect(dialogo.getByText('Llegada del traspaso')).toBeVisible()
     await dialogo.getByRole('button', { name: /^Depósito cripto/ }).click()
-    await expect(dialogo.getByText('Salida del traslado')).toBeVisible()
+    await expect(dialogo.getByText('Salida del traspaso')).toBeVisible()
   } finally {
     await limpiar(request, wallets)
   }

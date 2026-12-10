@@ -59,7 +59,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
 }) {
   const tx = data.transaction
   const priceLine = formatPriceLine(tx)
-  const vinculo = traspasoVinculo(data.traspaso, tx.asset)
+  const vinculo = traspasoVinculo(data.traspaso)
   const hasExtra = !!(vinculo || priceLine || tx.linked_tx_id || tx.notes || tx.grouped_fees.length > 0 || tx.fee_parent_id)
   const fiscal = data.fiscal
   return (
@@ -72,8 +72,7 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
             {vinculo && (
               <div className="col-span-2"><dt className="text-fg-subtle">{vinculo.titulo}</dt>
                 <dd><OpLink id={vinculo.con.id} op={vinculo.con.operation_type} at={vinculo.con.timestamp} onOpen={onOpen} />
-                  <span className="text-fg-muted"> · {vinculo.detalle}</span>
-                  {vinculo.comision && <span className="block text-fg-muted">{vinculo.comision}</span>}</dd></div>
+                  <span className="text-fg-muted"> · {vinculo.detalle}</span></dd></div>
             )}
             {tx.linked_tx_id && (
               <div className="col-span-2"><dt className="text-fg-subtle">{tx.operation_type === 'STAKING_UNLOCK' ? 'Bloqueo de staking vinculado' : 'Desbloqueo de staking vinculado'}</dt>

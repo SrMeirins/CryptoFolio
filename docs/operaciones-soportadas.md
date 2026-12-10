@@ -633,8 +633,10 @@ Casos límite:
 
 Vínculo y vista previa (#693):
 
-- En el detalle, la llegada enlaza con su salida («Salida del traslado») y la salida con su llegada («Llegada del traslado», con la comisión implícita si la hubo). En el Historial, la fila lleva la marca «llegada de un traslado» o «con llegada registrada».
-- En la vista previa de importación, un depósito se empareja con las salidas ya guardadas con ese destino y con las transferencias internas del propio lote, con las mismas reglas de arriba. Si se empareja, no pide coste y se lista como «llegada de un traslado desde X». El destino de una retirada nueva se elige después, en la revisión: hasta entonces no puede emparejarse, y su depósito pide coste. Si lo confirmas así y luego asignas la retirada, el depósito queda emparejado en el siguiente recálculo y el coste que diste no se usa.
+- En el detalle, la llegada enlaza con su salida («Salida del traspaso») y la salida con su llegada («Llegada del traspaso»); la comisión implícita sigue en la frase y las cifras de la salida. En el Historial, la fila lleva una pastilla con la otra wallet: «Llega de X» en la llegada y «Llega a Y» en la salida.
+- En la vista previa de importación, un depósito se empareja con las salidas ya guardadas con ese destino y con las transferencias internas del propio lote, con las mismas reglas de arriba. Si se empareja, no pide coste y se lista como «llegada de un traspaso desde X».
+- Límite: una retirada nueva del lote cuyo destino se elige después, en la revisión, no puede emparejarse en la vista previa, y su depósito pide coste. Al confirmar sí cuentan los destinos ya elegidos: el depósito emparejado con esa retirada deja de exigir coste.
+- La confirmación aplica la misma regla que la vista previa: no exige coste a un depósito emparejado, ni al nuevo ni a uno ya guardado con el coste vacío. Si luego deja de estar emparejado (por ejemplo, se borra la salida), vuelve a pedirse en la siguiente importación.
 
 Generan los dos lados de un mismo traspaso:
 

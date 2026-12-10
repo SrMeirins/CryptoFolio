@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { separarLlegadas } from './llegadasEmparejadas';
+import { movimientosNuevos, separarLlegadas } from './llegadasEmparejadas';
 import type { MovimientoTraspaso } from '../fifo/depositosEmparejados';
 import type { PreviewLote } from './lote';
 
@@ -51,3 +51,19 @@ describe('separarLlegadas', () => {
     expect(r.depositReviews.map(d => d.txKey)).toEqual(['h1']);
   });
 });
+
+describe('movimientosNuevos con destinos elegidos (#693)', () => {
+  const retiro = { operationType: 'WITHDRAW' as const, timestamp: new Date(T), asset: 'AAA', amount: 1, amountNet: 1, account: 'Bitvavo', rawRowHashes: ['r1'], isNew: true }
+
+  it('un retiro nuevo sin destino resuelto no entra (límite de la vista previa)', () => {
+    expect(movimientosNuevos([retiro], WALLETS)).toEqual([])
+  })
+
+  it('con destino elegido entra y se puede emparejar con un depósito nuevo', () => {
+    const destino = '11111111-1111-1111-1111-111111111111'
+    const r = movimientosNuevos([retiro], { ...WALLETS, 'Binance Spot': destino }, { r1: destino })
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ operation_type: 'WITHDRAW', destination_wallet_id: destino })
+    expect(movimientosNuevos([retiro], WALLETS, { r1: '__external__' })).toEqual([])
+  })
+})
