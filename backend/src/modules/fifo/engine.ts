@@ -167,6 +167,10 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
       }
       processedIds.add(tx.id);
     } catch (e) {
+      // Un error de la BD (#703) deja la transacción abortada: seguir solo
+      // acumularía fallos y el COMMIT final se convertiría en un ROLLBACK
+      // silencioso. Se relanza para deshacer el recálculo entero y avisar.
+      if (esErrorDeBaseDatos(e)) throw e;
       const msg = `Error en tx ${tx.id} (${tx.operation_type} ${tx.asset} @ ${tx.timestamp.toISOString()}): ${(e as Error).message}`;
       result.errors.push(msg);
       processedIds.add(tx.id);
@@ -178,6 +182,15 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
   await saveShortfalls(result.shortfalls, client);
 
   return result;
+}
+
+/**
+ * Los errores de node-postgres traen `code`: el SQLSTATE de Postgres (p. ej.
+ * 23514) o el del sistema si cae la conexión (ECONNRESET). Los de negocio de
+ * los handlers son `Error` sin código y solo afectan a su operación.
+ */
+export function esErrorDeBaseDatos(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && typeof (e as { code?: unknown }).code === 'string';
 }
 
 /**
