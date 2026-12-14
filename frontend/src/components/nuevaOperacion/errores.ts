@@ -25,3 +25,17 @@ export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   // Sin respuesta no se sabe si se guardó: no se ofrece «Reintentar», que podría duplicarla.
   return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial antes de volver a guardar${editando ? '' : ' para no duplicarla'}.`, reintentable: false }
 }
+
+/**
+ * Aviso tras guardar con éxito (#703, #704): sin recálculo del FIFO, o con algo
+ * que revisar en la operación guardada (una comisión mayor que lo cobrado).
+ * Null si no hay nada que avisar.
+ */
+export function avisoTrasGuardar(
+  r: { fifoError?: string; avisos?: string[] }, editando: boolean,
+): { titulo: string; detalle: string } | null {
+  const titulo = editando ? 'Operación actualizada' : 'Operación guardada'
+  if (r.fifoError) return { titulo, detalle: 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.' }
+  if (r.avisos?.length) return { titulo, detalle: r.avisos.join(' ') }
+  return null
+}

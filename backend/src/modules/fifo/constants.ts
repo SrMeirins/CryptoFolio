@@ -1,3 +1,4 @@
+import type { ComisionMayor } from './comisionMayor';
 export interface FifoLot {
   id: string;
   asset: string;
@@ -71,6 +72,8 @@ export interface FifoRunResult {
   pendingWithdrawals: number;
   /** Déficits de esta ejecución (#380), además del texto en `errors`. */
   shortfalls: FifoShortfall[];
+  /** Operaciones cuya comisión superó lo cobrado (#704), además del texto en `warnings`. */
+  comisionesMayores: ComisionMayor[];
 }
 
 // Umbrales de tolerancia unificados (antes: 0.0001 / 1e-10 / 1e-6 repartidos por

@@ -33,6 +33,8 @@ export interface EfectoSimulado {
   /** Cantidad que faltaba en lotes al procesarla (déficit), por activo. */
   faltantes: { asset: string; cantidad: number }[]
   errores: string[]
+  /** Comisión que supera lo cobrado (#704): activo, día y exceso que suma a la pérdida. */
+  comisionesMayores: { asset: string; fecha: string; excesoEur: number }[]
 }
 
 class Deshacer extends Error {
@@ -148,5 +150,7 @@ async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<Ret
     })),
     faltantes: resultado.shortfalls.filter(s => s.txId === id).map(s => ({ asset: s.asset, cantidad: s.missing })),
     errores: resultado.errors.filter(e => e.includes(id)),
+    comisionesMayores: resultado.comisionesMayores.filter(c => c.txId === id)
+      .map(({ asset, fecha, excesoEur }) => ({ asset, fecha, excesoEur })),
   };
 }

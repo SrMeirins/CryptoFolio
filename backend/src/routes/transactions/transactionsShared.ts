@@ -6,6 +6,7 @@ import { runFifoEngine, RecalculoFallido } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
 import { activoCatalogoSchema } from '../../modules/prices/catalogoCoinGecko';
+import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
 
 // Errores de validación comunes (#385): una sola implementación.
 export { zodErrorMessage, sendZodError } from '../../modules/validation/zodErrors';
@@ -133,10 +134,17 @@ export function resolveFinalCostAmount(
 // internos). Sigue siendo un 200: la escritura no falló y no se debe repetir.
 export const AVISO_GUARDADA_SIN_FIFO = 'La operación se guardó, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.';
 
-export async function respondWithFifoRecalc(res: Response, context: string): Promise<void> {
+/**
+ * `txId`: la operación que se acaba de guardar. Si su comisión supera lo cobrado
+ * (#704), `avisos` trae el texto para mostrarlo al guardar.
+ */
+export async function respondWithFifoRecalc(res: Response, context: string, txId?: string): Promise<void> {
   try {
     const fifoResult = await runFifoEngine();
-    res.json({ success: true, fifo: fifoResult });
+    const avisos = txId
+      ? (fifoResult.comisionesMayores ?? []).filter(c => c.txId === txId).map(textoComisionMayor)
+      : [];
+    res.json({ success: true, fifo: fifoResult, avisos });
   } catch (err) {
     registrarFalloFifo(context, err);
     res.json({ success: false, fifo: null, fifoError: AVISO_GUARDADA_SIN_FIFO });

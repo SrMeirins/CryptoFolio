@@ -1,9 +1,10 @@
 import type { AnioFiscal } from '../fiscal/compensacion';
+import { leerAvisoMotor, textoComisionMayor } from '../fifo/comisionMayor';
 
 // Resumen estructurado de una importación (#324): lo pinta el cliente sin leer
 // el texto del log. Módulo puro (sin BD).
 
-export type TipoAvisoFifo = 'sin_compras' | 'transferencia' | 'lote_sintetico' | 'otro';
+export type TipoAvisoFifo = 'sin_compras' | 'transferencia' | 'lote_sintetico' | 'comision_mayor' | 'otro';
 
 export interface AvisoFifo {
   tipo: TipoAvisoFifo;
@@ -38,13 +39,13 @@ export interface ResumenImportacion {
   impacto: ImpactoEjercicio[];
 }
 
-const MENSAJES: Record<Exclude<TipoAvisoFifo, 'otro'>, (activo: string) => string> = {
+const MENSAJES: Record<Exclude<TipoAvisoFifo, 'otro' | 'comision_mayor'>, (activo: string) => string> = {
   sin_compras: a => `${a}: se vende o se gasta más de lo que consta comprado. Puede faltar un depósito o una importación anterior.`,
   transferencia: a => `${a}: se mueve más de lo que consta en la wallet de origen. Revisa las transferencias entre cuentas.`,
   lote_sintetico: a => `${a}: había saldo sin compras previas en esa cuenta; se asumió el precio de mercado. Puede faltar una transferencia interna.`,
 };
 
-function clasificar(texto: string): { tipo: TipoAvisoFifo; activo: string | null } {
+function clasificar(texto: string): { tipo: Exclude<TipoAvisoFifo, 'comision_mayor'>; activo: string | null } {
   let m = texto.match(/^(?:Sin lotes abiertos|Lotes insuficientes) para (\S+)/);
   if (m) return { tipo: 'sin_compras', activo: m[1] };
   m = texto.match(/^TRANSFER sin lotes suficientes para (\S+)/);
@@ -68,6 +69,15 @@ function limpiar(texto: string): string {
 export function agruparAvisosFifo(errors: readonly string[], warnings: readonly string[]): AvisoFifo[] {
   const grupos = new Map<string, AvisoFifo>();
   for (const texto of [...errors, ...warnings]) {
+    // Comisión mayor que lo cobrado (#704): un aviso por activo y día, con su fecha y sin el id.
+    const comision = leerAvisoMotor(texto);
+    if (comision) {
+      const clave = `comision_mayor|${comision.asset}|${comision.fecha}`;
+      const g = grupos.get(clave);
+      if (g) { g.veces++; continue; }
+      grupos.set(clave, { tipo: 'comision_mayor', activo: comision.asset, veces: 1, mensaje: textoComisionMayor(comision) });
+      continue;
+    }
     const { tipo, activo } = clasificar(texto);
     const clave = tipo === 'otro' ? `otro|${limpiar(texto)}` : `${tipo}|${activo}`;
     const g = grupos.get(clave);

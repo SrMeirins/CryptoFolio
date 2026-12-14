@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { errorGuardado } from './errores'
+import { avisoTrasGuardar, errorGuardado } from './errores'
 
 // Error al guardar en «Nueva operación» (#551): mensaje propio que dice si se guardó y qué hacer.
 describe('errorGuardado (#551)', () => {
@@ -18,5 +18,23 @@ describe('errorGuardado (#551)', () => {
   })
   it('al editar una que ya no existe lo dice', () => {
     expect(errorGuardado(new ApiError(404, 'Transacción no encontrada', {}), true).detalle).toContain('ya no existe')
+  })
+})
+
+describe('avisoTrasGuardar (#703, #704)', () => {
+  const aviso = 'DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50 €. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.'
+
+  it('sin nada que avisar, ningún aviso', () => {
+    expect(avisoTrasGuardar({}, false)).toBeNull()
+    expect(avisoTrasGuardar({ avisos: [] }, true)).toBeNull()
+  })
+
+  it('una comisión mayor que lo cobrado se avisa al guardar, con su texto', () => {
+    expect(avisoTrasGuardar({ avisos: [aviso] }, false)).toEqual({ titulo: 'Operación guardada', detalle: aviso })
+    expect(avisoTrasGuardar({ avisos: [aviso] }, true)?.titulo).toBe('Operación actualizada')
+  })
+
+  it('sin recálculo, manda el aviso de recalcular', () => {
+    expect(avisoTrasGuardar({ fifoError: 'x', avisos: [aviso] }, false)?.detalle).toContain('Ajustes, Datos, Mantenimiento')
   })
 })

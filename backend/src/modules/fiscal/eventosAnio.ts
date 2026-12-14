@@ -268,7 +268,9 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       const transmisionNeta = parseFloat(row.valor_transmision as string);
       const excesoComision = Math.max(0,
         (transmisionNeta - parseFloat(row.valor_adquisicion as string)) - parseFloat(row.gain_loss_eur as string));
-      const excesoAplicado = excesoComision > EXCESO_EPSILON_EUR ? excesoComision : 0;
+      // Nunca más que los gastos: sin precio de la comisión, los gastos quedan en 0
+      // y descontar el exceso dejaría la transmisión en negativo.
+      const excesoAplicado = excesoComision > EXCESO_EPSILON_EUR ? Math.min(excesoComision, gastosTransmision) : 0;
 
       return {
         fecha:                    localDate(tz, new Date(row.fecha as string)),

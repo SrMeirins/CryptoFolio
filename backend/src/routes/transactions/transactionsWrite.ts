@@ -37,7 +37,7 @@ async function guardarOperacion(res: Response, data: TransactionFields, editId: 
   // Un activo nuevo dado de alta por la transacción debe entrar en el feed en vivo (#149)
   requestLivePriceResync();
   // Recalcular FIFO de forma síncrona: devolvemos el resultado al cliente
-  await respondWithFifoRecalc(res, contexto);
+  await respondWithFifoRecalc(res, contexto, escrito.id);
 }
 
 // ── POST /api/transactions/manual ─────────────────────────────────────────

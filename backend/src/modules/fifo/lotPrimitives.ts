@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { FifoLot, FifoRunResult, FIFO_DUST_EPSILON, FIFO_SHORTFALL_EPSILON } from './constants';
 import { getHistoricalPriceEur } from '../prices/binance';
+import { avisoMotor, EXCESO_COMISION_AVISO_EUR } from './comisionMayor';
 
 // Fechas cuyo tipo no se pudo obtener, para no repetir la petición en cada lote.
 const FAILED_RATE_TTL_MS = 10 * 60_000;
@@ -93,11 +94,11 @@ export async function consumeLots(
   // transmisión se acota a 0 y el exceso cuenta como gasto de esta misma
   // operación, así que entra en su pérdida; se avisa para que se revise.
   const excesoComisionEur = Math.max(0, -totalProceedsEur);
-  if (excesoComisionEur > 0) {
-    result.warnings.push(
-      `Aviso: la comisión supera lo cobrado al transmitir ${asset} (tx ${txId}, ${timestamp.toISOString().slice(0, 10)}): ` +
-      `se registra con transmisión 0 y ${excesoComisionEur.toFixed(2).replace('.', ',')} € de exceso como gasto, que aumenta la pérdida.`
-    );
+  // Solo se avisa a partir de medio céntimo: por debajo es redondeo, aunque se acote igual.
+  if (excesoComisionEur >= EXCESO_COMISION_AVISO_EUR) {
+    const aviso = { txId, asset, fecha: timestamp.toISOString().slice(0, 10), excesoEur: excesoComisionEur };
+    result.comisionesMayores.push(aviso);
+    result.warnings.push(avisoMotor(aviso));
   }
   const proceedsPerUnit = Math.max(0, totalProceedsEur) / quantityToConsume;
   const excesoPerUnit = excesoComisionEur / quantityToConsume;

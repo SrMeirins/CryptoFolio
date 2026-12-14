@@ -72,6 +72,8 @@ router.post('/run/stream', async (_req, res) => {
     send({
       phase: 'done', before, after, diff: summaryDiff(before, after),
       errors: result.errors.length, warnings: result.warnings.length,
+      // Comisión mayor que lo cobrado (#704): activo, día y exceso, sin ids.
+      comisionesMayores: result.comisionesMayores.map(({ asset, fecha, excesoEur }) => ({ asset, fecha, excesoEur })),
     });
   } catch (e) {
     console.error('[fifo/run/stream]', (e as Error).message);

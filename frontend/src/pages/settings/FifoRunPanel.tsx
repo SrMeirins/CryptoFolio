@@ -1,5 +1,6 @@
 import type { FifoRunState, FifoSummary } from '../../hooks/useRunFifoStream'
 import { formatEur, formatNumber } from '../../utils/format'
+import { formatFiscalDate } from '../../utils/fiscalTable'
 
 // Avance y resumen del FIFO en Datos (#454): barra mientras calcula y, al
 // acabar, una tabla antes y después con la diferencia en texto.
@@ -11,6 +12,9 @@ const ROWS: ReadonlyArray<{ key: keyof FifoSummary; label: string; money?: boole
   { key: 'shortfalls', label: 'Faltantes' },
   { key: 'netGainEur', label: 'Plusvalía neta', money: true },
 ]
+
+/** Operaciones con comisión mayor que lo cobrado que se listan; el resto, en un recuento. */
+const MAX_COMISIONES = 10
 
 function fmt(v: number, money?: boolean, signed = false): string {
   const s = money ? formatEur(Math.abs(v)) : formatNumber(Math.abs(v), 0)
@@ -39,6 +43,8 @@ export function FifoRunPanel({ state }: { state: FifoRunState }) {
     state.errors > 0 && `${formatNumber(state.errors, 0)} ${state.errors === 1 ? 'problema' : 'problemas'}`,
     state.warnings > 0 && `${formatNumber(state.warnings, 0)} ${state.warnings === 1 ? 'aviso' : 'avisos'}`,
   ].filter(Boolean).join(' y ')
+  // Comisión mayor que lo cobrado (#704): activo y fecha de cada operación.
+  const comisiones = state.comisionesMayores ?? []
   return (
     <div className="space-y-2">
       <table className="w-full text-sm">
@@ -63,6 +69,17 @@ export function FifoRunPanel({ state }: { state: FifoRunState }) {
         </tbody>
       </table>
       {issues && <p className="text-xs text-warning-ink">{issues}. {state.errors + state.warnings === 1 ? 'Revísalo' : 'Revísalos'} en Fiscal o en el Historial.</p>}
+      {comisiones.length > 0 && (
+        <div className="text-xs text-warning-ink space-y-1">
+          <p>Comisión mayor que lo cobrado: esas operaciones quedan sin valor de transmisión y el exceso aumenta su pérdida.</p>
+          <ul aria-label="Operaciones con la comisión mayor que lo cobrado" className="list-disc pl-5 space-y-0.5">
+            {comisiones.slice(0, MAX_COMISIONES).map((c, i) => (
+              <li key={i}>{c.asset}, {formatFiscalDate(c.fecha)}: {formatEur(c.excesoEur)} de exceso</li>
+            ))}
+          </ul>
+          {comisiones.length > MAX_COMISIONES && <p>Y {formatNumber(comisiones.length - MAX_COMISIONES, 0)} más.</p>}
+        </div>
+      )}
     </div>
   )
 }

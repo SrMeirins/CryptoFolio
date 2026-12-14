@@ -10,7 +10,7 @@ import { ImportEditNotice } from './ImportEditNotice'
 import { buildTxData, txToInitialValues } from './manualTxData'
 import { recordar } from './nuevaOperacion/recordar'
 import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
-import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
+import { avisoTrasGuardar, errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
 import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
@@ -99,11 +99,9 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       setStep('done')
       onSuccess()
 
-      if (result.fifoError) {
-        // success:false con fifoError (#703): la operación se guardó, pero lotes y
-        // ganancias siguen como antes de ella hasta recalcular a mano.
-        toast.warning(isEditMode ? 'Operación actualizada' : 'Operación guardada', 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.')
-      }
+      // Sin recálculo (#703) o con algo que revisar en la operación guardada (#704).
+      const aviso = avisoTrasGuardar(result, isEditMode)
+      if (aviso) toast.warning(aviso.titulo, aviso.detalle)
     } catch (e) {
       setError(errorGuardado(e, isEditMode))
       setStep('preview')

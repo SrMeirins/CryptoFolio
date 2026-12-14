@@ -103,6 +103,8 @@ describe('POST /api/fifo/run', () => {
       expect(done.before.lots).toBe(0);
       expect(done.after.lots).toBeGreaterThanOrEqual(2);
       expect(done.diff.lots).toBe(done.after.lots - done.before.lots);
+      // Comisión mayor que lo cobrado (#704): la lista viaja en el resumen, aquí vacía.
+      expect((done as unknown as { comisionesMayores: unknown[] }).comisionesMayores).toEqual([]);
     });
 
     it('un fallo termina con un evento de error genérico', async () => {
