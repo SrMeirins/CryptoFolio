@@ -113,6 +113,8 @@ describe('POST /api/imports/confirm', () => {
       const fin = events.at(-1)!;
       expect(fin.phase).toBe('error');
       expect(fin.message).toMatch(/no se pudo recalcular el FIFO/);
+      // La interfaz no invita a reintentar: el archivo ya está importado.
+      expect((fin as { fifoFallido?: boolean }).fifoFallido).toBe(true);
       expect(fin.message).not.toMatch(/prueba_703|constraint|restricción/i);
     } finally {
       await pool.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703_import`);

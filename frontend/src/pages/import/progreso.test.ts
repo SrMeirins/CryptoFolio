@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoProgreso, eventosLog, formatoDuracion, tituloPestana } from './progreso'
+import { consejoError, estadoProgreso, eventosLog, formatoDuracion, tituloPestana } from './progreso'
 import type { ProgressEvent } from './types'
 
 // Pantalla de importación en curso (#324). Datos sintéticos.
@@ -44,5 +44,19 @@ describe('utilidades', () => {
   })
   it('el log técnico omite los eventos de solo avance', () => {
     expect(eventosLog([ev({ phase: 'fifo', soloProgreso: true }), ev({ phase: 'fifo', message: 'ok' })]).map(e => e.message)).toEqual(['ok'])
+  })
+})
+
+describe('consejoError (#703)', () => {
+  it('si solo falló el FIFO no invita a reintentar la importación', () => {
+    const c = consejoError(ev({ phase: 'error', message: 'x', fifoFallido: true }))
+    expect(c.texto).toMatch(/ya están importadas/)
+    expect(c.texto).toMatch(/Ajustes, Datos, Mantenimiento/)
+    expect(c.texto).not.toMatch(/vuelve a intentarlo/i)
+    expect(c.boton).not.toMatch(/de nuevo/)
+  })
+
+  it('cualquier otro error sigue invitando a reintentar', () => {
+    expect(consejoError(ev({ phase: 'error', message: 'x' }))).toEqual({ texto: 'Revisa el detalle y vuelve a intentarlo.', boton: 'Empezar de nuevo' })
   })
 })

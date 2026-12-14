@@ -175,7 +175,8 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    send('error', err instanceof CopiaPreviaError || err instanceof FifoImportacionError ? err.message : `Error: ${(err as Error).message}`);
+    if (err instanceof FifoImportacionError) send('error', err.message, undefined, undefined, { fifoFallido: true });
+    else send('error', err instanceof CopiaPreviaError ? err.message : `Error: ${(err as Error).message}`);
   } finally {
     clearInterval(heartbeat);
     res.end();

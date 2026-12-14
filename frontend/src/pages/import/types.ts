@@ -123,6 +123,8 @@ export interface ProgressEvent {
   soloProgreso?: boolean
   /** Resumen estructurado del evento final (#324). */
   resumen?: ResumenImportacion
+  /** Error con las operaciones ya importadas y el FIFO sin recalcular (#703): no hay que reintentar. */
+  fifoFallido?: boolean
   /** Instante de recepción en el cliente (ms), para la cuenta atrás. */
   t?: number
 }

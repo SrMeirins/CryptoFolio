@@ -18,7 +18,11 @@ import { setCoinGeckoStatusCallback, prefetchHistoricalPrices as prefetchCoinGec
  * Datos extra de un evento (#324): `espera` (segundos de una espera por rate
  * limit), `soloProgreso` (avance sin interés para el log) y `resumen` (evento final).
  */
-export interface ExtraEvento { espera?: number; soloProgreso?: boolean; resumen?: ResumenImportacion }
+export interface ExtraEvento {
+  espera?: number; soloProgreso?: boolean; resumen?: ResumenImportacion;
+  /** Las operaciones se importaron, pero el FIFO no se recalculó (#703): no hay que reintentar. */
+  fifoFallido?: boolean;
+}
 export type ProgressEmitter = (phase: string, message: string, progress?: number, total?: number, extra?: ExtraEvento) => void;
 
 export interface ResumenPrecios { necesarios: number; obtenidos: number; sinPrecio: { activo: string; fecha: string }[] }

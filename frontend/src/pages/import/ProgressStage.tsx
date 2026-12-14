@@ -5,7 +5,7 @@ import { ImportLogPanel } from './ImportLogPanel'
 import { DescargarRegistro } from './DescargarRegistro'
 import { ImportResult } from './ImportResult'
 import { buttonClasses, cardClasses } from '../../components/ui'
-import { estadoProgreso, formatoDuracion } from './progreso'
+import { consejoError, estadoProgreso, formatoDuracion } from './progreso'
 
 // Importación en curso (#324): paso actual en lenguaje claro, barra global,
 // tiempo transcurrido, cuenta atrás en las esperas y log técnico plegado.
@@ -52,7 +52,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
           <p className="text-sm text-fg-subtle mt-0.5">
             {estado.espera !== null
               ? <>Límite de peticiones de CoinGecko: reanuda en <span className="mono text-warning font-medium">{estado.espera} s</span>. No hace falta hacer nada.</>
-              : error ? 'Revisa el detalle y vuelve a intentarlo.'
+              : error ? consejoError(error).texto
                 : estado.detalle ?? 'Preparando…'}
           </p>
         </div>
@@ -90,7 +90,7 @@ export function ProgressStage({ log, done, inicio, onGoToDashboard, onReset, onV
           <div className="space-y-2">
             <p className="text-sm font-medium text-negative">Error durante la importación</p>
             <p className="text-sm text-fg-muted">{error.message}</p>
-            <button type="button" onClick={onReset} className={buttonClasses('secondary', 'sm')}>Empezar de nuevo</button>
+            <button type="button" onClick={onReset} className={buttonClasses('secondary', 'sm')}>{consejoError(error).boton}</button>
           </div>
         </div>
       )}

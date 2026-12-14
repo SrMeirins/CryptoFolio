@@ -82,3 +82,13 @@ export function tituloPestana(estado: EstadoProgreso): string {
 export function eventosLog(log: readonly ProgressEvent[]): ProgressEvent[] {
   return log.filter(e => !e.soloProgreso)
 }
+
+/**
+ * Qué hacer tras un error. Si las operaciones ya se importaron y solo falló el
+ * FIFO (#703), repetir la importación no sirve: el archivo ya figura como importado.
+ */
+export function consejoError(error: ProgressEvent): { texto: string; boton: string } {
+  return error.fifoFallido
+    ? { texto: 'Las operaciones ya están importadas, no vuelvas a importar el archivo. Recalcula el FIFO en Ajustes, Datos, Mantenimiento.', boton: 'Ver archivos importados' }
+    : { texto: 'Revisa el detalle y vuelve a intentarlo.', boton: 'Empezar de nuevo' }
+}
