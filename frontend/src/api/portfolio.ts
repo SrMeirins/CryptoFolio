@@ -34,6 +34,8 @@ export interface FifoRunResult {
   lotsConsumed: number
   totalGainEur: number
   totalLossEur: number
+  /** Operaciones cuya comisión superó lo cobrado (#704). */
+  comisionesMayores?: ComisionMayor[]
 }
 
 export interface DailyPnlDay {

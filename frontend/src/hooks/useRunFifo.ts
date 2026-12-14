@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { portfolioApi } from '../api/portfolio'
+import { portfolioApi, type ComisionMayor } from '../api/portfolio'
 import { formatEur } from '../utils/format'
 
 /**
@@ -16,12 +16,16 @@ export function useRunFifo() {
   const queryClient = useQueryClient()
   const [running, setRunning] = useState(false)
   const [result, setResult]   = useState<string | null>(null)
+  // Comisión mayor que lo cobrado (#704): activo, fecha y exceso de cada operación.
+  const [comisionesMayores, setComisionesMayores] = useState<ComisionMayor[]>([])
 
   async function run() {
     setRunning(true)
     setResult(null)
+    setComisionesMayores([])
     try {
       const data = await portfolioApi.runFifo()
+      setComisionesMayores(data.comisionesMayores ?? [])
       setResult(`${data.lotsCreated} lotes creados, ${data.lotsConsumed} consumos procesados (G/P neto ${formatEur(data.totalGainEur + data.totalLossEur)})`)
       queryClient.invalidateQueries({ queryKey: ['fifo-lots'] })
       queryClient.invalidateQueries({ queryKey: ['fiscal-summary'] })
@@ -36,5 +40,5 @@ export function useRunFifo() {
     }
   }
 
-  return { running, result, run }
+  return { running, result, comisionesMayores, run }
 }

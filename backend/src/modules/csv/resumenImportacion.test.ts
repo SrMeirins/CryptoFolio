@@ -32,12 +32,17 @@ describe('agruparAvisosFifo', () => {
     expect(avisos).toHaveLength(2);
     expect(avisos[0]).toEqual({
       tipo: 'comision_mayor', activo: 'DUST', veces: 2,
-      mensaje: 'DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50 €. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.',
+      mensaje: 'DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50\u00a0€. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.',
     });
     expect(avisos[1]).toMatchObject({ tipo: 'comision_mayor', activo: 'DUST', veces: 1 });
     expect(avisos[1].mensaje).toContain('5 mar 2024');
-    expect(avisos[1].mensaje).toContain('0,01 €');
+    expect(avisos[1].mensaje).toContain('0,01\u00a0€');
     for (const a of avisos) expect(a.mensaje).not.toMatch(/tx|[0-9a-f]{8}-/);
+  });
+
+  it('comisión mayor: «sept» y separador de miles, como el resto de la app (#704)', () => {
+    const [a] = agruparAvisosFifo([], [`Comisión mayor que lo cobrado: DUST (tx ${T}, 2024-09-03), exceso 1234.50 EUR`]);
+    expect(a.mensaje).toMatch(/^DUST, 3 sept 2024: la comisión supera lo cobrado en 1\.234,50\s€\./);
   });
 
   it('sin errores ni avisos, lista vacía', () => {

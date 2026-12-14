@@ -132,7 +132,7 @@ describe('respondWithFifoRecalc', () => {
     const avisos = (res.body.json as { avisos: string[] }).avisos;
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toContain('DUST, 1 feb 2024');
-    expect(avisos[0]).toContain('4,50 €');
+    expect(avisos[0]).toContain('4,50\u00a0€');
     expect(avisos[0]).not.toContain('guardada');
   });
 

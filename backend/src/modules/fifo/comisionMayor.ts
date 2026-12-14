@@ -14,7 +14,8 @@ export interface ComisionMayor {
   excesoEur: number;
 }
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+// Los mismos meses que el frontend (`MONTHS` de utils/fiscalTable.ts): «sept», no «sep».
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
 
 /** «2024-02-01» como «1 feb 2024». */
 export function fechaLegible(fecha: string): string {
@@ -23,7 +24,10 @@ export function fechaLegible(fecha: string): string {
 }
 
 function eur(v: number): string {
-  return `${v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+  // Separador de miles siempre, como `formatEur` del frontend («1.234,50 €», no «1234,50 €»).
+  // La lib de TypeScript del backend aún no tipa `useGrouping: 'always'`; Node sí lo admite.
+  const opciones = { style: 'currency', currency: 'EUR', useGrouping: 'always' } as unknown as Intl.NumberFormatOptions;
+  return new Intl.NumberFormat('es-ES', opciones).format(v);
 }
 
 /** Aviso interno del motor (`result.warnings`): lleva el id para depurar; `clasificar` lo traduce. */

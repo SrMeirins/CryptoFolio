@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { avisoTrasGuardar, errorGuardado } from './errores'
+import { avisoTrasGuardar, avisosDeGuardado, errorGuardado } from './errores'
 
 // Error al guardar en «Nueva operación» (#551): mensaje propio que dice si se guardó y qué hacer.
 describe('errorGuardado (#551)', () => {
@@ -21,20 +21,21 @@ describe('errorGuardado (#551)', () => {
   })
 })
 
-describe('avisoTrasGuardar (#703, #704)', () => {
+describe('avisos al guardar (#703, #704)', () => {
   const aviso = 'DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50 €. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.'
 
-  it('sin nada que avisar, ningún aviso', () => {
+  it('la comisión mayor que lo cobrado va a la pantalla final, sin aviso flotante', () => {
+    expect(avisosDeGuardado({ avisos: [aviso] })).toEqual([aviso])
+    expect(avisoTrasGuardar({ avisos: [aviso] } as { fifoError?: string }, false)).toBeNull()
+  })
+
+  it('sin nada que avisar, ni flotante ni avisos', () => {
     expect(avisoTrasGuardar({}, false)).toBeNull()
-    expect(avisoTrasGuardar({ avisos: [] }, true)).toBeNull()
+    expect(avisosDeGuardado({})).toEqual([])
   })
 
-  it('una comisión mayor que lo cobrado se avisa al guardar, con su texto', () => {
-    expect(avisoTrasGuardar({ avisos: [aviso] }, false)).toEqual({ titulo: 'Operación guardada', detalle: aviso })
-    expect(avisoTrasGuardar({ avisos: [aviso] }, true)?.titulo).toBe('Operación actualizada')
-  })
-
-  it('sin recálculo, manda el aviso de recalcular', () => {
-    expect(avisoTrasGuardar({ fifoError: 'x', avisos: [aviso] }, false)?.detalle).toContain('Ajustes, Datos, Mantenimiento')
+  it('sin recálculo, aviso flotante de recalcular y ningún aviso de la operación', () => {
+    expect(avisoTrasGuardar({ fifoError: 'x' }, true)).toEqual({ titulo: 'Operación actualizada', detalle: expect.stringContaining('Ajustes, Datos, Mantenimiento') })
+    expect(avisosDeGuardado({ fifoError: 'x', avisos: [aviso] })).toEqual([])
   })
 })

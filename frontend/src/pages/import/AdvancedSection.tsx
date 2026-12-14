@@ -3,10 +3,11 @@ import { RefreshCw, ChevronUp, ChevronDown } from 'lucide-react'
 import { useRunFifo } from '../../hooks/useRunFifo'
 import { cardClasses, Button } from '../../components/ui'
 import { AjustesImportacion } from './AjustesImportacion'
+import { ListaComisionesMayores } from '../../components/comisionMayor/ListaComisionesMayores'
 
 export function AdvancedSection() {
   const [open, setOpen] = useState(false)
-  const { running, result, run } = useRunFifo()
+  const { running, result, comisionesMayores, run } = useRunFifo()
 
   return (
     <div className={cardClasses('none')}>
@@ -41,6 +42,7 @@ export function AdvancedSection() {
           {result && (
             <p className={`text-sm ${result.startsWith('Error') ? 'text-negative' : 'text-positive'}`}>{result}</p>
           )}
+          <ListaComisionesMayores comisiones={comisionesMayores} />
         </div>
       )}
     </div>

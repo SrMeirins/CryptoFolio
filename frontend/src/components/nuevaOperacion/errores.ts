@@ -27,15 +27,15 @@ export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
 }
 
 /**
- * Aviso tras guardar con éxito (#703, #704): sin recálculo del FIFO, o con algo
- * que revisar en la operación guardada (una comisión mayor que lo cobrado).
- * Null si no hay nada que avisar.
+ * Aviso flotante tras guardar (#703): solo si el FIFO no se pudo recalcular. Los
+ * avisos de la operación guardada (#704) van en la pantalla final, no aquí.
  */
-export function avisoTrasGuardar(
-  r: { fifoError?: string; avisos?: string[] }, editando: boolean,
-): { titulo: string; detalle: string } | null {
-  const titulo = editando ? 'Operación actualizada' : 'Operación guardada'
-  if (r.fifoError) return { titulo, detalle: 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.' }
-  if (r.avisos?.length) return { titulo, detalle: r.avisos.join(' ') }
-  return null
+export function avisoTrasGuardar(r: { fifoError?: string }, editando: boolean): { titulo: string; detalle: string } | null {
+  if (!r.fifoError) return null
+  return { titulo: editando ? 'Operación actualizada' : 'Operación guardada', detalle: 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.' }
+}
+
+/** Avisos de la operación guardada (#704) para la pantalla final; ninguno si el recálculo falló. */
+export function avisosDeGuardado(r: { fifoError?: string; avisos?: string[] }): string[] {
+  return r.fifoError ? [] : r.avisos ?? []
 }

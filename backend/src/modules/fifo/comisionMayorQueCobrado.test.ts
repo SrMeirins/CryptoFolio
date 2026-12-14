@@ -135,7 +135,7 @@ describe('comisión mayor que lo cobrado (#704)', () => {
       cost_asset: 'EUR', cost_amount: 0.5, fee_asset: 'BNB', fee_amount: 0.01 });
     const r = await runFifoEngine();
     const texto = textoComisionMayor(r.comisionesMayores[0]);
-    expect(texto).toBe('DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50 €. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.');
+    expect(texto).toBe('DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50\u00a0€. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.');
   });
 
   it('venta sobre dos lotes: el exceso se reparte entre ellos y cada fila cuadra', async () => {
