@@ -137,7 +137,7 @@ export interface ResumenImportacion {
   nuevas: number
   duplicadas: number
   precios: { necesarios: number; obtenidos: number; sinPrecio: { activo: string; fecha: string }[] }
-  avisos: { tipo: 'sin_compras' | 'transferencia' | 'lote_sintetico' | 'otro'; activo: string | null; veces: number; mensaje: string }[]
+  avisos: { tipo: 'sin_compras' | 'transferencia' | 'lote_sintetico' | 'comision_mayor' | 'otro'; activo: string | null; veces: number; mensaje: string }[]
   impacto: { year: number; antes: number; despues: number }[]
 }
 

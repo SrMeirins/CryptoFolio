@@ -7,6 +7,7 @@ import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
+import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
 
 const router = Router();
 
@@ -115,6 +116,7 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
     const cantidad = f.cantidad.toLocaleString('es-ES', { maximumFractionDigits: 8 });
     warnings.push(`Lotes insuficientes en esa fecha: faltan ${cantidad} ${f.asset} en esta wallet.`);
   }
+  for (const c of efecto?.comisionesMayores ?? []) warnings.push(textoComisionMayor(c));
 
   res.json({
     warnings, priceEur,

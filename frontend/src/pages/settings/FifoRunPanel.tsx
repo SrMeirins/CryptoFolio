@@ -1,5 +1,6 @@
 import type { FifoRunState, FifoSummary } from '../../hooks/useRunFifoStream'
 import { formatEur, formatNumber } from '../../utils/format'
+import { ListaComisionesMayores } from '../../components/comisionMayor/ListaComisionesMayores'
 
 // Avance y resumen del FIFO en Datos (#454): barra mientras calcula y, al
 // acabar, una tabla antes y después con la diferencia en texto.
@@ -63,6 +64,7 @@ export function FifoRunPanel({ state }: { state: FifoRunState }) {
         </tbody>
       </table>
       {issues && <p className="text-xs text-warning-ink">{issues}. {state.errors + state.warnings === 1 ? 'Revísalo' : 'Revísalos'} en Fiscal o en el Historial.</p>}
+      <ListaComisionesMayores comisiones={state.comisionesMayores ?? []} />
     </div>
   )
 }

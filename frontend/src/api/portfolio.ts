@@ -34,6 +34,8 @@ export interface FifoRunResult {
   lotsConsumed: number
   totalGainEur: number
   totalLossEur: number
+  /** Operaciones cuya comisión superó lo cobrado (#704). */
+  comisionesMayores?: ComisionMayor[]
 }
 
 export interface DailyPnlDay {
@@ -369,7 +371,12 @@ export interface EfectoSimulado {
   lotesNuevos: { asset: string; cantidad: number; costeBaseEur: number; precioUnidadEur: number }[]
   faltantes: { asset: string; cantidad: number }[]
   errores: string[]
+  /** Comisión mayor que lo cobrado (#704); el texto llega ya en `warnings` de la vista previa. */
+  comisionesMayores?: ComisionMayor[]
 }
+
+/** Operación cuya comisión superó lo cobrado (#704): activo, día (YYYY-MM-DD) y exceso. */
+export interface ComisionMayor { asset: string; fecha: string; excesoEur: number }
 
 /** Campos de una importada tal como se importaron (#378), en el formato de la API. */
 export interface ImportOriginal {
@@ -956,10 +963,11 @@ export const portfolioApi = {
     api.post<ConversionRestosPreview>('/v1/transactions/conversion-restos/preview', data),
   createConversionRestos: (data: ConversionRestos) =>
     api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>('/v1/transactions/conversion-restos', data),
+  // `avisos` (#704): textos sobre la operación guardada, como una comisión mayor que lo cobrado.
   createManualTx: (data: Record<string, unknown>) =>
-    api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>('/transactions/manual', data),
+    api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>('/transactions/manual', data),
   updateManualTx: (id: string, data: Record<string, unknown>) =>
-    api.put<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${id}`, data),
+    api.put<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>(`/transactions/${id}`, data),
   deleteManualTx: (id: string) =>
     api.delete<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${id}`),
   /** Saldo corrido de un activo (#380) para las filas `ids` de la página. */

@@ -10,7 +10,7 @@ import { ImportEditNotice } from './ImportEditNotice'
 import { buildTxData, txToInitialValues } from './manualTxData'
 import { recordar } from './nuevaOperacion/recordar'
 import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
-import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
+import { avisoTrasGuardar, avisosDeGuardado, errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
 import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
@@ -35,6 +35,8 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   const [error, setError]           = useState<ErrorGuardado | null>(null)
   const [errorPreview, setErrorPreview] = useState<string | null>(null)
   const [fifoFallo, setFifoFallo]   = useState(false)
+  // Avisos de la operación guardada (#704), dentro de la pantalla final.
+  const [avisosGuardado, setAvisosGuardado] = useState<string[]>([])
   // Descarte (#551): Escape, clic fuera, la X o Cancelar piden confirmación si hay algo escrito.
   const [cambios, setCambios]       = useState(false)
   const [confirmando, setConfirmando] = useState(false)
@@ -92,6 +94,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
         : await portfolioApi.createManualTx(data)
 
       setFifoFallo(!!result.fifoError)
+      setAvisosGuardado(avisosDeGuardado(result))
       // Operación nueva guardada: sus wallets y su comisión se proponen la próxima vez (#551).
       if (!isEditMode) recordar(wizardResult.operationTypeId, wizardResult.fields)
       // Las simulaciones guardadas ya no valen: el historial cambió.
@@ -99,11 +102,9 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       setStep('done')
       onSuccess()
 
-      if (result.fifoError) {
-        // success:false con fifoError (#703): la operación se guardó, pero lotes y
-        // ganancias siguen como antes de ella hasta recalcular a mano.
-        toast.warning(isEditMode ? 'Operación actualizada' : 'Operación guardada', 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.')
-      }
+      // Sin recálculo (#703): aviso flotante además de la pantalla final.
+      const aviso = avisoTrasGuardar(result, isEditMode)
+      if (aviso) toast.warning(aviso.titulo, aviso.detalle)
     } catch (e) {
       setError(errorGuardado(e, isEditMode))
       setStep('preview')
@@ -191,12 +192,14 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
             wizardResult={wizardResult}
             tipo={tipoElegido}
             fifoFallo={fifoFallo}
+            avisos={avisosGuardado}
             onClose={onClose}
             onAddAnother={isEditMode ? undefined : () => {
               setStep('wizard')
               setPreview(null)
               setWizardResult(null)
               setFifoFallo(false)
+              setAvisosGuardado([])
               setCambios(false)
             }}
           />

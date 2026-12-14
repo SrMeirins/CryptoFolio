@@ -97,4 +97,24 @@ describe('Nueva operación: simulación y validación (#551)', () => {
     });
     expect(res.status).toBe(200);
   });
+
+  // Comisión mayor que lo cobrado (#704): 0,01 BTC de comisión (1 €) en una venta que cobra 0,01 €.
+  const ventaDePolvo = () => venta({ amount: 0.001, costAmount: 0.01, feeAsset: 'BTC', feeAmount: 0.01, timestamp: '2024-03-01T12:00:00.000Z' });
+
+  it('la vista previa avisa de la comisión mayor que lo cobrado, con activo y fecha', async () => {
+    const res = await request(app).post('/api/transactions/manual/preview').send(ventaDePolvo());
+    expect(res.status).toBe(200);
+    const aviso = (res.body.warnings as string[]).find(w => w.includes('la comisión supera lo cobrado'));
+    expect(aviso).toBeDefined();
+    expect(aviso).toContain('BTC, 1 mar 2024');
+    expect(res.body.efecto.comisionesMayores).toHaveLength(1);
+  });
+
+  it('al guardar, la respuesta trae el aviso de esa operación', async () => {
+    const res = await request(app).post('/api/transactions/manual').send(ventaDePolvo());
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.avisos).toHaveLength(1);
+    expect(res.body.avisos[0]).toContain('BTC, 1 mar 2024: la comisión supera lo cobrado');
+  });
 });

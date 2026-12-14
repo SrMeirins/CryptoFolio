@@ -110,8 +110,11 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
       ? tx.cost_amount - tx.fee_amount
       : tx.cost_amount;
     if (netReceived > 0) {
-      const pricePerUnit = proceedsEur / netReceived;
-      await openLot(tx.cost_asset, netReceived, proceedsEur, pricePerUnit, 0, tx.id, tx.timestamp, tx.wallet_id, client);
+      // Con la comisión en lo vendido mayor que lo cobrado (#704), lo recibido
+      // entra sin coste: nunca con un coste negativo.
+      const costeRecibidoEur = Math.max(0, proceedsEur);
+      const pricePerUnit = costeRecibidoEur / netReceived;
+      await openLot(tx.cost_asset, netReceived, costeRecibidoEur, pricePerUnit, 0, tx.id, tx.timestamp, tx.wallet_id, client);
       result.lotsCreated++;
     }
   }

@@ -118,7 +118,22 @@ describe('respondWithFifoRecalc', () => {
     runFifoEngineMock.mockResolvedValueOnce({ lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] });
     const res = fakeRes();
     await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context');
-    expect(res.body.json).toEqual({ success: true, fifo: { lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] } });
+    expect(res.body.json).toEqual({ success: true, fifo: { lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] }, avisos: [] });
+  });
+
+  it('avisa de la comisión mayor que lo cobrado solo de la operación guardada (#704)', async () => {
+    const comisionesMayores = [
+      { txId: 'guardada', asset: 'DUST', fecha: '2024-02-01', excesoEur: 4.5 },
+      { txId: 'otra', asset: 'SHIB', fecha: '2023-05-01', excesoEur: 1 },
+    ];
+    runFifoEngineMock.mockResolvedValueOnce({ errors: [], warnings: [], comisionesMayores });
+    const res = fakeRes();
+    await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context', 'guardada');
+    const avisos = (res.body.json as { avisos: string[] }).avisos;
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain('DUST, 1 feb 2024');
+    expect(avisos[0]).toContain('4,50\u00a0€');
+    expect(avisos[0]).not.toContain('guardada');
   });
 
   it('fallo: success:false, fifo:null y aviso de que se guardó sin recalcular, nunca el mensaje crudo del motor (#703)', async () => {

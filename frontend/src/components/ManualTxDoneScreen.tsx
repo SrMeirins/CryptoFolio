@@ -14,13 +14,15 @@ const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: '
  * acceso a Historial y «Añadir otra» como acción secundaria. Sin los totales
  * globales del recálculo, que no son de esta operación.
  */
-export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fifoFallo, onClose, onAddAnother }: {
+export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fifoFallo, avisos = [], onClose, onAddAnother }: {
   isEditMode: boolean
   preview: ManualTxPreview | null
   wizardResult: WizardResult
   tipo?: OperationType
   /** La operación se guardó pero el recálculo de los lotes falló. */
   fifoFallo: boolean
+  /** Algo que revisar en la operación guardada (#704), p. ej. una comisión mayor que lo cobrado. */
+  avisos?: readonly string[]
   onClose: () => void
   onAddAnother?: () => void
 }) {
@@ -47,6 +49,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
         <div className="space-y-1">
           <p className="text-lg font-medium text-fg">{tipo ? `${tipo.label}: ` : ''}operación {isEditMode ? 'actualizada' : 'guardada'}</p>
           {fifoFallo && <p className="text-sm text-warning-ink">Los lotes no se pudieron recalcular: hazlo en Ajustes, Datos, Mantenimiento.</p>}
+          {avisos.map(a => <p key={a} className="text-sm text-warning-ink">{a}</p>)}
         </div>
 
         {(lineas.length > 0 || g !== null) && (

@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { FifoLot, FifoRunResult, FIFO_DUST_EPSILON, FIFO_SHORTFALL_EPSILON } from './constants';
 import { getHistoricalPriceEur } from '../prices/binance';
+import { avisoMotor, EXCESO_COMISION_AVISO_EUR } from './comisionMayor';
 
 // Fechas cuyo tipo no se pudo obtener, para no repetir la petición en cada lote.
 const FAILED_RATE_TTL_MS = 10 * 60_000;
@@ -89,7 +90,18 @@ export async function consumeLots(
 
   const lots = await getOpenLots(asset, null, client);
   let remaining = Math.min(quantityToConsume, inWallet);
-  const proceedsPerUnit = totalProceedsEur / quantityToConsume;
+  // Comisión mayor que lo cobrado (#704): lo obtenido sale negativo. La
+  // transmisión se acota a 0 y el exceso cuenta como gasto de esta misma
+  // operación, así que entra en su pérdida; se avisa para que se revise.
+  const excesoComisionEur = Math.max(0, -totalProceedsEur);
+  // Solo se avisa a partir de medio céntimo: por debajo es redondeo, aunque se acote igual.
+  if (excesoComisionEur >= EXCESO_COMISION_AVISO_EUR) {
+    const aviso = { txId, asset, fecha: timestamp.toISOString().slice(0, 10), excesoEur: excesoComisionEur };
+    result.comisionesMayores.push(aviso);
+    result.warnings.push(avisoMotor(aviso));
+  }
+  const proceedsPerUnit = Math.max(0, totalProceedsEur) / quantityToConsume;
+  const excesoPerUnit = excesoComisionEur / quantityToConsume;
   // Cantidad consumida de otras wallets, que se reubica desde `walletId`.
   const relocations = new Map<string, number>();
 
@@ -100,7 +112,7 @@ export async function consumeLots(
     const proportion = consumed / lot.quantityRemaining;
     const costConsumed = lot.costBasisEur * proportion;
     const proceedsConsumed = consumed * proceedsPerUnit;
-    const gainLoss = proceedsConsumed - costConsumed;
+    const gainLoss = proceedsConsumed - costConsumed - consumed * excesoPerUnit;
 
     await client.query(
       `INSERT INTO fifo_lot_consumptions (

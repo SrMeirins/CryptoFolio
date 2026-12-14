@@ -43,6 +43,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     warnings: [],
     pendingWithdrawals: 0,
     shortfalls: [],
+    comisionesMayores: [],
   };
 
   // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()

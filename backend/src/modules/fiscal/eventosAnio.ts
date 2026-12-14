@@ -112,6 +112,9 @@ export interface Rendimiento {
   estado: EstadoUnidades | null;
 }
 
+/** Por debajo de esta diferencia, transmisión - coste - resultado es redondeo, no exceso de comisión (#704). */
+const EXCESO_EPSILON_EUR = 1e-9;
+
 // Carga y formatea los eventos fiscales y rendimientos de un año dado.
 // Función compartida entre /events y /export para no duplicar lógica. Con
 // `txId`, solo los eventos de esa operación y sin rendimientos: el desglose
@@ -259,6 +262,16 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         comisionCompra = (parseFloat(row.comision_compra as string) || 0) * parte;
       }
 
+      // Comisión mayor que lo cobrado (#704): el FIFO guarda la transmisión
+      // acotada a 0 y el exceso dentro del resultado. Ese exceso se descuenta
+      // del bruto para que siga cuadrando con el resultado y no se infle.
+      const transmisionNeta = parseFloat(row.valor_transmision as string);
+      const excesoComision = Math.max(0,
+        (transmisionNeta - parseFloat(row.valor_adquisicion as string)) - parseFloat(row.gain_loss_eur as string));
+      // Nunca más que los gastos: sin precio de la comisión, los gastos quedan en 0
+      // y descontar el exceso dejaría la transmisión en negativo.
+      const excesoAplicado = excesoComision > EXCESO_EPSILON_EUR ? Math.min(excesoComision, gastosTransmision) : 0;
+
       return {
         fecha:                    localDate(tz, new Date(row.fecha as string)),
         fechaHora:                new Date(row.fecha as string).toISOString(),
@@ -270,7 +283,7 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         contrapartidaDescripcion: contrapartida.descripcion,
         contrapartidaRevisar:     contrapartida.revisar,
         // Bruto: lo recibido más la comisión que el FIFO restó.
-        valorTransmisionEur:      parseFloat(row.valor_transmision as string) + gastosTransmision,
+        valorTransmisionEur:      transmisionNeta + gastosTransmision - excesoAplicado,
         gastosTransmisionEur:     gastosTransmision,
         // Sin la comisión de compra, que va aparte en su parte proporcional.
         valorAdquisicionEur:      parseFloat(row.valor_adquisicion as string) - gastosAdquisicion,

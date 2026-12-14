@@ -17,6 +17,13 @@ describe('construirResumen: efecto en la cartera', () => {
     expect(r.cartera[2].valor).toContain('1,5')
     expect(r.avisos).toEqual([])
   })
+  it('una comisión mayor que lo cobrado añade su aviso al resumen (#704)', () => {
+    const efecto = { gananciaPerdidaEur: -5.5, ingresosEur: 0, costeEur: 1, consumos: [], lotesNuevos: [], faltantes: [], errores: [],
+      comisionesMayores: [{ asset: 'DUST', fecha: '2024-09-03', excesoEur: 1234.5 }] }
+    const r = construirResumen({ tipo: VENTA, campos: { asset: 'DUST', amount: 100, cost_amount: 0.5 }, preview: preview({ efecto }), calculando: false, saldo: null })
+    expect(r.avisos).toHaveLength(1)
+    expect(r.avisos[0]).toMatch(/^DUST, 3 sept 2024: la comisión supera lo cobrado en 1\.234,50\s€\. La operación queda sin valor de transmisión/)
+  })
   it('si se vende más de lo que hay no muestra saldo negativo, y el aviso va junto al campo (#551)', () => {
     const r = construirResumen({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: null, calculando: false, saldo: 2 })
     expect(r.avisos).toEqual([])

@@ -159,13 +159,13 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
         <Notice tipo="aviso" title="Conviene revisar" titleAs="h3">
           <ul className="space-y-2 mt-1">
             {avisos.map((a, i) => (
-              <li key={i} className="flex items-start gap-3 text-sm">
+              <li key={i} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 text-sm">
                 <span className="flex-1">{a.mensaje}{a.veces > 1 && <span className="text-fg-subtle"> ({a.veces} veces)</span>}</span>
                 {a.activo && <Link to={`/history?buscar=${encodeURIComponent(a.activo)}`} className="text-brand-ink hover:underline shrink-0">Ver {a.activo} en Historial</Link>}
               </li>
             ))}
             {faltanPrecios > 0 && (
-              <li className="flex items-start gap-3 text-sm">
+              <li className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 text-sm">
                 <span className="flex-1">
                   {faltanPrecios === 1 ? 'No se encontró 1 precio histórico' : `No se encontraron ${fmt.format(faltanPrecios)} precios históricos`}
                   {sinPrecio.length > 0 && <>: {sinPrecio.slice(0, 6).map(p => `${p.activo} (${formatFiscalDate(p.fecha)})`).join(', ')}{faltanPrecios > 6 ? '…' : ''}</>}.

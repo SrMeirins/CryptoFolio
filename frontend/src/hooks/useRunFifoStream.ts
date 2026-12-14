@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { readProgressStream } from '../pages/import/importStream'
+import type { ComisionMayor } from '../api/portfolio'
 
 // Re-ejecutar el FIFO desde Datos con progreso (#454): lee el stream de
 // POST /api/fifo/run/stream y guarda el avance y el resumen antes y después.
@@ -10,13 +11,13 @@ export interface FifoSummary { lots: number; openLots: number; consumptions: num
 export type FifoStreamEvent =
   | { phase: 'precios' }
   | { phase: 'fifo'; done: number; total: number }
-  | { phase: 'done'; before: FifoSummary; after: FifoSummary; diff: FifoSummary; errors: number; warnings: number }
+  | { phase: 'done'; before: FifoSummary; after: FifoSummary; diff: FifoSummary; errors: number; warnings: number; comisionesMayores?: ComisionMayor[] }
   | { phase: 'error'; message: string }
 
 export type FifoRunState =
   | { status: 'idle' }
   | { status: 'running'; step: 'precios' | 'fifo'; done: number; total: number }
-  | { status: 'done'; before: FifoSummary; after: FifoSummary; diff: FifoSummary; errors: number; warnings: number }
+  | { status: 'done'; before: FifoSummary; after: FifoSummary; diff: FifoSummary; errors: number; warnings: number; comisionesMayores?: ComisionMayor[] }
   | { status: 'error'; message: string }
 
 /** Siguiente estado a partir de un evento del stream (puro, para testearlo). */
@@ -24,7 +25,7 @@ export function nextFifoState(state: FifoRunState, e: FifoStreamEvent): FifoRunS
   switch (e.phase) {
     case 'precios': return { status: 'running', step: 'precios', done: 0, total: 0 }
     case 'fifo': return { status: 'running', step: 'fifo', done: e.done, total: e.total }
-    case 'done': return { status: 'done', before: e.before, after: e.after, diff: e.diff, errors: e.errors, warnings: e.warnings }
+    case 'done': return { status: 'done', before: e.before, after: e.after, diff: e.diff, errors: e.errors, warnings: e.warnings, comisionesMayores: e.comisionesMayores ?? [] }
     case 'error': return { status: 'error', message: e.message }
     default: return state
   }
