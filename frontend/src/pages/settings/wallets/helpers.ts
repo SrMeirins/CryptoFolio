@@ -1,6 +1,7 @@
 import { Shield, Smartphone, Building2, Landmark } from 'lucide-react'
 import type { Network } from '../../../api/portfolio'
 import { fieldClasses } from '../../../components/ui/classes'
+import { formatNumber } from '../../../utils/format'
 
 export const OTHER_NETWORK = '__other__'
 
@@ -90,3 +91,10 @@ export const WALLET_TYPE_OPTIONS = [
   { value: 'exchange', label: 'Exchange' },
   { value: 'bank', label: 'Banco / Fiat' },
 ] as const
+
+/** Por qué no se puede borrar una wallet con operaciones (#711); el mismo texto que responde la API. */
+export function motivoNoBorrable(operations: number): string {
+  return operations === 1
+    ? 'Tiene 1 operación: reasígnala o bórrala antes'
+    : `Tiene ${formatNumber(operations, 0)} operaciones: reasígnalas o bórralas antes`
+}
