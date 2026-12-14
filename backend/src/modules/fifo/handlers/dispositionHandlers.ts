@@ -129,7 +129,8 @@ export async function processLost(tx: Transaction, result: FifoRunResult, client
 // Devolver un préstamo no es disposición patrimonial (NONE): el principal se
 // devuelve con unidades de la wallet del préstamo. Si el repayment supera el
 // principal pendiente, el exceso son intereses pagados en cripto: una
-// transmisión con pérdida deducible que sigue el FIFO global (#476).
+// transmisión a valor de mercado que sigue el FIFO global (#476), con el mismo
+// tratamiento que esa comisión importada como FEE_EXCHANGE en processFee (#705).
 //
 // La deuda pendiente se rastrea en `marginDebt` (mapa en memoria mantenido
 // por runFifoEngine) para que la distinción principal/interés sea exacta
@@ -164,11 +165,14 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
     remaining -= consumed;
   }
 
-  // Intereses: transmisión sin contraprestación, pérdida igual al coste consumido.
+  // Intereses: se entregan unidades a cambio de un servicio, así que valen lo
+  // que su precio de mercado en el momento, como en processFee (#705).
   // Cualquier cantidad, por pequeña que sea (como el motor anterior): el umbral
   // de déficit solo decide qué se avisa, no qué se consume.
   if (interest > 0) {
-    await consumeLots(tx.id, tx.asset, tx.wallet_id, interest, 0, tx.timestamp, result, client);
+    const precio = await precioTransmision(tx.asset, tx.timestamp);
+    await consumeLots(tx.id, tx.asset, tx.wallet_id, interest, interest * precio.precio, tx.timestamp, result, client);
+    await marcarValoracion(client, tx.id, tx.asset, precio.diario ? 'diario' : 'momento');
   }
 }
 

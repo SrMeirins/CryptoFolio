@@ -205,6 +205,8 @@ Comisiones que el exchange cobra en un activo que ya posees (normalmente BNB, qu
 
 Se consumen los lotes FIFO del activo de la fee (ej. BNB). El valor de esos lotes consumidos se compara con su coste de adquisición para calcular ganancia/pérdida.
 
+Las devoluciones de margen (`Margin Repayment`, `Isolated Margin Repayment` y `Cross Margin Liquidation - Repayment`) se registran como `MARGIN_REPAY`. El principal del préstamo se devuelve sin efecto fiscal. Si se devuelve más de lo prestado, el exceso son intereses pagados en cripto y se tratan igual que un `Margin Fee`: se valoran a precio de mercado en el momento del pago y su ganancia o pérdida es la diferencia con el coste de los lotes consumidos. El detalle de la operación indica si se valoraron con el precio del momento o con el del día.
+
 ### En el historial
 
 Aparece como **"Fee exchange"** con el activo de la fee en rojo y el importe pagado.
