@@ -89,7 +89,18 @@ export async function consumeLots(
 
   const lots = await getOpenLots(asset, null, client);
   let remaining = Math.min(quantityToConsume, inWallet);
-  const proceedsPerUnit = totalProceedsEur / quantityToConsume;
+  // Comisión mayor que lo cobrado (#704): lo obtenido sale negativo. La
+  // transmisión se acota a 0 y el exceso cuenta como gasto de esta misma
+  // operación, así que entra en su pérdida; se avisa para que se revise.
+  const excesoComisionEur = Math.max(0, -totalProceedsEur);
+  if (excesoComisionEur > 0) {
+    result.warnings.push(
+      `Aviso: la comisión supera lo cobrado al transmitir ${asset} (tx ${txId}, ${timestamp.toISOString().slice(0, 10)}): ` +
+      `se registra con transmisión 0 y ${excesoComisionEur.toFixed(2).replace('.', ',')} € de exceso como gasto, que aumenta la pérdida.`
+    );
+  }
+  const proceedsPerUnit = Math.max(0, totalProceedsEur) / quantityToConsume;
+  const excesoPerUnit = excesoComisionEur / quantityToConsume;
   // Cantidad consumida de otras wallets, que se reubica desde `walletId`.
   const relocations = new Map<string, number>();
 
@@ -100,7 +111,7 @@ export async function consumeLots(
     const proportion = consumed / lot.quantityRemaining;
     const costConsumed = lot.costBasisEur * proportion;
     const proceedsConsumed = consumed * proceedsPerUnit;
-    const gainLoss = proceedsConsumed - costConsumed;
+    const gainLoss = proceedsConsumed - costConsumed - consumed * excesoPerUnit;
 
     await client.query(
       `INSERT INTO fifo_lot_consumptions (
