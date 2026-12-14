@@ -3,7 +3,7 @@ import { Exchange } from '../../modules/csv/exchanges';
 import {
   checkPreImportDepositGate, checkPendingDepositGate, splitDepositCosts,
   applyExistingDepositCostUpdates, importTransactionsPhase,
-  fetchMissingHistoricalPrices, runFifoPhase, ProgressEmitter,
+  fetchMissingHistoricalPrices, runFifoPhase, ProgressEmitter, FifoImportacionError,
 } from '../../modules/csv/confirmImport';
 import { archivosDe, desfasesElegidos, exchangesForzados, uploadCsv, parseWithdrawalDestinations, parseDepositCosts, retiradasDe, retiradasArchivosDe } from './importsValidation';
 import { cargarAniosFiscales } from '../../modules/fiscal/carryforward';
@@ -175,7 +175,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    send('error', err instanceof CopiaPreviaError ? err.message : `Error: ${(err as Error).message}`);
+    send('error', err instanceof CopiaPreviaError || err instanceof FifoImportacionError ? err.message : `Error: ${(err as Error).message}`);
   } finally {
     clearInterval(heartbeat);
     res.end();

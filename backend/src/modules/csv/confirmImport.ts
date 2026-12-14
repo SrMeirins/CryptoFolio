@@ -308,11 +308,26 @@ export async function fetchMissingHistoricalPrices(emit: ProgressEmitter): Promi
   return { necesarios: toFetch, obtenidos: toFetch - sinPrecioTotal, sinPrecio };
 }
 
+/** El FIFO falló tras importar: las operaciones quedan guardadas y los lotes, como estaban (#703). */
+export class FifoImportacionError extends Error {
+  constructor() {
+    super('Operaciones importadas, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.');
+    this.name = 'FifoImportacionError';
+  }
+}
+
 // FASE 3: ejecuta el motor FIFO y emite un resumen legible de resultado,
 // agrupando advertencias repetidas para no saturar el log del cliente.
 export async function runFifoPhase(emit: ProgressEmitter): Promise<FifoRunResult> {
   emit('fifo', 'Ejecutando motor FIFO...');
-  const fifoResult = await runFifoEngine((done, total) => emit('fifo', 'Calculando FIFO', done, total, { soloProgreso: true }));
+  let fifoResult: FifoRunResult;
+  try {
+    fifoResult = await runFifoEngine((done, total) => emit('fifo', 'Calculando FIFO', done, total, { soloProgreso: true }));
+  } catch (err) {
+    // El recálculo se deshizo entero (#703): se avisa sin el detalle interno de la BD.
+    console.error('[ERROR] FIFO tras importar:', err instanceof Error ? err.stack ?? err.message : err);
+    throw new FifoImportacionError();
+  }
   emit('fifo', `✓ FIFO completado: ${fifoResult.lotsCreated} lotes, ${fifoResult.lotsConsumed} consumos`);
 
   if (fifoResult.errors.length > 0) {

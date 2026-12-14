@@ -56,6 +56,31 @@ describe('routes/transactions — escritura', () => {
     expect(res.body.fifoError).toBeUndefined();
   });
 
+  it('POST /manual: si el recálculo se deshace por un error de la BD, responde fifoError y no un resultado FIFO (#703)', async () => {
+    const antes = (await pool.query('SELECT count(*)::int AS n FROM fifo_lots')).rows[0].n;
+    await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_manual CHECK (asset <> 'FALLO')`);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await request(app).post('/api/transactions/manual').send({
+        operationType: 'DEPOSIT_CRYPTO',
+        asset: 'FALLO',
+        amount: 1,
+        wallet_id: walletId,
+        timestamp: '2024-02-01T00:00:00.000Z',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.fifo).toBeNull();
+      expect(res.body.fifoError).toMatch(/El motor FIFO falló/);
+      expect(res.body.fifoError).not.toMatch(/prueba_703/);
+    } finally {
+      error.mockRestore();
+      await pool.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703_manual`);
+    }
+    // Los lotes de la ejecución anterior siguen ahí, sin el de la operación nueva.
+    expect((await pool.query('SELECT count(*)::int AS n FROM fifo_lots')).rows[0].n).toBe(antes);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM fifo_lots WHERE asset = 'FALLO'`)).rows[0].n).toBe(0);
+  });
+
   it('una comisión con importe y sin activo se rechaza con un mensaje que dice qué hacer (#679)', async () => {
     const otra = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Destino write test', 'exchange') RETURNING id`)).rows[0].id;
     const base = { operationType: 'TRANSFER_INTERNAL', asset: 'BTC', amount: 0.1, wallet_id: walletId, destinationWalletId: otra, timestamp: '2024-02-01T00:00:00.000Z' };
