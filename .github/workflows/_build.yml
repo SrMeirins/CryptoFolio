@@ -88,6 +88,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run dist:local
 
+      # Antes de publicar el borrador: un artefacto sin su Postgres no arranca (#714).
+      - name: Comprobar el Postgres embebido de los artefactos de macOS
+        if: inputs.platform == 'mac'
+        run: node scripts/ci/check-mac-artifacts.mjs releases
+
       - name: Subir instalador de prueba como artefacto
         if: inputs.publish == false
         uses: actions/upload-artifact@v7

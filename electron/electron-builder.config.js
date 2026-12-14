@@ -51,6 +51,10 @@ module.exports = {
 
   asar: false,
 
+  // macOS: cada app con el Postgres embebido de su arquitectura (#714).
+  beforePack: require('./packaging/mac-postgres').beforePack,
+  afterPack: require('./packaging/mac-postgres').afterPack,
+
   // ── Plataformas ────────────────────────────────────────────────────────────
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
