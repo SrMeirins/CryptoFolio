@@ -12,6 +12,7 @@ import { AdvancedSection } from './import/AdvancedSection'
 import type { PreviewResult, ProgressEvent, ResultadoExistentes, WizardResult } from './import/types'
 import { invalidateTransactionQueries } from '../utils/queryInvalidation'
 import { exigirExito } from '../utils/exigirExito'
+import { importacionGuardadaConError } from './import/progreso'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
@@ -273,6 +274,8 @@ export function ImportPage() {
       sawTerminal = await readProgressStream(res, event => {
         setProgressLog(prev => [...prev, { ...event, t: Date.now() }])
         if (event.phase === 'done') finishImportSuccess()
+        // Operaciones guardadas pero FIFO sin recalcular (#703): la lista, el historial y la cartera cambiaron.
+        else if (importacionGuardadaConError(event)) invalidateTransactionQueries(queryClient, { includeImports: true })
       })
     } catch {
       // El stream se cortó sin emitir done/error. No asumimos fallo: el backend puede

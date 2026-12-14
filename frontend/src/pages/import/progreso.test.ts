@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { consejoError, estadoProgreso, eventosLog, formatoDuracion, tituloPestana } from './progreso'
+import { consejoError, importacionGuardadaConError, estadoProgreso, eventosLog, formatoDuracion, tituloPestana } from './progreso'
 import type { ProgressEvent } from './types'
 
 // Pantalla de importación en curso (#324). Datos sintéticos.
@@ -58,5 +58,14 @@ describe('consejoError (#703)', () => {
 
   it('cualquier otro error sigue invitando a reintentar', () => {
     expect(consejoError(ev({ phase: 'error', message: 'x' }))).toEqual({ texto: 'Revisa el detalle y vuelve a intentarlo.', boton: 'Empezar de nuevo' })
+  })
+})
+
+describe('importacionGuardadaConError (#703)', () => {
+  it('solo el error con el FIFO fallido trae datos nuevos que releer', () => {
+    expect(importacionGuardadaConError(ev({ phase: 'error', message: 'x', fifoFallido: true }))).toBe(true)
+    expect(importacionGuardadaConError(ev({ phase: 'error', message: 'x' }))).toBe(false)
+    expect(importacionGuardadaConError(ev({ phase: 'done', message: 'x' }))).toBe(false)
+    expect(importacionGuardadaConError(ev({ phase: 'fifo', message: 'x', fifoFallido: true }))).toBe(false)
   })
 })
