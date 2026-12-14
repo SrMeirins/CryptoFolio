@@ -202,8 +202,30 @@ router.delete('/:id', async (req: Request, res: Response) => {
     return;
   }
 
-  await db.query('DELETE FROM wallets WHERE id = $1', [id]);
-  res.json({ success: true });
+  // Con operaciones (como origen o destino) no se borra: se dice cuántas (#711).
+  // El mismo recuento que /summary, para que coincida con la tarjeta.
+  const { rows: [{ operations }] } = await db.query(
+    'SELECT COUNT(*)::int AS operations FROM transactions WHERE wallet_id = $1 OR destination_wallet_id = $1',
+    [id]
+  );
+  if (operations > 0) {
+    const error = operations === 1
+      ? 'Tiene 1 operación: reasígnala o bórrala antes'
+      : `Tiene ${operations} operaciones: reasígnalas o bórralas antes`;
+    res.status(409).json({ error, operations });
+    return;
+  }
+
+  try {
+    await db.query('DELETE FROM wallets WHERE id = $1', [id]);
+  } catch (e) {
+    // 23503: otra referencia lo impide (lotes sin recalcular, o una operación
+    // creada entre el recuento y el borrado).
+    if ((e as { code?: string }).code !== '23503') throw e;
+    res.status(409).json({ error: 'La wallet tiene datos asociados: recalcula el FIFO y vuelve a intentarlo' });
+    return;
+  }
+  res.status(204).end();
 });
 
 export default router;
