@@ -30,7 +30,10 @@ export async function runFifoEngine(onProgress?: (done: number, total: number) =
  * `runFifoEngine` (que confirma) y la simulación de «Nueva operación» (#551),
  * que lo ejecuta y deshace para dar el efecto fiscal exacto sin guardar nada.
  */
-export async function ejecutarMotor(client: PoolClient, onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
+export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
+  // Errores de la propia transacción (#703): cualquiera la deja abortada.
+  const deLaTransaccion = new WeakSet<object>();
+  const client = marcarErrores(clienteTx, deLaTransaccion);
   const result: FifoRunResult = {
     lotsCreated: 0,
     lotsConsumed: 0,
@@ -45,7 +48,7 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
   // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
   // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
   // entrelazar sus DELETE/INSERT sobre las mismas filas.
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY}))`);
+  await bloquearMotor(client);
 
   const opciones = await cargarOpciones(client);
 
@@ -170,7 +173,11 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
       // Un error de la BD (#703) deja la transacción abortada: seguir solo
       // acumularía fallos y el COMMIT final se convertiría en un ROLLBACK
       // silencioso. Se relanza para deshacer el recálculo entero y avisar.
-      if (esErrorDeBaseDatos(e)) throw e;
+      if (esErrorDeLaTransaccion(e, deLaTransaccion)) {
+        // Solo el id y el tipo: sin importes ni activos en el registro.
+        console.error(`[FIFO] El recálculo se deshace por un error de la BD en la operación ${tx.id} (${tx.operation_type})`);
+        throw e;
+      }
       const msg = `Error en tx ${tx.id} (${tx.operation_type} ${tx.asset} @ ${tx.timestamp.toISOString()}): ${(e as Error).message}`;
       result.errors.push(msg);
       processedIds.add(tx.id);
@@ -185,12 +192,72 @@ export async function ejecutarMotor(client: PoolClient, onProgress?: (done: numb
 }
 
 /**
- * Los errores de node-postgres traen `code`: el SQLSTATE de Postgres (p. ej.
- * 23514) o el del sistema si cae la conexión (ECONNRESET). Los de negocio de
- * los handlers son `Error` sin código y solo afectan a su operación.
+ * Un error rompe el recálculo (#703) si sale de una consulta de la propia
+ * transacción, que queda abortada, o si es de conexión. Los de negocio de los
+ * handlers, o los de consultas por el pool (caché de precios), solo afectan a
+ * su operación.
  */
-export function esErrorDeBaseDatos(e: unknown): boolean {
-  return typeof e === 'object' && e !== null && typeof (e as { code?: unknown }).code === 'string';
+export function esErrorDeLaTransaccion(e: unknown, deLaTransaccion: WeakSet<object>): boolean {
+  if (typeof e !== 'object' || e === null) return false;
+  if (deLaTransaccion.has(e)) return true;
+  const code = (e as { code?: unknown }).code;
+  return typeof code === 'string' && ERRORES_CONEXION.has(code);
+}
+
+const ERRORES_CONEXION = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT']);
+
+/** El mismo cliente, pero anotando en `marcados` los errores de sus consultas. */
+function marcarErrores(client: PoolClient, marcados: WeakSet<object>): PoolClient {
+  return new Proxy(client, {
+    get(target, prop) {
+      const valor = Reflect.get(target, prop, target) as unknown;
+      if (prop !== 'query') return typeof valor === 'function' ? (valor as (...a: unknown[]) => unknown).bind(target) : valor;
+      return (...args: unknown[]) => (target.query as (...a: unknown[]) => Promise<unknown>)(...args)
+        .catch((e: unknown) => {
+          if (typeof e === 'object' && e !== null) marcados.add(e);
+          throw e;
+        });
+    },
+  });
+}
+
+/**
+ * Serializa con cualquier otro recálculo. Se libera al COMMIT o ROLLBACK; tomarlo
+ * dos veces en la misma transacción no bloquea.
+ */
+export async function bloquearMotor(client: PoolClient): Promise<void> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY}))`);
+}
+
+/** El recálculo de `conRecalculo` falló y se deshizo junto con el cambio (#703). */
+export class RecalculoFallido extends Error {
+  constructor(readonly causa: unknown) {
+    super('El recálculo FIFO falló y se deshizo junto con el cambio');
+    this.name = 'RecalculoFallido';
+  }
+}
+
+/**
+ * Aplica `cambio` y recalcula el FIFO en la misma transacción (#703): si el
+ * recálculo falla, el cambio tampoco se guarda y los lotes quedan como estaban.
+ * Para los borrados, que quitan lotes y consumos antes de recalcular. Con
+ * `recalcular` en false se confirma el cambio sin tocar el FIFO.
+ */
+export async function conRecalculo<T>(
+  cambio: (client: PoolClient) => Promise<T>,
+  recalcular: (valor: T, client: PoolClient) => Promise<boolean> = async () => true,
+): Promise<{ valor: T; fifo: FifoRunResult | null }> {
+  return db.transaction(async client => {
+    // Antes del cambio: así no se cruza con un recálculo en curso que borra los mismos lotes.
+    await bloquearMotor(client);
+    const valor = await cambio(client);
+    if (!(await recalcular(valor, client))) return { valor, fifo: null };
+    try {
+      return { valor, fifo: await ejecutarMotor(client) };
+    } catch (e) {
+      throw new RecalculoFallido(e);
+    }
+  });
 }
 
 /**
