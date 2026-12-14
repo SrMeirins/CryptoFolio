@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { importCsvFile } from '../../modules/csv/importer';
 import { Exchange, isExchange } from '../../modules/csv/exchanges';
-import { runFifoEngine } from '../../modules/fifo/engine';
+import { conRecalculo, RecalculoFallido } from '../../modules/fifo/engine';
+import { registrarFalloFifo } from '../transactions/transactionsShared';
 import { db } from '../../db/client';
 import { uploadCsv } from './importsValidation';
 
@@ -57,43 +58,46 @@ router.delete('/:id', async (req: Request, res: Response) => {
   // Id validado (#316): uno mal formado hacía fallar la consulta con un 500.
   if (!UUID_RE.test(id)) { res.status(400).json({ error: 'Id de importación inválido' }); return; }
 
-  const habiaOperaciones = await db.transaction(async (client) => {
-    const txRes = await client.query(
-      'SELECT id FROM transactions WHERE import_id = $1', [id]
-    );
-    const txIds = txRes.rows.map((r: { id: string }) => r.id);
-
-    if (txIds.length > 0) {
-      await client.query(
-        `DELETE FROM fifo_lot_consumptions
-         WHERE consuming_transaction_id = ANY($1::uuid[])
-            OR lot_id IN (
-              SELECT id FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])
-            )`,
-        [txIds]
-      );
-      await client.query(
-        'DELETE FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])',
-        [txIds]
-      );
-    }
-
-    await client.query('DELETE FROM raw_transactions WHERE import_id = $1', [id]);
-    await client.query('DELETE FROM transactions WHERE import_id = $1', [id]);
-    await client.query('DELETE FROM csv_imports WHERE id = $1', [id]);
-    return txIds.length > 0;
-  });
-
-  // Recalcular FIFO y esperar resultado antes de responder. Si falla, no se traga el
-  // error: express-async-errors lo propaga al handler global y el DELETE no responde
-  // "success" sobre un recálculo que en realidad no se completó.
+  // Borrado y recálculo en la misma transacción (#703): si el recálculo falla,
+  // la importación sigue entera y el FIFO, como estaba. Antes se confirmaba el
+  // borrado, fallaba el recálculo con un 500 y los lotes quedaban a medias.
   // Se recalcula siempre que queden transacciones (#316): antes solo si quedaban
   // importaciones, y con transacciones manuales sus lotes quedaban con cantidades
   // consumidas por ventas ya borradas.
   // Una importación de retiradas (#548) no tiene operaciones: quitarla no toca el FIFO.
-  const remaining = habiaOperaciones ? await db.query('SELECT EXISTS (SELECT 1 FROM transactions) AS hay') : null;
-  if (remaining?.rows[0].hay) {
-    await runFifoEngine();
+  try {
+    await conRecalculo(async (client) => {
+      const txRes = await client.query(
+        'SELECT id FROM transactions WHERE import_id = $1', [id]
+      );
+      const txIds = txRes.rows.map((r: { id: string }) => r.id);
+
+      if (txIds.length > 0) {
+        await client.query(
+          `DELETE FROM fifo_lot_consumptions
+           WHERE consuming_transaction_id = ANY($1::uuid[])
+              OR lot_id IN (
+                SELECT id FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])
+              )`,
+          [txIds]
+        );
+        await client.query(
+          'DELETE FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])',
+          [txIds]
+        );
+      }
+
+      await client.query('DELETE FROM raw_transactions WHERE import_id = $1', [id]);
+      await client.query('DELETE FROM transactions WHERE import_id = $1', [id]);
+      await client.query('DELETE FROM csv_imports WHERE id = $1', [id]);
+      return txIds.length > 0;
+    }, async (habiaOperaciones, client) => habiaOperaciones
+      && (await client.query('SELECT EXISTS (SELECT 1 FROM transactions) AS hay')).rows[0].hay === true);
+  } catch (err) {
+    if (!(err instanceof RecalculoFallido)) throw err;
+    registrarFalloFifo('DELETE /api/imports/:id', err);
+    res.json({ success: false, fifoError: 'La importación no se ha deshecho porque el FIFO no se pudo recalcular. Inténtalo de nuevo o ejecuta el FIFO en Ajustes, Datos, Mantenimiento.' });
+    return;
   }
 
   res.json({ success: true });
