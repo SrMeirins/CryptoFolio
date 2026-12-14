@@ -2,14 +2,17 @@ import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
 import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
-  respondWithFifoRecalc, transactionIdSchema, type TransactionFields,
+  respondWithFifoRecalc, transactionIdSchema, type TransactionFields, registrarFalloFifo,
 } from './transactionsShared';
+import { conRecalculo, RecalculoFallido } from '../../modules/fifo/engine';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { recordarCoinGeckoId } from '../../modules/prices/coingeckoIds';
 import { prepararOperacion, escribirOperacion } from './transactionsInsert';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
 const router = Router();
+
+const AVISO_NO_BORRADA = 'La operación no se ha borrado porque el FIFO no se pudo recalcular. Inténtalo de nuevo o ejecuta el FIFO en Ajustes, Datos, Mantenimiento.';
 
 /**
  * Crea (`editId` null) o actualiza una operación manual. Responde 400 si no se
@@ -82,18 +85,26 @@ router.delete('/:id', async (req: Request, res: Response) => {
     return;
   }
 
-  await db.transaction(async (client) => {
-    await client.query(
-      `DELETE FROM fifo_lot_consumptions
-       WHERE consuming_transaction_id = $1
-          OR lot_id IN (SELECT id FROM fifo_lots WHERE open_transaction_id = $1)`,
-      [id]
-    );
-    await client.query('DELETE FROM fifo_lots WHERE open_transaction_id = $1', [id]);
-    await client.query('DELETE FROM transactions WHERE id = $1', [id]);
-  });
-
-  await respondWithFifoRecalc(res, 'DELETE /api/transactions/:id');
+  // Borrado y recálculo en la misma transacción (#703): quitar los lotes y
+  // consumos de la operación deja el FIFO a medias hasta recalcular, así que si
+  // el recálculo falla la operación no se borra y todo queda como estaba.
+  try {
+    const { fifo } = await conRecalculo(async (client) => {
+      await client.query(
+        `DELETE FROM fifo_lot_consumptions
+         WHERE consuming_transaction_id = $1
+            OR lot_id IN (SELECT id FROM fifo_lots WHERE open_transaction_id = $1)`,
+        [id]
+      );
+      await client.query('DELETE FROM fifo_lots WHERE open_transaction_id = $1', [id]);
+      await client.query('DELETE FROM transactions WHERE id = $1', [id]);
+    });
+    res.json({ success: true, fifo });
+  } catch (err) {
+    if (!(err instanceof RecalculoFallido)) throw err;
+    registrarFalloFifo('DELETE /api/transactions/:id', err);
+    res.json({ success: false, fifo: null, fifoError: AVISO_NO_BORRADA });
+  }
 });
 
 export default router;

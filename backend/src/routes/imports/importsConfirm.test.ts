@@ -101,6 +101,26 @@ describe('POST /api/imports/confirm', () => {
     expect(fifo.at(-1)).toMatchObject({ progress: fifo.at(-1)!.total });
   });
 
+  it('si el FIFO falla por un error de la BD, termina en "error" sin "done" ni detalle interno (#703)', async () => {
+    await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_import CHECK (quantity_original <> 5.5)`);
+    try {
+      const buffer = Buffer.from(csv([
+        '123,2024-09-01 10:00:00,Spot,Distribution,BTC,5.5,',
+      ]), 'utf-8');
+      const res = await request(app).post('/api/imports/confirm').attach('file', buffer, 'fallo.csv');
+      const events = parseSseEvents(res.text);
+      expect(events.some(e => e.phase === 'done')).toBe(false);
+      const fin = events.at(-1)!;
+      expect(fin.phase).toBe('error');
+      expect(fin.message).toMatch(/no se pudo recalcular el FIFO/);
+      // La interfaz no invita a reintentar: el archivo ya está importado.
+      expect((fin as { fifoFallido?: boolean }).fifoFallido).toBe(true);
+      expect(fin.message).not.toMatch(/prueba_703|constraint|restricción/i);
+    } finally {
+      await pool.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703_import`);
+    }
+  });
+
   it('un CSV con depósito cripto externo sin coste asignado bloquea en el gate 0 (fase "error", nunca llega a importar)', async () => {
     const before = await pool.query('SELECT COUNT(*) FROM csv_imports');
     const buffer = Buffer.from(csv([

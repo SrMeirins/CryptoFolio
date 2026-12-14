@@ -10,9 +10,23 @@ beforeAll(() => { vi.stubEnv('PRICE_SOURCES_OFFLINE', 'true'); });
 afterAll(() => { vi.unstubAllEnvs(); });
 
 // Borrado de importaciones y subida de CSV (#316). El motor FIFO se sustituye
-// por un espía: lo que se prueba es cuándo se relanza, no su resultado.
+// por un espía: lo que se prueba es cuándo se relanza, no su resultado. Desde
+// #703 el borrado recalcula en su misma transacción (conRecalculo); el doble
+// usa la transacción real y solo sustituye el motor.
 const runFifoEngine = vi.fn(async () => undefined);
-vi.mock('../../modules/fifo/engine', () => ({ runFifoEngine }));
+vi.mock('../../modules/fifo/engine', () => ({
+  runFifoEngine,
+  RecalculoFallido: class RecalculoFallido extends Error {},
+  conRecalculo: async <T>(cambio: (c: import('pg').PoolClient) => Promise<T>, recalcular: (v: T, c: import('pg').PoolClient) => Promise<boolean>) => {
+    // Import tardío: db/client lee DATABASE_URL al cargarse.
+    const { db } = await import('../../db/client');
+    return db.transaction(async client => {
+      const valor = await cambio(client);
+      if (await recalcular(valor, client)) await runFifoEngine();
+      return { valor, fifo: null };
+    });
+  },
+}));
 
 const HEADER = 'User ID,Time,Account,Operation,Coin,Change,Remark';
 const csv = (rows: string[]) => Buffer.from([HEADER, ...rows].join('\n'), 'utf-8');

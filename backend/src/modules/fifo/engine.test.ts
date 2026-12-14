@@ -131,6 +131,71 @@ describe('runFifoEngine — atomicidad', () => {
   });
 });
 
+describe('runFifoEngine — error de la BD a mitad del recálculo (#703)', () => {
+  it('falla con el error de Postgres y deja intactos los lotes de la ejecución anterior', async () => {
+    await clearTransactions();
+    await insertTx({ operation_type: 'BUY', asset: 'BTC', amount: 1, amount_net: 1, cost_amount: 100, timestamp: '2024-01-01T00:00:00Z' });
+    await insertTx({ operation_type: 'SELL', asset: 'BTC', amount: 0.4, amount_net: 0.4, cost_amount: 60, timestamp: '2024-02-01T00:00:00Z' });
+    await runFifoEngine();
+    const leer = async () => ({
+      lotes: (await db.query(`SELECT asset, quantity_original, quantity_remaining, cost_basis_eur FROM fifo_lots ORDER BY asset, opened_at`)).rows,
+      consumos: (await db.query(`SELECT quantity_consumed, gain_loss_eur FROM fifo_lot_consumptions ORDER BY consumed_at`)).rows,
+    });
+    const antes = await leer();
+    expect(antes.lotes).toHaveLength(1);
+
+    // Restricción sintética: el lote de esta compra viola una CHECK de la BD.
+    await db.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703 CHECK (asset <> 'FALLO')`);
+    try {
+      await insertTx({ operation_type: 'BUY', asset: 'FALLO', amount: 1, amount_net: 1, cost_amount: 10, timestamp: '2024-03-01T00:00:00Z' });
+      // Operaciones posteriores: antes del arreglo seguían procesándose sobre la transacción abortada.
+      await insertTx({ operation_type: 'BUY', asset: 'ETH', amount: 1, amount_net: 1, cost_amount: 50, timestamp: '2024-04-01T00:00:00Z' });
+
+      await expect(runFifoEngine()).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await db.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703`);
+    }
+
+    expect(await leer()).toEqual(antes);
+  });
+
+  it('un error fuera de la transacción (precio, caché por el pool) va a errors y el recálculo sigue', async () => {
+    await clearTransactions();
+    await insertTx({ operation_type: 'BUY', asset: 'BTC', amount: 1, amount_net: 1, cost_amount: 100, timestamp: '2024-01-01T00:00:00Z' });
+    await insertTx({ operation_type: 'STAKING_REWARD', asset: 'ETH', amount: 1, amount_net: 1, cost_asset: null, cost_amount: null, timestamp: '2024-02-01T00:00:00Z' });
+    await insertTx({ operation_type: 'BUY', asset: 'SOL', amount: 2, amount_net: 2, cost_amount: 40, timestamp: '2024-03-01T00:00:00Z' });
+    // Error con SQLSTATE, pero de otra conexión: no aborta la transacción del motor.
+    const { getHistoricalPriceEur } = await import('../prices/binance');
+    const precio = (asset: string) => Promise.resolve(MOCK_PRICES[asset] ?? 100);
+    vi.mocked(getHistoricalPriceEur).mockImplementation((asset: string) => asset === 'ETH'
+      ? Promise.reject(Object.assign(new Error('duplicate key value violates unique constraint "price_cache_pkey"'), { code: '23505' }))
+      : precio(asset));
+    let r: Awaited<ReturnType<typeof runFifoEngine>>;
+    try {
+      r = await runFifoEngine();
+    } finally {
+      vi.mocked(getHistoricalPriceEur).mockImplementation(precio);
+    }
+
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0]).toMatch(/STAKING_REWARD ETH/);
+    expect(r.lotsCreated).toBe(2);
+    const lotes = await db.query(`SELECT asset FROM fifo_lots ORDER BY asset`);
+    expect(lotes.rows.map(l => l.asset)).toEqual(['BTC', 'SOL']);
+  });
+
+  it('esErrorDeLaTransaccion: solo los errores de la propia transacción y los de conexión', async () => {
+    const { esErrorDeLaTransaccion } = await import('./engine');
+    const propio = Object.assign(new Error('violación'), { code: '23514' });
+    const marcados = new WeakSet<object>([propio]);
+    expect(esErrorDeLaTransaccion(propio, marcados)).toBe(true);
+    expect(esErrorDeLaTransaccion(Object.assign(new Error('del pool'), { code: '23505' }), marcados)).toBe(false);
+    expect(esErrorDeLaTransaccion(Object.assign(new Error('caída'), { code: 'ECONNRESET' }), marcados)).toBe(true);
+    expect(esErrorDeLaTransaccion(Object.assign(new Error('otro'), { code: 'ERR_ALGO' }), marcados)).toBe(false);
+    expect(esErrorDeLaTransaccion(new Error('Sin lotes abiertos'), marcados)).toBe(false);
+  });
+});
+
 describe('runFifoEngine — progreso (#324)', () => {
   it('informa del avance hasta el total sin cambiar el resultado', async () => {
     await clearTransactions();
