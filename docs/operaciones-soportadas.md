@@ -160,6 +160,8 @@ Se **consumen lotes FIFO** del activo vendido en orden cronológico (primero el 
 
 Las comisiones de la venta, en cualquier activo (del par, BNB en la propia fila o enlazada), son gasto de transmisión: se restan de lo obtenido. El BNB entregado como comisión es además su propia transmisión, con su ganancia o pérdida. En el detalle del Historial, en Fiscal y en las exportaciones esa fila se rotula «Pago de comisión», tanto en una venta como en una compra.
 
+Si las comisiones valen más que lo obtenido (una venta de polvo o una conversión mínima), lo obtenido neto se registra como 0 y el exceso de comisión cuenta como gasto de esa misma venta: aumenta su pérdida. En Fiscal y en las exportaciones la venta muestra su valor de transmisión bruto y todas sus comisiones como gastos, y el resultado cuadra. Si lo recibido es cripto, su lote entra con coste 0. El recálculo avisa de cada operación afectada (#704).
+
 La ganancia neta acumulada está visible en el panel de FIFO del portfolio.
 
 ### Fiscalmente (España — IRPF)
