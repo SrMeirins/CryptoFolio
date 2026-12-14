@@ -211,7 +211,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
   if (operations > 0) {
     const error = operations === 1
       ? 'Tiene 1 operación: reasígnala o bórrala antes'
-      : `Tiene ${operations} operaciones: reasígnalas o bórralas antes`;
+      : `Tiene ${operations.toLocaleString('es-ES', { useGrouping: 'always' })} operaciones: reasígnalas o bórralas antes`;
     res.status(409).json({ error, operations });
     return;
   }
@@ -222,7 +222,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     // 23503: otra referencia lo impide (lotes sin recalcular, o una operación
     // creada entre el recuento y el borrado).
     if ((e as { code?: string }).code !== '23503') throw e;
-    res.status(409).json({ error: 'La wallet tiene datos asociados: recalcula el FIFO y vuelve a intentarlo' });
+    res.status(409).json({ error: 'La wallet tiene datos asociados: ejecuta el FIFO en Ajustes, Datos, Mantenimiento y vuelve a intentarlo' });
     return;
   }
   res.status(204).end();

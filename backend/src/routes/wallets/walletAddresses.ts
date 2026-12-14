@@ -42,12 +42,20 @@ router.post('/:id/addresses', async (req: Request, res: Response) => {
   const { id } = paramsValidation.data;
   const { network_id, custom_network, custom_explorer_url, address } = bodyValidation.data;
 
-  const result = await db.query(
-    `INSERT INTO wallet_addresses (wallet_id, network_id, custom_network, custom_explorer_url, address)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [id, network_id ?? null, custom_network ?? null, custom_explorer_url ?? null, address ?? null]
-  );
+  let result;
+  try {
+    result = await db.query(
+      `INSERT INTO wallet_addresses (wallet_id, network_id, custom_network, custom_explorer_url, address)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [id, network_id ?? null, custom_network ?? null, custom_explorer_url ?? null, address ?? null]
+    );
+  } catch (e) {
+    // La wallet se borró mientras el formulario seguía abierto (#711).
+    if ((e as { constraint?: string }).constraint !== 'wallet_addresses_wallet_id_fkey') throw e;
+    res.status(404).json({ error: 'La wallet ya no existe: puede que se haya borrado' });
+    return;
+  }
   res.status(201).json(result.rows[0]);
   // Se verifica sola en segundo plano (#336): ya no queda «Pendiente» hasta pulsar recargar.
   if (result.rows[0].address) verificarEnSegundoPlano(result.rows[0].id);
