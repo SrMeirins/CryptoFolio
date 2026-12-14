@@ -16,6 +16,8 @@ async function borrarDatos(request: APIRequestContext, wallets: string[]) {
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
   for (const f of filas) await request.delete(`/api/transactions/${f.id}`)
   for (const w of wallets) await request.delete(`/api/wallets/${w}`)
+  // La operación manual dio de alta el activo en el catálogo: fuera también (404 si no llegó a crearse).
+  await request.delete(`/api/settings/assets/${ACTIVO}`)
 }
 
 const aviso = (page: Page, titulo: string) => page.getByRole('alert').filter({ hasText: titulo })
@@ -54,6 +56,23 @@ test('una wallet con un traspaso no se borra y se dice por qué', async ({ page,
   }
 })
 
+test('en pantalla táctil la papelera de la dirección se ve sin hover', async ({ browser, request, baseURL }) => {
+  const nombre = `E2E borrado tactil ${Date.now()}`
+  const wallet = await crearWallet(request, nombre)
+  const context = await browser.newContext({ baseURL, hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  try {
+    await request.post(`/api/wallets/${wallet}/addresses`, { data: { custom_network: 'Red E2E' } })
+    const page = await context.newPage()
+    await page.goto('/settings?tab=wallets')
+    const tarjeta = page.getByRole('region', { name: `Wallet ${nombre}` })
+    await tarjeta.getByRole('button', { name: 'Expandir redes' }).tap()
+    await expect(tarjeta.getByRole('button', { name: 'Borrar la red Red E2E' }).locator('..')).toHaveCSS('opacity', '1')
+  } finally {
+    await context.close()
+    await borrarDatos(request, [wallet])
+  }
+})
+
 test('los fallos de las direcciones avisan y borrar una pide confirmación', async ({ page, request }) => {
   const nombre = `E2E borrado direcciones ${Date.now()}`
   const wallet = await crearWallet(request, nombre)
@@ -73,7 +92,10 @@ test('los fallos de las direcciones avisan y borrar una pide confirmación', asy
     await expect(aviso(page, 'No se pudo verificar la dirección')).toContainText('Fallo sintético')
 
     await tarjeta.getByRole('button', { name: 'Editar', exact: true }).click()
+    // Aunque falle, se vuelve a pedir la lista.
+    const relectura = page.waitForRequest(r => r.method() === 'GET' && r.url().endsWith('/api/wallets'))
     await tarjeta.getByRole('button', { name: 'Guardar dirección' }).click()
+    await relectura
     await expect(aviso(page, 'No se pudo guardar la dirección')).toBeVisible()
     await tarjeta.getByRole('button', { name: 'Cancelar' }).click()
 
@@ -84,8 +106,15 @@ test('los fallos de las direcciones avisan y borrar una pide confirmación', asy
     await expect(aviso(page, 'No se pudo añadir la red')).toBeVisible()
     // El formulario sigue abierto con lo escrito.
     await expect(tarjeta.getByPlaceholder('Ej: Stacks, Kaspa...')).toHaveValue('Otra red E2E')
+    await tarjeta.getByRole('button', { name: 'Cancelar' }).click()
 
-    const eliminar = tarjeta.getByRole('button', { name: 'Eliminar dirección' })
+    const eliminar = tarjeta.getByRole('button', { name: 'Borrar la dirección de Red E2E' })
+    // Con teclado, sin ratón encima, las acciones de la fila se ven al recibir el foco.
+    const acciones = eliminar.locator('..')
+    await page.mouse.move(0, 0)
+    await expect(acciones).toHaveCSS('opacity', '0')
+    await eliminar.focus()
+    await expect(acciones).toHaveCSS('opacity', '1')
     const dialogo = page.getByRole('dialog', { name: 'Borrar dirección' })
     await eliminar.click()
     await dialogo.getByRole('button', { name: 'Cancelar' }).click()
@@ -100,6 +129,15 @@ test('los fallos de las direcciones avisan y borrar una pide confirmación', asy
     await eliminar.click()
     await dialogo.getByRole('button', { name: 'Borrar la dirección de Red E2E' }).click()
     await expect(eliminar).toHaveCount(0)
+    await expect(tarjeta.getByRole('button', { name: 'Añadir red blockchain' })).toBeFocused()
+
+    // Sin operaciones la wallet se borra, y el foco pasa a «Nueva wallet».
+    await tarjeta.getByRole('button', { name: `Eliminar ${nombre}` }).click()
+    const confirmar = page.getByRole('dialog', { name: 'Borrar wallet' })
+    await expect(confirmar).toContainText('Se borran también sus redes, direcciones e historial de verificaciones.')
+    await confirmar.getByRole('button', { name: `Borrar la wallet ${nombre}` }).click()
+    await expect(tarjeta).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Nueva wallet' })).toBeFocused()
   } finally {
     await borrarDatos(request, [wallet])
   }
