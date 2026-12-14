@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { portfolioApi } from '../../api/portfolio'
 import { useToast } from '../../hooks/useToast'
 import { invalidateTransactionQueries } from '../../utils/queryInvalidation'
+import { exigirExito } from '../../utils/exigirExito'
 import { PAGE_SIZE } from './useHistoryFilters'
 import { failure } from '../../utils/queryFailure'
 
@@ -51,8 +52,9 @@ export function useHistoryData(queryParams: Record<string, string>, offset: numb
     try {
       const result = await portfolioApi.deleteManualTx(id)
       invalidateTransactionQueries(queryClient)
-      if (result.fifoError) toast.warning('Operación borrada', 'Borrada, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.')
-      else toast.success('Operación borrada', 'FIFO recalculado.')
+      // Si el FIFO no se recalcula, el borrado se deshace entero (#703).
+      exigirExito(result, 'La operación no se ha borrado. Vuelve a intentarlo.')
+      toast.success('Operación borrada', 'FIFO recalculado.')
       return true
     } catch (e) {
       toast.fail('No se pudo borrar la operación', e)

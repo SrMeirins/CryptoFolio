@@ -56,7 +56,7 @@ describe('routes/transactions — escritura', () => {
     expect(res.body.fifoError).toBeUndefined();
   });
 
-  it('POST /manual: si el recálculo se deshace por un error de la BD, responde fifoError y no un resultado FIFO (#703)', async () => {
+  it('POST /manual: si el recálculo se deshace por un error de la BD, responde success:false y el aviso, sin resultado FIFO (#703)', async () => {
     const antes = (await pool.query('SELECT count(*)::int AS n FROM fifo_lots')).rows[0].n;
     await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_manual CHECK (asset <> 'FALLO')`);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -69,8 +69,9 @@ describe('routes/transactions — escritura', () => {
         timestamp: '2024-02-01T00:00:00.000Z',
       });
       expect(res.status).toBe(200);
+      expect(res.body.success).toBe(false);
       expect(res.body.fifo).toBeNull();
-      expect(res.body.fifoError).toMatch(/El motor FIFO falló/);
+      expect(res.body.fifoError).toMatch(/se guardó, pero no se pudo recalcular el FIFO/);
       expect(res.body.fifoError).not.toMatch(/prueba_703/);
     } finally {
       error.mockRestore();
@@ -131,6 +132,62 @@ describe('routes/transactions — escritura', () => {
 
     const res = await request(app).delete(`/api/transactions/${nonManual.rows[0].id}`);
     expect(res.status).toBe(403);
+  });
+
+  it('PUT /:id: si el recálculo se deshace, la edición queda guardada y responde success:false con el aviso (#703)', async () => {
+    const tx = await pool.query(`SELECT id FROM transactions WHERE asset = 'BTC' AND manually_added LIMIT 1`);
+    await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_put CHECK (false) NOT VALID`);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await request(app).put(`/api/transactions/${tx.rows[0].id}`).send({
+        operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 3, wallet_id: walletId, timestamp: '2024-01-01T00:00:00.000Z',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(false);
+      expect(res.body.fifo).toBeNull();
+      expect(res.body.fifoError).toMatch(/se guardó/);
+    } finally {
+      error.mockRestore();
+      await pool.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703_put`);
+    }
+    const guardada = await pool.query('SELECT amount FROM transactions WHERE id = $1', [tx.rows[0].id]);
+    expect(Number(guardada.rows[0].amount)).toBe(3);
+  });
+
+  it('DELETE /:id: si el recálculo falla, no borra la operación y deja lotes y consumos como estaban (#703)', async () => {
+    // Estado consistente de partida: compra y venta manuales con su consumo.
+    const compra = await request(app).post('/api/transactions/manual').send({
+      operationType: 'BUY_FIAT', asset: 'ETH', amount: 2, costAmount: 200, costAsset: 'EUR', wallet_id: walletId, timestamp: '2024-03-01T00:00:00.000Z',
+    });
+    expect(compra.body.success).toBe(true);
+    const venta = await request(app).post('/api/transactions/manual').send({
+      operationType: 'SELL_FIAT', asset: 'ETH', amount: 1, costAmount: 150, costAsset: 'EUR', wallet_id: walletId, timestamp: '2024-04-01T00:00:00.000Z',
+    });
+    expect(venta.body.success).toBe(true);
+    const ventaId = (await pool.query(`SELECT id FROM transactions WHERE asset = 'ETH' AND operation_type = 'SELL_FIAT'`)).rows[0].id;
+    const leer = async () => ({
+      lotes: (await pool.query(`SELECT id, asset, quantity_remaining, is_closed FROM fifo_lots ORDER BY id`)).rows,
+      consumos: (await pool.query(`SELECT lot_id, consuming_transaction_id, quantity_consumed FROM fifo_lot_consumptions ORDER BY id`)).rows,
+    });
+    const antes = await leer();
+    expect(antes.consumos.length).toBeGreaterThan(0);
+
+    // Cualquier lote nuevo viola la restricción: el recálculo falla siempre.
+    await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_delete CHECK (false) NOT VALID`);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await request(app).delete(`/api/transactions/${ventaId}`);
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(false);
+      expect(res.body.fifoError).toMatch(/no se ha borrado/);
+      expect(res.body.fifoError).not.toMatch(/prueba_703/);
+    } finally {
+      error.mockRestore();
+      await pool.query(`ALTER TABLE fifo_lots DROP CONSTRAINT prueba_703_delete`);
+    }
+
+    expect((await pool.query('SELECT id FROM transactions WHERE id = $1', [ventaId])).rows).toHaveLength(1);
+    expect(await leer()).toEqual(antes);
   });
 
   it('DELETE /:id borra una transacción manual y recalcula FIFO', async () => {

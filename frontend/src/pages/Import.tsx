@@ -11,6 +11,7 @@ import { PendingDepositsPanel } from './import/PendingDepositsPanel'
 import { AdvancedSection } from './import/AdvancedSection'
 import type { PreviewResult, ProgressEvent, ResultadoExistentes, WizardResult } from './import/types'
 import { invalidateTransactionQueries } from '../utils/queryInvalidation'
+import { exigirExito } from '../utils/exigirExito'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
 import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
@@ -321,8 +322,13 @@ export function ImportPage() {
   }
 
   async function handleDelete(id: string) {
-    await portfolioApi.deleteImport(id)
-    invalidateTransactionQueries(queryClient, { includeImports: true })
+    try {
+      // Si el FIFO no se recalcula, la importación sigue entera (#703): el fallo llega como success:false.
+      exigirExito(await portfolioApi.deleteImport(id), 'La importación no se ha deshecho. Vuelve a intentarlo.')
+    } finally {
+      // También tras un fallo: la lista y el historial se vuelven a leer del servidor.
+      invalidateTransactionQueries(queryClient, { includeImports: true })
+    }
   }
 
   const falloImport = failure(importsQ, pendingQ)

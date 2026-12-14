@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Response } from 'express';
 import { SQL_ACTIVO_EN_CARTERA } from './busquedaActivoSql';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
-import { runFifoEngine } from '../../modules/fifo/engine';
+import { runFifoEngine, RecalculoFallido } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
 import { activoCatalogoSchema } from '../../modules/prices/catalogoCoinGecko';
@@ -125,27 +125,29 @@ export function resolveFinalCostAmount(
   return null;
 }
 
-// Tras escribir una transacción manual (create/update/delete), el motor FIFO
-// se recalcula de forma síncrona para devolver el resultado al cliente. La
-// escritura en BD ya tuvo éxito en este punto — si el recálculo FIFO falla,
-// el cliente necesita saber que algo quedó desincronizado, pero sin recibir
-// el (err as Error).message crudo del motor (puede incluir detalles
-// internos). Mismo criterio de seguridad que sendInternalError, adaptado:
-// la respuesta sigue siendo success:true/fifo:null (no 500), porque la
-// escritura en sí no falló.
+// Tras escribir una transacción manual (alta, edición, restauración), el
+// motor FIFO se recalcula de forma síncrona para devolver el resultado al
+// cliente. La escritura ya se confirmó: si el recálculo se deshace (#703), la
+// respuesta es success:false con un aviso de que la operación se guardó pero
+// falta recalcular, sin el mensaje crudo del motor (puede incluir detalles
+// internos). Sigue siendo un 200: la escritura no falló y no se debe repetir.
+export const AVISO_GUARDADA_SIN_FIFO = 'La operación se guardó, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.';
+
 export async function respondWithFifoRecalc(res: Response, context: string): Promise<void> {
   try {
     const fifoResult = await runFifoEngine();
     res.json({ success: true, fifo: fifoResult });
   } catch (err) {
-    const detail = err instanceof Error ? err.stack ?? err.message : err;
-    console.error(`[ERROR] ${context}:`, detail);
-    res.json({
-      success: true,
-      fifo: null,
-      fifoError: 'El motor FIFO falló al recalcular tras esta operación. Revisa el historial o vuelve a ejecutarlo manualmente desde Ajustes.',
-    });
+    registrarFalloFifo(context, err);
+    res.json({ success: false, fifo: null, fifoError: AVISO_GUARDADA_SIN_FIFO });
   }
+}
+
+/** El detalle del fallo del motor va al registro, nunca a la respuesta. */
+export function registrarFalloFifo(context: string, err: unknown): void {
+  const causa = err instanceof RecalculoFallido ? err.causa : err;
+  const detail = causa instanceof Error ? causa.stack ?? causa.message : causa;
+  console.error(`[ERROR] ${context}:`, detail);
 }
 
 /**

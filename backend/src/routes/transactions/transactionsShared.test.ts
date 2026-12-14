@@ -14,6 +14,7 @@ vi.mock('../../modules/prices/binance', () => ({
 const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn() }));
 vi.mock('../../modules/fifo/engine', () => ({
   runFifoEngine: runFifoEngineMock,
+  RecalculoFallido: class RecalculoFallido extends Error {},
 }));
 
 import {
@@ -120,13 +121,14 @@ describe('respondWithFifoRecalc', () => {
     expect(res.body.json).toEqual({ success: true, fifo: { lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] } });
   });
 
-  it('fallo: success:true, fifo:null, fifoError genérico — nunca el mensaje crudo del motor', async () => {
+  it('fallo: success:false, fifo:null y aviso de que se guardó sin recalcular, nunca el mensaje crudo del motor (#703)', async () => {
     runFifoEngineMock.mockRejectedValueOnce(new Error('detalle interno sensible: fallo de Postgres en fifo_lots'));
     const res = fakeRes();
     await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context');
     const payload = res.body.json as { success: boolean; fifo: null; fifoError: string };
-    expect(payload.success).toBe(true);
+    expect(payload.success).toBe(false);
     expect(payload.fifo).toBeNull();
+    expect(payload.fifoError).toMatch(/se guardó, pero no se pudo recalcular el FIFO/);
     expect(payload.fifoError).not.toContain('detalle interno sensible');
     expect(payload.fifoError).not.toContain('fifo_lots');
   });

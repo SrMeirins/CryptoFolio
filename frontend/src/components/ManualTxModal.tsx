@@ -100,8 +100,8 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       onSuccess()
 
       if (result.fifoError) {
-        // success:true en la respuesta HTTP pero el recálculo ha fallado: la operación se guardó,
-        // pero lotes y ganancias pueden estar desactualizados hasta recalcular a mano.
+        // success:false con fifoError (#703): la operación se guardó, pero lotes y
+        // ganancias siguen como antes de ella hasta recalcular a mano.
         toast.warning(isEditMode ? 'Operación actualizada' : 'Operación guardada', 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.')
       }
     } catch (e) {

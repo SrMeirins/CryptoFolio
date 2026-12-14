@@ -926,7 +926,7 @@ export const portfolioApi = {
   /** Saldo por activo y wallet, de una vez (#551). */
   getSaldosWallet: () => api.get<{ asset: string; wallet_id: string; saldo: number }[]>('/v1/saldos-wallet'),
   getImports: () => api.get<ImportRecord[]>('/imports'),
-  deleteImport: (id: string) => api.delete<{ success: boolean }>(`/imports/${id}`),
+  deleteImport: (id: string) => api.delete<{ success: boolean; fifoError?: string }>(`/imports/${id}`),
   // Zona horaria de una importación de Binance (#599).
   getZonaHoraria: (id: string) => api.get<EstadoZonaImportacion>(`/imports/${encodeURIComponent(id)}/zona-horaria`),
   getImpactoZonaHoraria: (id: string, desfase: number) =>
@@ -949,11 +949,9 @@ export const portfolioApi = {
   searchCoinGecko: (symbol: string) => api.get<{ found: boolean; coingecko_id?: string; price_eur?: number }>(`/settings/coingecko/search?symbol=${encodeURIComponent(symbol)}`),
   previewManualTx: (data: Record<string, unknown>) =>
     api.post<ManualTxPreview>('/transactions/manual/preview', data),
-  // Los 3 endpoints, verificados contra backend/src/routes/transactions.ts:
-  // `fifo` siempre viene (nunca `undefined`) — es `null` en vez de ausente
-  // cuando el recálculo FIFO falla, y en ese caso viene también `fifoError`
-  // con el motivo (antes ninguno de los 3 tipos declaraba `fifoError`, así
-  // que ese fallo se perdía en silencio para quien llamaba).
+  // Escrituras con recálculo FIFO: `fifo` siempre viene, `null` si el recálculo
+  // falla; entonces `success` es false y `fifoError` trae el aviso (#703). En
+  // alta, edición y restauración la operación ya se guardó; en el borrado no.
   previewConversionRestos: (data: ConversionRestos) =>
     api.post<ConversionRestosPreview>('/v1/transactions/conversion-restos/preview', data),
   createConversionRestos: (data: ConversionRestos) =>
