@@ -12,6 +12,8 @@ const TRANSACTION_AFFECTED_KEYS = [
   'transactions', 'fifo-lots', 'fiscal-summary', 'eur-flow', 'daily-pnl', 'intraday-pnl', 'pnl-day', 'recent-transactions',
   // Tras cambiar transacciones pueden faltar cierres nuevos (#334).
   'pnl-preparacion',
+  // El recuento por wallet bloquea su botón de borrar en Ajustes (#711).
+  'wallet-summary',
 ] as const
 
 /**

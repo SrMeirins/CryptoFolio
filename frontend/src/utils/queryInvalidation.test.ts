@@ -15,6 +15,12 @@ describe('invalidateTransactionQueries', () => {
     expect(invalidated()).not.toContain('imports')
   })
 
+  it('invalida el recuento de operaciones por wallet, que bloquea su borrado (#711)', () => {
+    const { client, invalidated } = fakeClient()
+    invalidateTransactionQueries(client)
+    expect(invalidated()).toContain('wallet-summary')
+  })
+
   it('includeImports añade la lista de importaciones', () => {
     const { client, invalidated } = fakeClient()
     invalidateTransactionQueries(client, { includeImports: true })
