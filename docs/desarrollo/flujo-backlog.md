@@ -64,7 +64,7 @@ El autor eligió primero trabajar de una en una y después pidió paralelizar al
 4. **Skill `/coordinar`** en `.claude/skills/coordinar/SKILL.md`: mantiene hasta dos workers de Orca por delante de la PR en revisión y lanza la fila de revisión de cada PR (ver «Paralelismo y consumo de tokens» y «Fila de revisión»).
 5. **Skill `/revisar <N> <rol>`** en `.claude/skills/revisar/SKILL.md`: revisa la PR de una issue desde un único rol, sin tocar el código.
 6. **Script `scripts/changelog/juntar.mjs`**: junta los fragmentos de `changelog.d/` en la sección de la versión.
-7. **Hitos de GitHub** por versión (`1.1.0` a `1.4.0`), con las issues de cada épica asignadas. Sirven de vista de progreso por release. (Decisión del constructor: hoy no se usan hitos; se añaden porque dan esa vista sin coste.)
+7. **Hitos de GitHub** por versión (`1.1.0` a `1.5.0`), con las issues de cada épica asignadas. Sirven de vista de progreso por release. (Decisión del constructor: hoy no se usan hitos; se añaden porque dan esa vista sin coste.)
 
 Las skills son públicas y no contienen datos personales: usuarios, rutas de la máquina e identificadores del tablero se leen de la configuración local o se obtienen con `gh`. Como `.gitignore` ignora hoy toda la carpeta `.claude/`, la PR inicial la cambia para versionar solo `.claude/skills/` y seguir dejando fuera `settings.local.json` y `worktrees/`.
 
@@ -75,12 +75,15 @@ Las skills son públicas y no contienen datos personales: usuarios, rutas de la 
 | 1.1.0 | Historial #485 | #554, #555, #557, #556 |
 | 1.1.0 | Flujo y calidad #664 | #647, #651, #652, #654, #656 (cerradas) |
 | 1.2.0 | Importar y Nueva operación #484 | #548, #549, #550, #551 (incluye #676 y #677) |
-| 1.3.0 | Ajustes #486 (incluye #646) | #558, #559, #560, #646, #561, #562, #563, #564, #565, #566, #567, #568, #606 |
-| 1.4.0 | Armazón y primer uso #480 | #501, #500, #503, #502, #504, #505 |
-| 1.2.1 (parche) | Deuda del motor de operaciones #678 y e2e #683 | #679 y #683; después #681 y #680; por último #684 |
+| 1.3.0 | Deuda del motor de operaciones #678 y e2e #683 | #679, #683, #681, #680, #690, #693 y #684 (fusionadas) |
+| 1.3.0 | Auditoría completa de la app #698 | Bloque A #699 (críticos y altos, con dos advisories privados), después B #700, C #701 y D #702, por carriles |
+| 1.4.0 | Ajustes #486 (incluye #646) | #558, #559, #560, #646, #561, #562, #563, #564, #565, #566, #567, #568, #606 |
+| 1.5.0 | Armazón y primer uso #480 | #501, #500, #503, #502, #504, #505 |
 | Fuera del plan | Escritorio #293 | Bloqueada |
 
 Criterios de orden:
+
+- La auditoría completa (#698) va antes de Ajustes por decisión del autor (2026-12-14): la 1.3.0 no se publica hasta cerrar sus cuatro bloques. Dentro de cada bloque, el orden y los carriles que pueden ir en paralelo (sin ficheros compartidos ni dos migraciones a la vez) se indican en la descripción de su sub-épica.
 
 - Historial está a medias (#552 y #553 cerradas) y su contexto sigue reciente.
 - Ajustes va en orden estricto porque varias issues tocan los mismos ficheros. El modelo de wallets (#558) va primero porque lo usa la interfaz. #646 (Conexiones) se vincula como sub-issue de #486 y va detrás de las issues de wallets, porque depende de las redes de cada wallet. #606 cierra la épica porque agrupa lo configurable de todas las pestañas.
