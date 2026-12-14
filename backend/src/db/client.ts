@@ -11,6 +11,14 @@ export const pool = new Pool({
   connectionTimeoutMillis: 5000,
 });
 
+/** El COMMIT terminó en ROLLBACK: la transacción estaba abortada y no se guardó nada (#703). */
+export class TransaccionDeshecha extends Error {
+  constructor() {
+    super('La transacción se deshizo al confirmarla: un error anterior la había abortado');
+    this.name = 'TransaccionDeshecha';
+  }
+}
+
 // Helper para queries simples
 export const db = {
   // any como default replica la propia firma de pg (Pool.query<T = any>): los
@@ -24,16 +32,29 @@ export const db = {
   // Para transacciones SQL (no confundir con crypto transactions)
   transaction: async <T>(fn: (client: PoolClient) => Promise<T>): Promise<T> => {
     const client = await pool.connect();
+    // Conexión rota (#703): se descarta del pool en vez de devolverla.
+    let rota: Error | undefined;
     try {
       await client.query('BEGIN');
       const result = await fn(client);
-      await client.query('COMMIT');
+      // Si algo abortó la transacción y `fn` se tragó el error, Postgres
+      // responde al COMMIT con un ROLLBACK sin lanzar: nada se ha guardado.
+      const fin = await client.query('COMMIT');
+      if (fin.command !== 'COMMIT') throw new TransaccionDeshecha();
       return result;
     } catch (err) {
-      await client.query('ROLLBACK');
+      if (!(err instanceof TransaccionDeshecha)) {
+        try {
+          await client.query('ROLLBACK');
+        } catch (errRollback) {
+          // Se conserva el error original; el del ROLLBACK solo se registra.
+          rota = errRollback instanceof Error ? errRollback : new Error(String(errRollback));
+          console.error('[DB] Falló el ROLLBACK; se descarta la conexión:', rota.message);
+        }
+      }
       throw err;
     } finally {
-      client.release();
+      client.release(rota);
     }
   },
 };
