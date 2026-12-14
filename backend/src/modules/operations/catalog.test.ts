@@ -8,6 +8,12 @@ describe('OPERATION_CATALOG', () => {
     expect(OPERATION_CATALOG.filter((op) => op.editOnly).map((op) => op.id)).toEqual(['TRANSFER_INTERNAL', 'MARGIN_BORROW', 'MARGIN_REPAY']);
   });
 
+  it('la devolución de margen trata el exceso como intereses a valor de mercado, no como pérdida (#705)', () => {
+    const texto = getOperationType('MARGIN_REPAY')?.fiscalHelper ?? '';
+    expect(texto).toContain('a su valor de mercado');
+    expect(texto).not.toContain('cuenta como pérdida');
+  });
+
   it('todos los ids son tipos de la base de datos, o declaran con cuál se guardan (#676)', () => {
     for (const op of OPERATION_CATALOG) {
       expect(DB_OPERATION_TYPES).toContain(op.savedAs ?? op.id);

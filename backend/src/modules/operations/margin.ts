@@ -32,7 +32,7 @@ export const MARGIN_OPERATIONS: OperationType[] = [
     label: 'Devolución de margen',
     description: 'Devolución del préstamo de margen y sus intereses',
     helper: 'Devolución importada de la cuenta de margen. Consume lotes del activo devuelto.',
-    fiscalHelper: 'Lo que devuelves hasta la deuda pendiente no tiene efecto fiscal; el exceso son intereses y cuenta como pérdida.',
+    fiscalHelper: 'Lo que devuelves hasta la deuda pendiente no tiene efecto fiscal; el exceso son intereses: una transmisión a su valor de mercado, con su ganancia o pérdida.',
     fiscalTreatment: 'DEDUCTIBLE_EXPENSE',
     fifoEffect: 'CLOSE_LOT',
     badge: 'Intereses deducibles',

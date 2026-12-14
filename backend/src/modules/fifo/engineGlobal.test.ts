@@ -336,7 +336,8 @@ describe('intereses de margen a valor de mercado (#705)', () => {
       `SELECT fiscal_event_type, valoracion FROM fifo_lot_consumptions WHERE consuming_transaction_id = $1`, [repay]);
     const fiscales = rows.filter(r => r.fiscal_event_type !== 'NONE');
     expect(fiscales.length).toBeGreaterThan(0);
-    expect(fiscales.every(r => r.valoracion === 'momento' || r.valoracion === 'diario')).toBe(true);
+    // El mock solo da el precio de cierre del día: valoración «diario», como processFee.
+    expect(fiscales.every(r => r.valoracion === 'diario')).toBe(true);
     expect(rows.filter(r => r.fiscal_event_type === 'NONE').every(r => r.valoracion === null)).toBe(true);
   });
 });
