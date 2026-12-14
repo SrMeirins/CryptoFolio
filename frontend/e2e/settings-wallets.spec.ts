@@ -17,7 +17,8 @@ async function interceptEdits(page: Page) {
   return puts
 }
 
-const firstCard = (page: Page) => page.getByRole('button', { name: /^Editar / }).first()
+// Las wallets «E2E …» son temporales de otros specs en paralelo (sin valor y se borran).
+const firstCard = (page: Page) => page.getByRole('button', { name: /^Editar (?!E2E )/ }).first()
 
 test('Ver en Portfolio filtra por esa wallet y el valor coincide', async ({ page }) => {
   await page.goto('/settings?tab=wallets')

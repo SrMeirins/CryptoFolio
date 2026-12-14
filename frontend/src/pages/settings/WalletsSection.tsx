@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { portfolioApi } from '../../api/portfolio'
 import { Link } from 'react-router-dom'
@@ -8,6 +8,8 @@ import {
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { CopyButton } from '../../components/CopyButton'
 import { WALLET_TYPE_META, truncateAddress, hayPendientes } from './wallets/helpers'
+import { DeleteWalletButton } from './wallets/DeleteWalletButton'
+import { intentar } from './wallets/intentar'
 import { SyncBadge } from './wallets/SyncBadge'
 import { AvisoClaveRed } from './wallets/ClaveRed'
 import { AddAddressForm } from './wallets/AddAddressForm'
@@ -16,6 +18,7 @@ import { WalletEditPanel, type WalletEdit } from './wallets/WalletEditPanel'
 import { CustodiaLinea } from '../fiscal/modelo721/CustodiaLinea'
 import { useWalletValues } from '../../hooks/useWalletValues'
 import { useSettingFeedback } from '../../hooks/useSettingFeedback'
+import { useToast } from '../../hooks/useToast'
 import { formatMoney, formatNumber } from '../../utils/format'
 import { daysSince, formatAge } from '../../utils/portfolioLots'
 import { alpha, ink } from '../../utils/colors'
@@ -27,6 +30,7 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
   const queryClient = useQueryClient()
   const [showAdd, setShowAdd]                     = useState(false)
   const [confirmDeleteId, setConfirmDeleteId]     = useState<string | null>(null)
+  const [addressToDelete, setAddressToDelete]     = useState<{ walletId: string; addressId: string; title: string; message: string; label: string } | null>(null)
   const [showAddAddress, setShowAddAddress]       = useState<string | null>(null)
   const [editingAddressId, setEditingAddressId]   = useState<string | null>(null)
   const [editingAddressValue, setEditingAddressValue] = useState('')
@@ -59,6 +63,9 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
   const fallo = failure(walletsQ, networksQ, usageQ)
   const usageOf = (id: string) => usage.find(u => u.wallet_id === id)
   const { confirm } = useSettingFeedback()
+  const toast = useToast()
+  // Destino del foco tras borrar una wallet (#711).
+  const newWalletRef = useRef<HTMLButtonElement>(null)
 
   async function handleCreateWallet(data: Record<string, unknown>) {
     await portfolioApi.createWallet(data)
@@ -75,37 +82,48 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
     if (previous) confirm(`wallet-${id}`, `Wallet ${edit.name}`, () => void handleSaveWallet(id, previous))
   }
 
+  // Las acciones avisan si fallan (#711). Los borrados cierran el diálogo antes
+  // de llamar, para que no quede mudo ni se pueda confirmar dos veces.
+  const refreshWallets = () => void queryClient.invalidateQueries({ queryKey: ['wallets'] })
+
+  // Tras un borrado desaparece el botón que tenía el foco: se lleva a otro
+  // estable en lugar de dejarlo en el documento. Si falla, se queda donde estaba.
   async function handleDeleteWallet(id: string) {
-    await portfolioApi.deleteWallet(id)
-    queryClient.invalidateQueries({ queryKey: ['wallets'] })
     setConfirmDeleteId(null)
+    const ok = await intentar(toast.fail, 'No se pudo borrar la wallet', () => portfolioApi.deleteWallet(id))
+    if (ok) newWalletRef.current?.focus()
+    refreshWallets()
+    // Si el recuento estaba atrasado, la tarjeta y el botón se ponen al día.
+    void queryClient.invalidateQueries({ queryKey: ['wallet-summary'] })
   }
 
   async function handleAddAddress(walletId: string, data: Record<string, unknown>) {
-    await portfolioApi.createAddress(walletId, data)
-    queryClient.invalidateQueries({ queryKey: ['wallets'] })
-    setShowAddAddress(null)
+    const ok = await intentar(toast.fail, 'No se pudo añadir la red', () => portfolioApi.createAddress(walletId, data))
+    // También si falla: la wallet puede haberse borrado.
+    refreshWallets()
+    if (ok) setShowAddAddress(null)
   }
 
   async function handleSaveAddress(walletId: string, addressId: string) {
-    await portfolioApi.updateAddress(walletId, addressId, { address: editingAddressValue || null })
-    queryClient.invalidateQueries({ queryKey: ['wallets'] })
-    setEditingAddressId(null)
+    const ok = await intentar(toast.fail, 'No se pudo guardar la dirección',
+      () => portfolioApi.updateAddress(walletId, addressId, { address: editingAddressValue || null }))
+    refreshWallets()
+    if (ok) setEditingAddressId(null)
   }
 
   async function handleDeleteAddress(walletId: string, addressId: string) {
-    await portfolioApi.deleteAddress(walletId, addressId)
-    queryClient.invalidateQueries({ queryKey: ['wallets'] })
+    setAddressToDelete(null)
+    const ok = await intentar(toast.fail, 'No se pudo borrar la dirección', () => portfolioApi.deleteAddress(walletId, addressId))
+    // Con el formulario de alta abierto no está «Añadir red blockchain».
+    if (ok) (document.getElementById(`add-network-${walletId}`) ?? newWalletRef.current)?.focus()
+    refreshWallets()
   }
 
   async function handleSyncAddress(walletId: string, addressId: string) {
     setSyncingAddressId(addressId)
-    try {
-      await portfolioApi.syncAddress(walletId, addressId)
-      queryClient.invalidateQueries({ queryKey: ['wallets'] })
-    } finally {
-      setSyncingAddressId(null)
-    }
+    await intentar(toast.fail, 'No se pudo verificar la dirección', () => portfolioApi.syncAddress(walletId, addressId))
+    refreshWallets()
+    setSyncingAddressId(null)
   }
 
   function toggleNets(walletId: string) {
@@ -122,7 +140,7 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
   return (
     <div className="space-y-4">
       <SectionHeader title="Wallets" subtitle="Gestiona tus wallets y direcciones blockchain."
-        actions={<button type="button" onClick={() => setShowAdd(true)} className={buttonClasses('primary', 'md', 'flex')}>
+        actions={<button type="button" ref={newWalletRef} onClick={() => setShowAdd(true)} className={buttonClasses('primary', 'md', 'flex')}>
           <Plus size={14} aria-hidden="true" /> Nueva wallet
         </button>} />
 
@@ -189,10 +207,9 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
                       className={iconButtonClasses('md')}>
                       <Pencil size={13} aria-hidden="true" />
                     </button>
-                    <button type="button" onClick={() => setConfirmDeleteId(wallet.id)} aria-label={`Eliminar ${wallet.name}`}
-                      className={iconButtonClasses('md', false, '', 'danger')}>
-                      <Trash2 size={13} aria-hidden="true" />
-                    </button>
+                    <DeleteWalletButton name={wallet.name} operations={use?.operations ?? 0}
+                      onDelete={() => setConfirmDeleteId(wallet.id)}
+                      onBlocked={motivo => toast.info(`No se puede borrar «${wallet.name}»`, motivo)} />
                     <button type="button" onClick={() => toggleNets(wallet.id)} aria-expanded={netsExpanded}
                       aria-label={netsExpanded ? 'Contraer redes' : 'Expandir redes'}
                       className={iconButtonClasses('md')}>
@@ -267,10 +284,20 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
                             />
                           )}
                           {!isEditingAddr && (
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover/addr:opacity-100 transition-opacity">
+                            // Ocultas en reposo, pero visibles con hover, con foco dentro de la
+                            // fila y siempre en pantallas táctiles, donde no hay hover.
+                            <div className="flex items-center gap-0.5 opacity-0 group-hover/addr:opacity-100 group-focus-within/addr:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
                               <button type="button" onClick={() => { setEditingAddressId(addr.id); setEditingAddressValue(addr.address ?? '') }}
                                 className="p-1 text-fg-subtle hover:text-fg text-xs rounded-lg transition-colors">Editar</button>
-                              <button type="button" onClick={() => handleDeleteAddress(wallet.id, addr.id)} aria-label="Eliminar dirección"
+                              <button type="button" aria-label={addr.address ? `Borrar la dirección de ${netLabel}` : `Borrar la red ${netLabel}`}
+                                onClick={() => setAddressToDelete({
+                                  walletId: wallet.id, addressId: addr.id,
+                                  title: addr.address ? 'Borrar dirección' : 'Borrar red',
+                                  message: addr.address
+                                    ? `¿Borrar la dirección ${truncateAddress(addr.address)} (${netLabel}) de «${wallet.name}»? Se borra también su historial de verificaciones.`
+                                    : `¿Borrar la red ${netLabel} de «${wallet.name}»?`,
+                                  label: addr.address ? `Borrar la dirección de ${netLabel}` : `Borrar la red ${netLabel}`,
+                                })}
                                 className={iconButtonClasses('sm', false, '', 'danger')}>
                                 <Trash2 size={11} />
                               </button>
@@ -287,7 +314,7 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
                         onCancel={() => setShowAddAddress(null)}
                       />
                     ) : (
-                      <button type="button" onClick={() => setShowAddAddress(wallet.id)}
+                      <button type="button" id={`add-network-${wallet.id}`} onClick={() => setShowAddAddress(wallet.id)}
                         className="flex items-center gap-1.5 text-xs text-fg-subtle hover:text-brand transition-colors mt-1">
                         <Plus size={11} /> Añadir red blockchain
                       </button>
@@ -332,11 +359,22 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
       {confirmTarget && (
         <ConfirmDialog
           title="Borrar wallet"
-          message={`¿Borrar «${confirmTarget.name}»? Solo es posible si no tiene operaciones asociadas.`}
+          message={`¿Borrar «${confirmTarget.name}»? Se borran también sus redes, direcciones e historial de verificaciones.`}
           confirmLabel={`Borrar la wallet ${confirmTarget.name}`}
           danger
           onConfirm={() => handleDeleteWallet(confirmDeleteId!)}
           onCancel={() => setConfirmDeleteId(null)}
+        />
+      )}
+
+      {addressToDelete && (
+        <ConfirmDialog
+          title={addressToDelete.title}
+          message={addressToDelete.message}
+          confirmLabel={addressToDelete.label}
+          danger
+          onConfirm={() => handleDeleteAddress(addressToDelete.walletId, addressToDelete.addressId)}
+          onCancel={() => setAddressToDelete(null)}
         />
       )}
     </div>

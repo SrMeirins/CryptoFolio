@@ -1021,7 +1021,7 @@ export const portfolioApi = {
   updateWallet: (id: string, data: { name: string; type?: string; color?: string; notes?: string | null }) => api.put<{ success: boolean }>(`/wallets/${id}`, data),
   // Uso de cada wallet para Ajustes (#448): operaciones y última actividad.
   getWalletSummary: () => api.get<{ wallet_id: string; operations: number; last_activity: string | null }[]>('/wallets/summary'),
-  deleteWallet: (id: string) => api.delete<{ success: boolean }>(`/wallets/${id}`),
+  deleteWallet: (id: string) => api.delete<void>(`/wallets/${id}`),
   createAddress: (walletId: string, data: Record<string, unknown>) => api.post<{ id: string }>(`/wallets/${walletId}/addresses`, data),
   updateAddress: (walletId: string, addressId: string, data: Record<string, unknown>) => api.put<{ success: boolean }>(`/wallets/${walletId}/addresses/${addressId}`, data),
   deleteAddress: (walletId: string, addressId: string) => api.delete<{ success: boolean }>(`/wallets/${walletId}/addresses/${addressId}`),
