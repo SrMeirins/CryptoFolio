@@ -6,6 +6,7 @@ import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
 import { cargarDepositosEmparejados, type Emparejamiento } from './depositosEmparejados';
 import { cerrarSinPrecio, guardarSinPrecio } from './sinPrecio';
+import { guardarPreciosRendimiento } from './precioRendimiento';
 import { getAppTimezone } from '../time/appTimezone';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
@@ -196,6 +197,8 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   // con el día en la zona de la app, como Fiscal.
   if (result.operacionesSinPrecio.length > 0) cerrarSinPrecio(result, await getAppTimezone(client));
   await guardarSinPrecio(result.operacionesSinPrecio, client);
+  // Precio de mercado de los rendimientos que llegaron sin él (#707).
+  await guardarPreciosRendimiento(result, client);
 
   return result;
 }

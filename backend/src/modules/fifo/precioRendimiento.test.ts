@@ -1,0 +1,154 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import request from 'supertest';
+import { randomUUID } from 'crypto';
+import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+
+// Rendimientos sin precio (#707): el motor guarda en la transacción el precio
+// con el que abre el lote, Fiscal deja de sumarlos a 0 € y los cuenta aparte, y
+// Pendientes permite indicar el precio. Precios simulados: los activos de
+// `sinPrecio` no tienen precio en ninguna fuente. Datos sintéticos.
+const estado = vi.hoisted(() => ({ sinPrecio: new Set<string>() }));
+vi.mock('../prices/binance', () => ({
+  getHistoricalPriceEur: vi.fn((asset: string) => Promise.resolve(
+    asset === 'EUR' ? 1 : estado.sinPrecio.has(asset) ? null : 100)),
+}));
+
+let testDb: TestDatabase;
+let db: typeof import('../../db/client')['db'];
+let pool: typeof import('../../db/client')['pool'];
+let runFifoEngine: typeof import('./engine')['runFifoEngine'];
+let app: import('express').Express;
+let walletId: string;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  process.env.DATABASE_URL = testDb.connectionString;
+  const dbClient = await import('../../db/client');
+  db = dbClient.db;
+  pool = dbClient.pool;
+  ({ runFifoEngine } = await import('./engine'));
+  app = (await import('../../app')).default;
+  walletId = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Spot'`)).rows[0].id;
+}, 30000);
+
+afterAll(async () => {
+  await pool.end();
+  await testDb.teardown();
+});
+
+beforeEach(async () => {
+  estado.sinPrecio.clear();
+  await db.query('DELETE FROM fifo_lot_consumptions');
+  await db.query('DELETE FROM fifo_lots');
+  await db.query('DELETE FROM fifo_shortfalls');
+  await db.query('DELETE FROM fifo_sin_precio');
+  await db.query('UPDATE transactions SET linked_tx_id = NULL');
+  await db.query('DELETE FROM transactions');
+});
+
+async function tx(operation_type: string, timestamp: string, asset: string, amount: number, price: number | null = null): Promise<string> {
+  const id = randomUUID();
+  await db.query(
+    `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, price_per_unit, wallet_id)
+     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7)`,
+    [id, operation_type, timestamp, asset, amount, price, walletId],
+  );
+  return id;
+}
+
+const precio = async (id: string) => {
+  const v = (await db.query('SELECT price_per_unit FROM transactions WHERE id = $1', [id])).rows[0].price_per_unit;
+  return v == null ? null : parseFloat(v);
+};
+const lote = async (id: string) => {
+  const r = (await db.query('SELECT cost_basis_eur, price_per_unit_eur FROM fifo_lots WHERE open_transaction_id = $1', [id])).rows[0];
+  return { coste: parseFloat(r.cost_basis_eur), precio: parseFloat(r.price_per_unit_eur) };
+};
+
+describe('precio de los rendimientos en la transacción (#707)', () => {
+  it('tras el recálculo, un rendimiento importado sin precio guarda el de mercado y Fiscal lo valora como el lote', async () => {
+    const staking = await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'BBB', 2);
+    const airdrop = await tx('AIRDROP', '2024-03-01T10:00:00Z', 'CCC', 5);
+
+    await runFifoEngine();
+
+    expect(await precio(staking)).toBe(100);
+    expect(await precio(airdrop)).toBe(100);
+    expect(await lote(staking)).toEqual({ coste: 200, precio: 100 });
+    const s = (await request(app).get('/api/fiscal/2024/summary')).body;
+    expect(s.totalRendimientos).toBe(200);
+    expect(s.totalBaseGeneral).toBe(500);
+    expect(s.numRendimientosSinPrecio).toBe(0);
+    const ev = (await request(app).get('/api/fiscal/2024/events')).body;
+    expect(ev.rendimientos.map((r: { valorEur: number; sinPrecio: boolean }) => [r.valorEur, r.sinPrecio]))
+      .toEqual([[200, false], [500, false]]);
+  });
+
+  it('respeta el precio ya registrado y no escribe precio en depósitos ni préstamos', async () => {
+    const staking = await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'BBB', 2, 40);
+    const deposito = await tx('DEPOSIT_CRYPTO', '2024-02-02T10:00:00Z', 'BBB', 1);
+    const prestamo = await tx('MARGIN_BORROW', '2024-02-03T10:00:00Z', 'BBB', 1);
+
+    await runFifoEngine();
+
+    expect(await precio(staking)).toBe(40);
+    expect(await lote(staking)).toEqual({ coste: 80, precio: 40 });
+    expect(await precio(deposito)).toBeNull();
+    expect(await precio(prestamo)).toBeNull();
+  });
+
+  it('un rendimiento sin precio de mercado no suma 0 € en silencio: se cuenta y se lista aparte', async () => {
+    estado.sinPrecio.add('ZZZ');
+    await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'BBB', 2);
+    const sin = await tx('STAKING_REWARD', '2024-04-01T10:00:00Z', 'ZZZ', 3);
+
+    await runFifoEngine();
+
+    expect(await precio(sin)).toBeNull();
+    const s = (await request(app).get('/api/fiscal/2024/summary')).body;
+    expect(s.totalRendimientos).toBe(200);
+    expect(s.numRendimientos).toBe(2);
+    expect(s.numRendimientosSinPrecio).toBe(1);
+    expect(s.operacionesSinPrecio).toBe(1);
+    const lista = (await request(app).get('/api/fiscal/2024/sin-precio')).body;
+    expect(lista).toEqual([{ id: sin, fecha: '2024-04-01', tipo: 'STAKING_REWARD', activos: ['ZZZ'] }]);
+    const ev = (await request(app).get('/api/fiscal/2024/events')).body;
+    const fila = ev.rendimientos.find((r: { txId: string }) => r.txId === sin);
+    expect(fila).toMatchObject({ valorEur: 0, precioEur: null, sinPrecio: true });
+  });
+
+  it('antes del primer recálculo, un rendimiento sin precio ya aparece en el aviso de Fiscal', async () => {
+    const sin = await tx('AIRDROP', '2024-05-01T10:00:00Z', 'BBB', 1);
+    const lista = (await request(app).get('/api/fiscal/2024/sin-precio')).body;
+    expect(lista.map((o: { id: string }) => o.id)).toEqual([sin]);
+  });
+
+  it('Pendientes lista el rendimiento sin precio y, al indicar el precio, recalcula y actualiza Fiscal', async () => {
+    estado.sinPrecio.add('ZZZ');
+    const sin = await tx('AIRDROP', '2024-04-01T10:00:00Z', 'ZZZ', 3);
+    await runFifoEngine();
+
+    const pendientes = (await request(app).get('/api/settings/rendimientos-sin-precio')).body;
+    expect(pendientes).toEqual([expect.objectContaining({ id: sin, asset: 'ZZZ', operation_type: 'AIRDROP', historicalPrice: null })]);
+
+    const r = await request(app).post('/api/settings/bulk-set-costs').send({ updates: [{ id: sin, pricePerUnit: 7 }] });
+    expect(r.status).toBe(200);
+
+    expect(await precio(sin)).toBe(7);
+    const fila = (await db.query('SELECT cost_amount FROM transactions WHERE id = $1', [sin])).rows[0];
+    expect(fila.cost_amount).toBeNull();
+    expect(await lote(sin)).toEqual({ coste: 21, precio: 7 });
+    expect((await request(app).get('/api/settings/rendimientos-sin-precio')).body).toEqual([]);
+    const s = (await request(app).get('/api/fiscal/2024/summary')).body;
+    expect(s.totalBaseGeneral).toBe(21);
+    expect(s.numRendimientosSinPrecio).toBe(0);
+    expect(s.operacionesSinPrecio).toBe(0);
+  });
+
+  it('bulk-set-costs rechaza un precio negativo sin tocar la transacción', async () => {
+    const sin = await tx('AIRDROP', '2024-04-01T10:00:00Z', 'BBB', 3);
+    const r = await request(app).post('/api/settings/bulk-set-costs').send({ updates: [{ id: sin, pricePerUnit: -1 }] });
+    expect(r.status).toBe(400);
+    expect(await precio(sin)).toBeNull();
+  });
+});

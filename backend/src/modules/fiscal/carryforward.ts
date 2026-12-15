@@ -26,7 +26,7 @@ export async function cargarAniosFiscales(currentYear: number): Promise<AnioFisc
   `, [tz]);
   const rend = await db.query(`
     SELECT EXTRACT(YEAR FROM t.timestamp AT TIME ZONE $1)::int AS year,
-           COALESCE(SUM(t.amount_net * COALESCE(t.price_per_unit, 0)), 0) AS total
+           COALESCE(SUM(t.amount_net * t.price_per_unit) FILTER (WHERE t.price_per_unit IS NOT NULL), 0) AS total
     FROM transactions t
     WHERE t.operation_type = ANY($2)
     GROUP BY 1

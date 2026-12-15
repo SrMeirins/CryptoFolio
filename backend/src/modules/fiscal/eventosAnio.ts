@@ -107,7 +107,9 @@ export interface Rendimiento {
   /** Tipo de operación (STAKING_REWARD, AIRDROP…), para agrupar y marcar los que se revisan (#544). */
   operacion: string;
   /** Precio por unidad al recibir: el valor y el coste FIFO de esas unidades salen de él (#544). */
-  precioEur: number;
+  precioEur: number | null;
+  /** Sin precio registrado (#707): no suma en los totales y se lista en el aviso de sin precio. */
+  sinPrecio: boolean;
   /** Cuánto de lo recibido se ha transmitido ya y con qué resultado (#544); null sin lote FIFO. */
   estado: EstadoUnidades | null;
 }
@@ -325,9 +327,9 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       t.timestamp    AS fecha,
       t.operation_type,
       t.asset        AS activo,
-      COALESCE(t.price_per_unit, 0) AS precio,
+      t.price_per_unit AS precio,
       t.amount_net   AS cantidad,
-      t.amount_net * COALESCE(t.price_per_unit, 0) AS valor_eur,
+      t.amount_net * t.price_per_unit AS valor_eur,
       w.name         AS wallet
     FROM transactions t
     JOIN wallets w ON w.id = t.wallet_id
@@ -346,11 +348,13 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
     base:     baseDeRenta(row.operation_type as string),
     activo:   row.activo as string,
     cantidad: parseFloat(row.cantidad as string),
-    valorEur: parseFloat(row.valor_eur as string),
+    // Sin precio (#707) no suma: valor 0, precio null y marcado, nunca un 0 € silencioso.
+    valorEur: row.precio == null ? 0 : parseFloat(row.valor_eur as string),
     wallet:   row.wallet as string,
     txId:     row.tx_id as string,
     operacion: row.operation_type as string,
-    precioEur: parseFloat(row.precio as string),
+    precioEur: row.precio == null ? null : parseFloat(row.precio as string),
+    sinPrecio: row.precio == null,
     estado:   estados.get(row.tx_id as string) ?? null,
   }));
 

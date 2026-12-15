@@ -6,6 +6,7 @@ import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requireConfirm, sendZodError } from './settingsShared';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { collectNotifications } from '../../modules/notifications/collect';
+import { OPS_RENTA_ESPECIE } from '../../modules/fiscal/clasificacionRentas';
 import { descartesVigentes, dismissWith, notificationState, readNotificationPrefs, saveDismissed, visibleNotifications } from '../../modules/notifications/preferences';
 
 const router = Router();
@@ -13,7 +14,7 @@ const router = Router();
 const bulkSetCostsSchema = z.object({
   updates: z.array(z.object({
     id:           z.string().min(1, 'id es requerido'),
-    pricePerUnit: z.number({ error: 'pricePerUnit debe ser un número' }),
+    pricePerUnit: z.number({ error: 'pricePerUnit debe ser un número' }).nonnegative('pricePerUnit no puede ser negativo'),
   })).min(1, 'updates no puede estar vacío'),
 });
 
@@ -135,8 +136,33 @@ router.get('/pending-deposits', async (_req: Request, res: Response) => {
   res.json(rows);
 });
 
+// ── GET /api/settings/rendimientos-sin-precio ────────────────────────────
+// Rentas en especie sin precio en la transacción (#707): tras el recálculo
+// solo quedan las que no tienen precio de mercado. No bloquean la importación;
+// Fiscal las cuenta aparte hasta que se indique su precio.
+router.get('/rendimientos-sin-precio', async (_req: Request, res: Response) => {
+  const result = await db.query(
+    `SELECT t.id, t.timestamp, t.operation_type, t.asset, t.amount_net AS amount, w.name AS wallet_name
+     FROM transactions t
+     JOIN wallets w ON w.id = t.wallet_id
+     WHERE t.operation_type = ANY($1) AND t.price_per_unit IS NULL
+     ORDER BY t.timestamp, t.id`,
+    [OPS_RENTA_ESPECIE],
+  );
+  // Precio sugerido: el de mercado en esa fecha, si alguna fuente lo tiene.
+  const rows = await Promise.all(result.rows.map(async (row: { asset: string; timestamp: string }) => {
+    let historicalPrice: number | null = null;
+    try {
+      historicalPrice = await getHistoricalPriceEur(row.asset, new Date(row.timestamp));
+    } catch { /* sin precio */ }
+    return { ...row, historicalPrice };
+  }));
+  res.json(rows);
+});
+
 // ── POST /api/settings/bulk-set-costs ────────────────────────────────────
-// Asigna precio de adquisición a depósitos externos ya importados
+// Asigna precio de adquisición a depósitos externos ya importados, o el
+// precio de un rendimiento sin él (#707), y recalcula.
 router.post('/bulk-set-costs', async (req: Request, res: Response) => {
   const validation = bulkSetCostsSchema.safeParse(req.body);
   if (!validation.success) {
@@ -147,11 +173,14 @@ router.post('/bulk-set-costs', async (req: Request, res: Response) => {
 
   await db.transaction(async (client) => {
     for (const { id, pricePerUnit } of updates) {
-      const amount = await client.query('SELECT amount FROM transactions WHERE id = $1', [id]);
+      const amount = await client.query('SELECT amount, operation_type FROM transactions WHERE id = $1', [id]);
       if (!amount.rows[0]) continue;
-      const costAmount = parseFloat(amount.rows[0].amount) * pricePerUnit;
+      // Un rendimiento no tiene coste pagado: solo se guarda su precio (#707).
+      const costAmount = OPS_RENTA_ESPECIE.includes(amount.rows[0].operation_type)
+        ? null
+        : parseFloat(amount.rows[0].amount) * pricePerUnit;
       await client.query(
-        `UPDATE transactions SET price_per_unit = $1, cost_amount = $2, updated_at = NOW() WHERE id = $3`,
+        `UPDATE transactions SET price_per_unit = $1, cost_amount = COALESCE($2, cost_amount), updated_at = NOW() WHERE id = $3`,
         [pricePerUnit, costAmount, id]
       );
     }

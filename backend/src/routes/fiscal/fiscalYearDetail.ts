@@ -123,10 +123,11 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
   // de la base general solo se informan.
   const rendRes = await db.query(`
     SELECT
-      COALESCE(SUM(t.amount_net * COALESCE(t.price_per_unit, 0)) FILTER (WHERE t.operation_type = ANY($3)), 0) AS total_rendimientos,
+      COALESCE(SUM(t.amount_net * t.price_per_unit) FILTER (WHERE t.operation_type = ANY($3) AND t.price_per_unit IS NOT NULL), 0) AS total_rendimientos,
       COUNT(*) FILTER (WHERE t.operation_type = ANY($3)) AS num_rendimientos,
-      COALESCE(SUM(t.amount_net * COALESCE(t.price_per_unit, 0)) FILTER (WHERE t.operation_type = ANY($4)), 0) AS total_base_general,
-      COUNT(*) FILTER (WHERE t.operation_type = ANY($4)) AS num_base_general
+      COALESCE(SUM(t.amount_net * t.price_per_unit) FILTER (WHERE t.operation_type = ANY($4) AND t.price_per_unit IS NOT NULL), 0) AS total_base_general,
+      COUNT(*) FILTER (WHERE t.operation_type = ANY($4)) AS num_base_general,
+      COUNT(*) FILTER (WHERE (t.operation_type = ANY($3) OR t.operation_type = ANY($4)) AND t.price_per_unit IS NULL) AS num_rendimientos_sin_precio
     FROM transactions t
     WHERE EXTRACT(YEAR FROM t.timestamp AT TIME ZONE $2) = $1
   `, [year, tz, OPS_RCM_AHORRO, OPS_BASE_GENERAL]);
@@ -151,6 +152,8 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     numRendimientos:             parseInt(rendRes.rows[0].num_rendimientos),
     totalBaseGeneral:            parseFloat(rendRes.rows[0].total_base_general),
     numBaseGeneral:              parseInt(rendRes.rows[0].num_base_general),
+    // Rendimientos sin precio (#707): no suman en los totales; se listan en el aviso de sin precio.
+    numRendimientosSinPrecio:    parseInt(rendRes.rows[0].num_rendimientos_sin_precio),
     // Con precios pendientes el valor es un mínimo: si ya supera el umbral la
     // obligación es segura; si no, el resultado es incompleto (#267).
     valorTotal31Dic:             valorTotal721,
