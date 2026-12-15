@@ -34,6 +34,8 @@ import { usePreparacionHistoricos } from '../hooks/usePreparacionHistoricos'
 import { PageHeader, panelClasses, panelEnterStyle, QueryError } from '../components/ui'
 import { failure } from '../utils/queryFailure'
 import { navIcon } from '../constants/navigation'
+import { useRecalculo } from '../hooks/useRecalculo'
+import { CifrasPendientes } from '../components/recalculo/RecalculoViews'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { dashboardSubtitle } from '../utils/panelSubtitles'
@@ -41,6 +43,7 @@ import { useNow } from '../hooks/useNow'
 import { fieldSparkline, unrealizedSparkline, returnSparkline, valueSparkline } from '../utils/sparkline'
 
 export function Dashboard() {
+  const recalculo = useRecalculo()
   const firstUse = useHasTransactions()
   // Precios en la moneda de visualización (#177): en USD sin USDT aún, vacíos.
   const { currency, prices, open24, fiatOpen24 } = useDisplayMarket()
@@ -231,6 +234,16 @@ export function Dashboard() {
       <PanelAbierto key={id} id={id} className={extra} onContraer={() => contraer(id, true)}>
         <div className={panelClasses('rounded-xl min-w-0 h-full')} style={estilo}>{contenido[id]()}</div>
       </PanelAbierto>
+    )
+  }
+
+  // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
+  if (recalculo.pendiente) {
+    return (
+      <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
+        <PageHeader icon={navIcon('/')} title="Dashboard" />
+        <CifrasPendientes />
+      </div>
     )
   }
 

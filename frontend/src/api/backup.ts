@@ -42,7 +42,7 @@ export const backupApi = {
   export: (password?: string) => api.post<Record<string, unknown>>('/settings/backup', password ? { password } : {}),
   preview: (backup: unknown, password?: string) => api.post<BackupPreview>('/settings/backup/preview', { backup, password }),
   restore: (backup: unknown, password?: string) =>
-    api.post<{ restored: BackupCounts; snapshotId: string; fifo: boolean }>('/settings/backup/restore', { backup, password, confirm: true }),
+    api.post<{ restored: BackupCounts; snapshotId: string }>('/settings/backup/restore', { backup, password, confirm: true }),
   snapshots: () => api.get<BackupSnapshot[]>('/settings/backup/snapshots'),
   auto: () => api.get<AutoBackupStatus>('/settings/backup/auto'),
   autoRun: () => api.post<{ name: string; rotated: number }>('/settings/backup/auto/run', { confirm: true }),
@@ -50,6 +50,6 @@ export const backupApi = {
   autoDownload: (name: string, password: string) =>
     api.post<Record<string, unknown>>(`/settings/backup/auto/${encodeURIComponent(name)}/download`, { password }),
   autoRestore: (name: string) =>
-    api.post<{ restored: BackupCounts; snapshotId: string; fifo: boolean }>(`/settings/backup/auto/${encodeURIComponent(name)}/restore`, { confirm: true }),
-  revert: (id: string) => api.post<{ reverted: boolean; fifo: boolean }>(`/settings/backup/snapshots/${encodeURIComponent(id)}/revert`, { confirm: true }),
+    api.post<{ restored: BackupCounts; snapshotId: string }>(`/settings/backup/auto/${encodeURIComponent(name)}/restore`, { confirm: true }),
+  revert: (id: string) => api.post<{ reverted: boolean }>(`/settings/backup/snapshots/${encodeURIComponent(id)}/revert`, { confirm: true }),
 }

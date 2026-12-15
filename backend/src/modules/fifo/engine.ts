@@ -9,6 +9,7 @@ import { cerrarSinPrecio, guardarSinPrecio } from './sinPrecio';
 import { getAppTimezone } from '../time/appTimezone';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
+import { RECALCULO_PENDIENTE_KEY } from './recalculoPendiente';
 
 export type { FifoRunResult } from './constants';
 export { FIFO_DUST_EPSILON } from './constants';
@@ -60,6 +61,8 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   await client.query('DELETE FROM fifo_sin_precio');
   await client.query('DELETE FROM fifo_lot_consumptions');
   await client.query('DELETE FROM fifo_lots');
+  // Con los lotes rehechos en esta transacción, deja de estar pendiente (#712).
+  await client.query('DELETE FROM app_config WHERE key = $1', [RECALCULO_PENDIENTE_KEY]);
 
   const txRes = await client.query(
     `SELECT id, operation_type, timestamp, asset, amount, amount_net,

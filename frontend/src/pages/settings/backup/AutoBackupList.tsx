@@ -27,7 +27,7 @@ export function AutoBackupList({ files }: { files: readonly AutoBackupFile[] }) 
       await queryClient.invalidateQueries({ refetchType: 'all' })
       toast.addToast({
         type: 'success', title: 'Copia restaurada',
-        message: result.fifo ? 'Lotes FIFO recalculados.' : 'Ejecuta el cálculo FIFO en Ajustes, Datos, Mantenimiento.',
+        message: 'Recalculando tus ganancias y pérdidas.',
         action: { label: 'Deshacer', onClick: () => void revert(result.snapshotId) },
       })
     } catch (err) {

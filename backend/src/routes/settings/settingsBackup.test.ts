@@ -8,7 +8,10 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // Copias (#453) contra una base de pruebas aislada y con datos sintéticos.
 // El motor FIFO se sustituye: aquí solo importa que se lance tras restaurar.
 const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn(() => Promise.resolve({})) }));
-vi.mock('../../modules/fifo/engine', () => ({ runFifoEngine: runFifoEngineMock }));
+vi.mock('../../modules/fifo/engine', () => ({ runFifoEngine: runFifoEngineMock, bloquearMotor: vi.fn(() => Promise.resolve()) }));
+vi.mock('../../modules/prices/binance', async importOriginal => ({
+  ...await importOriginal<object>(), loadAssetMetadata: vi.fn(() => Promise.resolve()), prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
+}));
 
 let testDb: TestDatabase;
 let pool: Pool;
@@ -197,7 +200,10 @@ describe('routes/settings — copias de seguridad (#453)', () => {
     const res = await request(app).post('/api/settings/backup/restore').send({ backup: original, password: 'contrasena-larga', confirm: true });
     expect(res.status).toBe(200);
     expect(res.body.restored).toMatchObject({ transactions: 2, wallets: enClaro.counts.wallets });
-    expect(runFifoEngineMock).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(runFifoEngineMock).toHaveBeenCalledOnce());
+    // Responde sin esperar al motor y deja la marca de pendiente, que solo él borra (#712).
+    expect(res.body).not.toHaveProperty('fifo');
+    expect(await count(`app_config WHERE key = 'fifo_recalculo_pendiente'`)).toBe(1);
 
     // Las operaciones de Binance Spot apuntan a la wallet local, no al id de la copia.
     const spotTx = await pool.query(`SELECT COUNT(*) FROM transactions WHERE wallet_id = $1`, [nuevoSpot]);

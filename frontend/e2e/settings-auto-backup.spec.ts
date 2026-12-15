@@ -31,10 +31,10 @@ async function fakeApi(page: Page, { available = true, lastFailure = null as nul
   })
   await page.route('**/api/settings/backup/auto/*/restore', async route => {
     calls.restores.push(decodeURIComponent(route.request().url().split('/').at(-2) ?? ''))
-    await route.fulfill({ json: { restored: {}, snapshotId: '00000000-0000-4000-8000-0000000000bb', fifo: true } })
+    await route.fulfill({ json: { restored: {}, snapshotId: '00000000-0000-4000-8000-0000000000bb' } })
   })
   await page.route('**/api/settings/backup/snapshots', route => route.fulfill({ json: [] }))
-  await page.route('**/api/settings/backup/snapshots/*/revert', async route => { calls.reverts++; await route.fulfill({ json: { reverted: true, fifo: true } }) })
+  await page.route('**/api/settings/backup/snapshots/*/revert', async route => { calls.reverts++; await route.fulfill({ json: { reverted: true } }) })
   await page.route('**/api/settings/config', async route => {
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON() as { key: string; value: string }

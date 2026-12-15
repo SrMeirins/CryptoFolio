@@ -17,6 +17,7 @@ const ComponentesDev = import.meta.env.DEV
 import { useLivePrices } from './hooks/useLivePrices'
 import { ToastProvider } from './components/Toast'
 import { UpdateBanner } from './components/UpdateBanner'
+import { RecalculoBanner } from './components/recalculo/RecalculoBanner'
 import { TopBar } from './components/TopBar'
 import { useApplyTheme } from './hooks/useTheme'
 import { usePrivacyStore } from './store/privacyStore'
@@ -67,6 +68,7 @@ export default function App() {
         {/* min-w-0: el contenido nunca empuja la página a lo ancho (#499) */}
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-background-primary">
           <UpdateBanner />
+          <RecalculoBanner />
           <TopBar />
           <main className="flex-1 overflow-y-auto min-w-0">
             <RoutedContent />

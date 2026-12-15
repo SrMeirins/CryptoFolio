@@ -24,6 +24,8 @@ const TRANSACTION_AFFECTED_KEYS = [
 // precio quedaba desactualizado.
 const FIFO_RESULT_KEYS = [
   'fifo-lots', 'fiscal-summary', 'fiscal-summary-detail', 'fiscal-sin-precio', 'settings-stats',
+  // El aviso de recálculo pendiente (#712).
+  'fifo-estado',
   // Desglose del resultado total e ingresos de Portfolio (#527).
   'realized-by-asset', 'income-by-asset',
 ] as const

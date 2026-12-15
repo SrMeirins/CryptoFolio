@@ -39,12 +39,12 @@ async function fakeBackupApi(page: Page, { snapshots = [] as unknown[] } = {}): 
   })
   await page.route('**/api/settings/backup/restore', async route => {
     calls.restores.push(route.request().postDataJSON())
-    await route.fulfill({ json: { restored: PREVIEW.counts, snapshotId: SNAPSHOT_ID, fifo: true } })
+    await route.fulfill({ json: { restored: PREVIEW.counts, snapshotId: SNAPSHOT_ID } })
   })
   await page.route('**/api/settings/backup/snapshots', route => route.fulfill({ json: snapshots }))
   await page.route('**/api/settings/backup/snapshots/*/revert', async route => {
     calls.reverts.push(route.request().url().split('/').at(-2) ?? '')
-    await route.fulfill({ json: { reverted: true, fifo: true } })
+    await route.fulfill({ json: { reverted: true } })
   })
   return calls
 }

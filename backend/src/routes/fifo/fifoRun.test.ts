@@ -79,6 +79,13 @@ describe('POST /api/fifo/run', () => {
     expect(res.body.error).not.toContain('detalle interno sensible');
   });
 
+  it('GET /estado: «fallido» con la marca puesta y «ok» tras recalcular (#712)', async () => {
+    await pool.query(`INSERT INTO app_config (key, value) VALUES ('fifo_recalculo_pendiente', 'true')`);
+    expect((await request(app).get('/api/fifo/estado')).body).toEqual({ estado: 'fallido' });
+    expect((await request(app).post('/api/fifo/run')).status).toBe(200);
+    expect((await request(app).get('/api/fifo/estado')).body).toEqual({ estado: 'ok' });
+  });
+
   describe('POST /run/stream (#454)', () => {
     function events(text: string): Array<Record<string, unknown>> {
       return text.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)));
