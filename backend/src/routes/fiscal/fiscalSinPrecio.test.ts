@@ -65,7 +65,7 @@ describe('Fiscal con operaciones valoradas sin precio (#706)', () => {
     await runFifoEngine();
     const res = await request(app).get('/api/fiscal/2024/sin-precio');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual([{ id: recompensa, fecha: '2023-06-01T10:00:00.000Z', tipo: 'STAKING_REWARD', activos: ['BBB'] }]);
+    expect(res.body).toEqual([{ id: recompensa, fecha: '2023-06-01', tipo: 'STAKING_REWARD', activos: ['BBB'] }]);
     expect((await request(app).get('/api/fiscal/abc/sin-precio')).status).toBe(400);
   });
 

@@ -7,7 +7,7 @@ import { db } from '../../db/client';
 
 export interface OperacionSinPrecioAnio {
   id: string;
-  /** Instante de la operación, ISO 8601. */
+  /** Día de la operación en la zona de la app, AAAA-MM-DD. */
   fecha: string;
   tipo: string;
   /** Activos que se valoraron sin precio en la operación. */
@@ -27,7 +27,8 @@ export async function operacionesSinPrecioAnio(year: number, tz: string): Promis
       FROM fifo_lots o
       JOIN cadena ON o.id = cadena.origin_lot_id
     )
-    SELECT t.id, t.timestamp, t.operation_type, array_agg(s.asset ORDER BY s.asset) AS activos
+    SELECT t.id, to_char(t.timestamp AT TIME ZONE $2, 'YYYY-MM-DD') AS fecha, t.operation_type,
+           array_agg(s.asset ORDER BY s.asset) AS activos
     FROM fifo_sin_precio s
     JOIN transactions t ON t.id = s.transaction_id
     WHERE EXTRACT(YEAR FROM t.timestamp AT TIME ZONE $2) = $1
@@ -35,7 +36,7 @@ export async function operacionesSinPrecioAnio(year: number, tz: string): Promis
     GROUP BY t.id, t.timestamp, t.operation_type
     ORDER BY t.timestamp, t.id
   `, [year, tz]);
-  return rows.map((r: { id: string; timestamp: Date; operation_type: string; activos: string[] }) => ({
-    id: r.id, fecha: new Date(r.timestamp).toISOString(), tipo: r.operation_type, activos: r.activos,
+  return rows.map((r: { id: string; fecha: string; operation_type: string; activos: string[] }) => ({
+    id: r.id, fecha: r.fecha, tipo: r.operation_type, activos: r.activos,
   }));
 }
