@@ -37,8 +37,15 @@ test('la venta se importa y aparece en Historial; la fila desconocida se nombra 
   expect(r.violations).toEqual([])
 
   await page.getByRole('button', { name: 'Confirmar e importar' }).click()
-  await page.getByRole('button', { name: /Ver.*Historial/ }).click({ timeout: 30_000 })
-  await expect(page).toHaveURL(/\/history\?import=/)
+  // No se espera al final de la importación: la fase de precios consulta toda la base y, según
+  // lo que haya en ella y la red, tarda lo que quiera. Basta con que las operaciones estén guardadas.
+  await expect.poll(async () => {
+    const r = await page.request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
+    const filas = ((await r.json()) as { transactions: { operation_type: string }[] }).transactions
+    return filas.map(f => f.operation_type).sort()
+  }, { timeout: 30_000 }).toEqual(['BUY', 'SELL'])
+
+  await page.goto(`/history?buscar=${ACTIVO}`)
   const main = page.locator('main')
   await expect(main.getByText('Venta', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
   await expect(main.getByText('Compra', { exact: true }).first()).toBeVisible()
