@@ -11,11 +11,11 @@ export function fifoHelp(tx: OpLike): string[] {
   const label = opMetaOf(tx).label
   if (op === 'MARGIN_BORROW') return [
     'El préstamo de margen abre un lote al precio del día, para que el FIFO pueda usar esas unidades.',
-    'Al devolverlo, el principal se consume sin efecto fiscal. Si devuelves más de lo que te prestaron, el exceso son intereses pagados en cripto: una transmisión con su pérdida.',
+    'Al devolverlo, el principal se consume sin efecto fiscal. Si devuelves más de lo que te prestaron, el exceso son intereses pagados en cripto: una transmisión a su valor de mercado, con su ganancia o pérdida.',
   ]
   if (op === 'MARGIN_REPAY') return [
     'La devolución consume el principal del préstamo sin efecto fiscal: devuelves lo que te prestaron.',
-    `Si devuelves más, el exceso son intereses pagados en cripto: una transmisión con pérdida que sigue el FIFO. ${GLOBAL}`,
+    `Si devuelves más, el exceso son intereses pagados en cripto: una transmisión a su valor de mercado, con ganancia o pérdida, que sigue el FIFO. ${GLOBAL}`,
   ]
   if (label === 'Permuta') return [
     'Una permuta es a la vez la transmisión de lo que entregas y la adquisición de lo que recibes, al valor de mercado del momento.',

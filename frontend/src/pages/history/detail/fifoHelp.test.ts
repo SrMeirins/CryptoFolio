@@ -24,6 +24,9 @@ describe('fifoHelp (#556)', () => {
   it('margen: préstamo y devolución, con el exceso como intereses', () => {
     expect(text({ operation_type: 'MARGIN_BORROW', asset: 'AAA' })).toContain('abre un lote')
     expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('el exceso son intereses')
+    // Los intereses se transmiten a valor de mercado, no con pérdida igual al coste (#705).
+    expect(text({ operation_type: 'MARGIN_BORROW', asset: 'AAA' })).toContain('a su valor de mercado')
+    expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('a su valor de mercado')
   })
 
   it('euros e ignoradas no mueven lotes', () => {

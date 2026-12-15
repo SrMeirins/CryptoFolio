@@ -253,7 +253,8 @@ describe('FIFO global por activo (#476)', () => {
     expect(intereses).toHaveLength(1);
     expect(intereses[0].wallet_id).toBe(W.bitvavo);
     expect(intereses[0].q).toBeCloseTo(0.1, 9);
-    expect(intereses[0].gain).toBeCloseTo(-1, 6);
+    // Intereses a valor de mercado (#705): 0,1 a 100 = 10 frente a un coste de 1.
+    expect(intereses[0].gain).toBeCloseTo(9, 6);
 
     // Bitvavo conserva su unidad; Spot devuelve todo lo que tenía.
     const open = await openByWallet();
@@ -268,5 +269,75 @@ describe('FIFO global por activo (#476)', () => {
     const intereses = await fiscalOf(repay);
     expect(intereses.reduce((s, c) => s + c.q, 0)).toBeCloseTo(0.00002375, 12);
     expect((await openByWallet())[W.spot]).toBeCloseTo(0.001 - 0.00002375, 12);
+  });
+});
+
+// Intereses de margen pagados en cripto (#705): transmisión a valor de
+// mercado, igual que la misma comisión importada como FEE_EXCHANGE.
+describe('intereses de margen a valor de mercado (#705)', () => {
+  /** Ganancia total, ingresos y valoración de los consumos con efecto fiscal. */
+  async function resumen(txId: string) {
+    const { rows } = await db.query(
+      `SELECT SUM(c.gain_loss_eur)::float AS gain, SUM(c.proceeds_eur)::float AS proceeds,
+              array_agg(DISTINCT c.valoracion) AS valoraciones
+       FROM fifo_lot_consumptions c
+       WHERE c.consuming_transaction_id = $1 AND c.fiscal_event_type <> 'NONE'`, [txId]);
+    return rows[0] as { gain: number; proceeds: number; valoraciones: Array<string | null> };
+  }
+
+  async function repagoConIntereses(costeLote: number): Promise<string> {
+    await buy(W.bitvavo, '2021-01-01T00:00:00Z', 0.5, costeLote);
+    await tx({ operation_type: 'MARGIN_BORROW', timestamp: '2023-01-01T00:00:00Z', asset: 'BTC', amount: 1, wallet_id: W.spot });
+    await buy(W.spot, '2023-01-02T00:00:00Z', 0.5, 50); // unidades propias en la wallet del préstamo
+    // Repago de 1,5: el principal sale del lote del préstamo y los 0,5 de
+    // intereses, por la regla global, del lote comprado antes.
+    return tx({ operation_type: 'MARGIN_REPAY', timestamp: '2023-02-01T00:00:00Z', asset: 'BTC', amount: 1.5, wallet_id: W.spot });
+  }
+
+  it('con valor de mercado mayor que el coste, los intereses dan ganancia', async () => {
+    const repay = await repagoConIntereses(20); // 0,5 a 100 = 50 frente a 20
+    expect((await runFifoEngine()).errors).toEqual([]);
+    const r = await resumen(repay);
+    expect(r.proceeds).toBeCloseTo(50, 6);
+    expect(r.gain).toBeCloseTo(30, 6);
+  });
+
+  it('con valor de mercado menor que el coste, los intereses dan una pérdida menor que el coste', async () => {
+    const repay = await repagoConIntereses(80); // 50 frente a 80
+    expect((await runFifoEngine()).errors).toEqual([]);
+    const r = await resumen(repay);
+    expect(r.proceeds).toBeCloseTo(50, 6);
+    expect(r.gain).toBeCloseTo(-30, 6);
+  });
+
+  it('el resultado coincide con el de la misma comisión importada como FEE_EXCHANGE', async () => {
+    const repay = await repagoConIntereses(80);
+    await runFifoEngine();
+    const margen = await resumen(repay);
+
+    await db.query('DELETE FROM fifo_lot_consumptions');
+    await db.query('DELETE FROM fifo_lots');
+    await db.query('DELETE FROM transactions');
+    await buy(W.bitvavo, '2021-01-01T00:00:00Z', 0.5, 80);
+    await buy(W.spot, '2023-01-02T00:00:00Z', 0.5, 50);
+    const fee = await tx({ operation_type: 'FEE_EXCHANGE', timestamp: '2023-02-01T00:00:00Z', asset: 'BTC', amount: 0.5, wallet_id: W.spot });
+    await runFifoEngine();
+    const comision = await resumen(fee);
+
+    expect(margen.gain).toBeCloseTo(comision.gain, 6);
+    expect(margen.proceeds).toBeCloseTo(comision.proceeds, 6);
+    expect(margen.valoraciones).toEqual(comision.valoraciones);
+  });
+
+  it('marca la valoración de los intereses y no la del principal', async () => {
+    const repay = await repagoConIntereses(20);
+    await runFifoEngine();
+    const { rows } = await db.query(
+      `SELECT fiscal_event_type, valoracion FROM fifo_lot_consumptions WHERE consuming_transaction_id = $1`, [repay]);
+    const fiscales = rows.filter(r => r.fiscal_event_type !== 'NONE');
+    expect(fiscales.length).toBeGreaterThan(0);
+    // El mock solo da el precio de cierre del día: valoración «diario», como processFee.
+    expect(fiscales.every(r => r.valoracion === 'diario')).toBe(true);
+    expect(rows.filter(r => r.fiscal_event_type === 'NONE').every(r => r.valoracion === null)).toBe(true);
   });
 });

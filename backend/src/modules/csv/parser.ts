@@ -432,7 +432,7 @@ async function interpretGroup(
   }
 
   if (firstOp === 'Isolated Margin Repayment') {
-    return interpretMarginRepay(group, 'Isolated Margin Repayment — devolución de préstamo (sin impacto fiscal)');
+    return interpretMarginRepay(group, 'Isolated Margin Repayment — devolución de préstamo (el principal no tiene impacto fiscal; el exceso son intereses)');
   }
 
   if (ops.every((o) => o === 'Small Assets Exchange BNB')) {
@@ -454,7 +454,7 @@ async function interpretGroup(
   }
 
   if (firstOp === 'Margin Repayment') {
-    return interpretMarginRepay(group, 'Margin Repayment — devolución de préstamo (sin impacto fiscal)');
+    return interpretMarginRepay(group, 'Margin Repayment — devolución de préstamo (el principal no tiene impacto fiscal; el exceso son intereses)');
   }
 
   if (firstOp === 'Cross Margin Liquidation - Small Assets Takeover') {
@@ -462,7 +462,7 @@ async function interpretGroup(
   }
 
   if (firstOp === 'Cross Margin Liquidation - Repayment') {
-    return interpretMarginRepay(group, 'Liquidación forzosa de margen — devolución de préstamo (sin impacto fiscal)');
+    return interpretMarginRepay(group, 'Liquidación forzosa de margen — devolución de préstamo (el principal no tiene impacto fiscal; el exceso son intereses)');
   }
 
   // Bloqueos/desbloqueos de staking, launchpool y simple-earn
