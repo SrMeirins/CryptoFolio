@@ -5,6 +5,8 @@
 -- Reversión: migrations/down/035_fifo_sin_precio.sql
 CREATE TABLE IF NOT EXISTS fifo_sin_precio (
   transaction_id UUID NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-  asset          TEXT NOT NULL CHECK (char_length(asset) <= 32),
+  -- El mismo límite que la entrada de la API (MAX_LENGTH_SHORT): un activo
+  -- más largo rompería el recálculo entero.
+  asset          TEXT NOT NULL CHECK (char_length(asset) <= 100),
   PRIMARY KEY (transaction_id, asset)
 );

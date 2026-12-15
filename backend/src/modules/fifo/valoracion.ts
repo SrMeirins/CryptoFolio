@@ -35,7 +35,8 @@ export interface LadoPermuta { asset: string; cantidad: number; precio: number }
 export interface Valoracion {
   /** Valor con el que se transmite lo entregado y se adquiere lo recibido. */
   valor: number;
-  criterio: CriterioValor;
+  /** null sin precio de ningún lado (#706): no se marca cómo se valoró. */
+  criterio: CriterioValor | null;
   valorEntregado: number;
   valorRecibido: number;
 }
@@ -68,13 +69,15 @@ export interface OperacionValorada { id: string; timestamp: Date }
  */
 export async function precioTransmision(
   asset: string, tx: OperacionValorada, result: FifoRunResult,
-): Promise<{ precio: number; diario: boolean }> {
+): Promise<{ precio: number; diario: boolean; criterio: CriterioValor | null }> {
   const p = await getPrecioMomentoEur(asset, tx.timestamp);
   if (!p) {
     anotarSinPrecio(result, tx, asset);
-    return { precio: 0, diario: false };
+    // Sin criterio: la valoración no fue ni del momento ni del día.
+    return { precio: 0, diario: false, criterio: null };
   }
-  return { precio: p.precio, diario: p.fuente === '1d' };
+  const diario = p.fuente === '1d';
+  return { precio: p.precio, diario, criterio: diario ? 'diario' : 'momento' };
 }
 
 /**
@@ -90,6 +93,7 @@ export async function valorarPermutaEnMomento(
   if (!pe && !pr) {
     anotarSinPrecio(result, tx, entregado.asset);
     anotarSinPrecio(result, tx, recibido.asset);
+    return { valor: 0, criterio: null, valorEntregado: 0, valorRecibido: 0 };
   }
   return valorarPermuta(
     { ...entregado, precio: pe?.precio ?? 0 }, { ...recibido, precio: pr?.precio ?? 0 },
@@ -103,9 +107,11 @@ export async function valorarPermutaEnMomento(
  * valoró (#599): para mostrarlo en el detalle de la operación.
  */
 export async function marcarValoracion(
-  client: PoolClient, txId: string, asset: string, criterio: CriterioValor,
+  client: PoolClient, txId: string, asset: string, criterio: CriterioValor | null,
   valores?: { valorEntregado: number; valorRecibido: number },
 ): Promise<void> {
+  // Sin precio (#706) no hay criterio que mostrar: el aviso es el de precio no disponible.
+  if (criterio === null) return;
   await client.query(
     `UPDATE fifo_lot_consumptions c
      SET valoracion = $3, valor_entregado_eur = $4, valor_recibido_eur = $5

@@ -116,6 +116,26 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     expect(price).toBeCloseTo(10, 5); // 11 USDT / 1.1 USDT-por-EUR = 10 EUR
   });
 
+  it('par en BTC con BTC sin precio por un fallo temporal: no guarda el «sin precio» del activo (#706)', async () => {
+    const inserts: unknown[][] = [];
+    queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (/^INSERT INTO price_cache/.test(sql)) inserts.push(params ?? []);
+      return { rows: [] };
+    });
+    getOrDetectPairInfoMock.mockImplementation(async (s: string) =>
+      s === 'BTC' ? pairInfo({ binanceEurPair: 'BTCEUR' }) : pairInfo({ binanceBtcPair: 'XYZBTC' }));
+    searchAndSaveCoinGeckoIdMock.mockResolvedValue(null);
+    getCoinGeckoHistoricalPriceMock.mockResolvedValue(null);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('symbol=XYZBTC')) return klineResponse('0.001');
+      // BTC bloqueado (HTTP 451): fallo temporal, no falta de datos.
+      return { ok: false, status: 451, json: async () => ({ msg: 'restricted location' }) };
+    }));
+
+    expect(await bin.getHistoricalPriceEur('XYZ', new Date('2024-01-15'))).toBeNull();
+    expect(inserts.filter(i => i[0] === 'XYZ')).toEqual([]);
+  });
+
   it('sin ningún par de Binance disponible, cae a CoinGecko', async () => {
     queryMock.mockResolvedValue({ rows: [] });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo());

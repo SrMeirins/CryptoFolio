@@ -42,19 +42,21 @@ beforeEach(async () => {
   await db.query('DELETE FROM fifo_lots');
   await db.query('DELETE FROM fifo_shortfalls');
   await db.query('DELETE FROM fifo_sin_precio');
+  await db.query('UPDATE transactions SET linked_tx_id = NULL');
   await db.query('DELETE FROM transactions');
 });
 
 async function tx(d: {
   operation_type: string; timestamp: string; asset: string; amount: number;
   cost_asset?: string | null; cost_amount?: number | null; fee_asset?: string | null; fee_amount?: number | null;
+  linked_tx_id?: string | null;
 }): Promise<string> {
   const id = randomUUID();
   await db.query(
-    `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, fee_asset, fee_amount, wallet_id)
-     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10)`,
+    `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, fee_asset, fee_amount, wallet_id, linked_tx_id)
+     VALUES ($1, $2::operation_type, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11)`,
     [id, d.operation_type, d.timestamp, d.asset, d.amount, d.cost_asset ?? null, d.cost_amount ?? null,
-     d.fee_asset ?? null, d.fee_amount ?? null, walletId],
+     d.fee_asset ?? null, d.fee_amount ?? null, walletId, d.linked_tx_id ?? null],
   );
   return id;
 }
@@ -133,6 +135,64 @@ describe('motor FIFO con precios no disponibles (#706)', () => {
     estado.sinPrecio.add('BNB');
     const r = await runFifoEngine();
     expect(r.operacionesSinPrecio).toEqual([{ txId: compra, asset: 'BNB', fecha: '2024-02-10' }]);
+  });
+});
+
+describe('cada camino del motor sin precio (#706)', () => {
+  it('compra sin contrapartida ni precio: lote a coste 0 y anotada', async () => {
+    const compra = await tx({ operation_type: 'BUY', timestamp: '2024-02-10T10:00:00Z', asset: 'AAA', amount: 3 });
+    estado.hayPrecio = false;
+    const r = await runFifoEngine();
+    expect(r.operacionesSinPrecio).toEqual([{ txId: compra, asset: 'AAA', fecha: '2024-02-10' }]);
+    expect(Number((await db.query(`SELECT cost_basis_eur FROM fifo_lots WHERE asset = 'AAA'`)).rows[0].cost_basis_eur)).toBe(0);
+  });
+
+  it('lote sintético sin precio: a coste 0 y anotado por el activo entregado', async () => {
+    // Se paga con AAA sin compras previas: lote sintético de AAA. NUEVO sí tiene precio y valora la permuta.
+    const permuta = await tx({ operation_type: 'BUY', timestamp: '2024-02-10T10:00:00Z', asset: 'NUEVO', amount: 50, cost_asset: 'AAA', cost_amount: 5 });
+    estado.sinPrecio.add('AAA');
+    const r = await runFifoEngine();
+    expect(r.operacionesSinPrecio).toEqual([{ txId: permuta, asset: 'AAA', fecha: '2024-02-10' }]);
+    const sintetico = await db.query(`SELECT cost_basis_eur FROM fifo_lots WHERE asset = 'AAA'`);
+    expect(Number(sintetico.rows[0].cost_basis_eur)).toBe(0);
+  });
+
+  it('comisión enlazada sin precio: la orden queda anotada por el activo de la comisión', async () => {
+    await tx({ operation_type: 'BUY', timestamp: '2024-01-10T10:00:00Z', asset: 'BNB', amount: 1, cost_asset: 'EUR', cost_amount: 300 });
+    const orden = await tx({ operation_type: 'BUY', timestamp: '2024-02-10T10:00:00Z', asset: 'AAA', amount: 1, cost_asset: 'EUR', cost_amount: 100 });
+    const comision = await tx({ operation_type: 'FEE_EXCHANGE', timestamp: '2024-02-10T10:00:00Z', asset: 'BNB', amount: 0.01, linked_tx_id: orden });
+    estado.sinPrecio.add('BNB');
+    const r = await runFifoEngine();
+    expect(r.operacionesSinPrecio.map(o => [o.txId, o.asset]).sort()).toEqual([[comision, 'BNB'], [orden, 'BNB']].sort());
+  });
+
+  it('un activo con un símbolo largo (hasta 100 caracteres, como la API) no rompe el recálculo', async () => {
+    const largo = 'L'.repeat(100);
+    const recompensa = await tx({ operation_type: 'STAKING_REWARD', timestamp: '2024-02-01T10:00:00Z', asset: largo, amount: 1 });
+    estado.hayPrecio = false;
+    const r = await runFifoEngine();
+    expect(r.operacionesSinPrecio).toEqual([{ txId: recompensa, asset: largo, fecha: '2024-02-01' }]);
+    expect(await guardadas()).toEqual([{ transaction_id: recompensa, asset: largo }]);
+  });
+
+  it('el día del aviso es el de la zona de la app, como en Fiscal', async () => {
+    // 23:30 UTC del 29 de febrero es ya 1 de marzo en Madrid.
+    await tx({ operation_type: 'BUY', timestamp: '2024-01-10T10:00:00Z', asset: 'AAA', amount: 10, cost_asset: 'EUR', cost_amount: 500 });
+    await tx({ operation_type: 'GIFT_SENT', timestamp: '2024-02-29T23:30:00Z', asset: 'AAA', amount: 1 });
+    estado.hayPrecio = false;
+    const r = await runFifoEngine();
+    expect(r.operacionesSinPrecio.map(o => o.fecha)).toEqual(['2024-03-01']);
+    expect(r.warnings[0]).toContain('2024-03-01');
+  });
+
+  it('sin precio no se marca cómo se valoró la transmisión', async () => {
+    await historial();
+    estado.hayPrecio = false;
+    await runFifoEngine();
+    const marcas = await db.query(
+      `SELECT c.valoracion FROM fifo_lot_consumptions c JOIN fifo_lots l ON l.id = c.lot_id
+       WHERE l.asset = 'AAA' AND c.fiscal_event_type <> 'NONE'`);
+    expect(marcas.rows.map((x: { valoracion: string | null }) => x.valoracion)).toEqual([null]);
   });
 });
 

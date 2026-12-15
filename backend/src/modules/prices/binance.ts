@@ -202,15 +202,15 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
       : Promise.reject(new Error('no pair')),
     info.binanceUsdtPair
       ? Promise.all([fetchKlinePrice(info.binanceUsdtPair, date), getHistoricalUsdtEur(date)])
-          .then(([p, u]) => p * (u ?? 0))
+          .then(([p, u]) => p * conversion(u, 'USDT'))
       : Promise.reject(new Error('no pair')),
     info.binanceBtcPair
       ? Promise.all([fetchKlinePrice(info.binanceBtcPair, date), getHistoricalPriceEur('BTC', date)])
-          .then(([p, b]) => p * (b ?? 0))
+          .then(([p, b]) => p * conversion(b, 'BTC'))
       : Promise.reject(new Error('no pair')),
     info.binanceEthPair
       ? Promise.all([fetchKlinePrice(info.binanceEthPair, date), getHistoricalPriceEur('ETH', date)])
-          .then(([p, e]) => p * (e ?? 0))
+          .then(([p, e]) => p * conversion(e, 'ETH'))
       : Promise.reject(new Error('no pair')),
   ]);
 
@@ -275,6 +275,16 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
   transientMisses.delete(key);
   await cachePrice(symbol, priceEur, dateStr, fuente);
   return priceEur;
+}
+
+/**
+ * Precio en EUR de la cotización intermedia (USDT, BTC o ETH) de un par. Sin
+ * él (#706), el par falla con un error no definitivo: puede ser un fallo de
+ * red de esa cotización, y un 0 dejaría guardado el «sin precio» del activo.
+ */
+function conversion(precio: number | null, cotizacion: string): number {
+  if (precio === null || !(precio > 0)) throw new Error(`Sin conversión de ${cotizacion} a EUR`);
+  return precio;
 }
 
 async function getHistoricalUsdtEur(date: Date): Promise<number | null> {

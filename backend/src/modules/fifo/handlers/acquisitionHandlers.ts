@@ -53,7 +53,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
       const fee = await precioTransmision(tx.fee_asset, tx, result);
       feeEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeEur, tx.timestamp, result, client);
-      await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
+      await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
       costBasisEur += feeEur;
     }
   }

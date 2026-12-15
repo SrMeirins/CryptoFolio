@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import type { FifoRunResult } from './constants';
 import { fechaLegible } from './comisionMayor';
+import { localDate } from '../time/localTime';
 
 // Operaciones valoradas sin precio (#706). Cuando falta el precio de mercado de
 // un activo (ninguna fuente lo tiene o falló la red), las funciones de precio
@@ -11,7 +12,7 @@ import { fechaLegible } from './comisionMayor';
 export interface OperacionSinPrecio {
   txId: string;
   asset: string;
-  /** Día de la operación, YYYY-MM-DD (UTC). */
+  /** Día de la operación en la zona de la app, YYYY-MM-DD (la de Fiscal). */
   fecha: string;
 }
 
@@ -34,8 +35,14 @@ export function textoSinPrecio(o: Omit<OperacionSinPrecio, 'txId'>): string {
 
 // Operación y activo ya anotados en cada ejecución, sin recorrer la lista.
 const anotadas = new WeakMap<FifoRunResult, Set<string>>();
+// Instante de cada anotación: el día se fija al cerrar, con la zona de la app.
+const instantes = new WeakMap<OperacionSinPrecio, Date>();
 
-/** Anota que la operación valoró `asset` sin precio (una vez por operación y activo). */
+/**
+ * Anota que la operación valoró `asset` sin precio (una vez por operación y
+ * activo). La fecha provisional es la UTC; `cerrarSinPrecio` la pasa a la zona
+ * de la app y escribe los avisos.
+ */
 export function anotarSinPrecio(result: FifoRunResult, tx: { id: string; timestamp: Date }, asset: string): void {
   let vistas = anotadas.get(result);
   if (!vistas) { vistas = new Set(); anotadas.set(result, vistas); }
@@ -43,8 +50,17 @@ export function anotarSinPrecio(result: FifoRunResult, tx: { id: string; timesta
   if (vistas.has(clave)) return;
   vistas.add(clave);
   const o = { txId: tx.id, asset, fecha: tx.timestamp.toISOString().slice(0, 10) };
+  instantes.set(o, tx.timestamp);
   result.operacionesSinPrecio.push(o);
-  result.warnings.push(avisoSinPrecio(o));
+}
+
+/** Al terminar el recálculo: el día de cada operación en la zona de la app y su aviso en `warnings`. */
+export function cerrarSinPrecio(result: FifoRunResult, tz: string): void {
+  for (const o of result.operacionesSinPrecio) {
+    const instante = instantes.get(o);
+    if (instante) o.fecha = localDate(tz, instante);
+    result.warnings.push(avisoSinPrecio(o));
+  }
 }
 
 /** El precio, o 0 anotando la operación si no lo hay. */

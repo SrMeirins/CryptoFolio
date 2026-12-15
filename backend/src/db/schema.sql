@@ -447,7 +447,9 @@ CREATE INDEX idx_fifo_shortfalls_asset ON fifo_shortfalls(asset);
 -- valoradas a 0 €. Se vacía y se rehace en cada ejecución del motor.
 CREATE TABLE fifo_sin_precio (
   transaction_id UUID NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
-  asset          TEXT NOT NULL CHECK (char_length(asset) <= 32),
+  -- El mismo límite que la entrada de la API (MAX_LENGTH_SHORT): un activo
+  -- más largo rompería el recálculo entero.
+  asset          TEXT NOT NULL CHECK (char_length(asset) <= 100),
   PRIMARY KEY (transaction_id, asset)
 );
 

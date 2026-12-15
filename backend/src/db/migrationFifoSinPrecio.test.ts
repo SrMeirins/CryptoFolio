@@ -33,7 +33,8 @@ describe('migración 035_fifo_sin_precio', () => {
     await pool.query(up);
     await insert('SINT');
     await expect(insert('SINT')).rejects.toThrow();
-    await expect(insert('X'.repeat(33))).rejects.toThrow();
+    await insert('X'.repeat(100));
+    await expect(insert('X'.repeat(101))).rejects.toThrow();
   });
 
   it('borrar la transacción borra su marca', async () => {

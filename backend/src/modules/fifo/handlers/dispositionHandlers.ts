@@ -29,7 +29,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
           const fee = await precioTransmision(tx.fee_asset, tx, result);
           const feeProceedsEur = tx.fee_amount * fee.precio;
           await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
-          await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
+          await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
           costBasisEur += feeProceedsEur;
           feeEur = feeProceedsEur;
         }
@@ -65,7 +65,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
   } else {
     const p = await precioTransmision(tx.asset, tx, result);
     proceedsEur = tx.amount * p.precio;
-    valoracion = { criterio: p.diario ? 'diario' : 'momento' };
+    valoracion = { criterio: p.criterio };
   }
 
   // Comisiones pagadas en un activo que no es del par (#543).
@@ -85,7 +85,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
       const fee = await precioTransmision(tx.fee_asset, tx, result);
       const feeProceedsEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
-      await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
+      await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
       gastosAparteEur += feeProceedsEur;
     }
   }
@@ -172,7 +172,7 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
   if (interest > 0) {
     const precio = await precioTransmision(tx.asset, tx, result);
     await consumeLots(tx.id, tx.asset, tx.wallet_id, interest, interest * precio.precio, tx.timestamp, result, client);
-    await marcarValoracion(client, tx.id, tx.asset, precio.diario ? 'diario' : 'momento');
+    await marcarValoracion(client, tx.id, tx.asset, precio.criterio);
   }
 }
 
@@ -211,7 +211,7 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
       const fee = await precioTransmision(tx.asset, tx, result);
       const feeProceedsEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
-      await marcarValoracion(client, tx.id, tx.asset, fee.diario ? 'diario' : 'momento');
+      await marcarValoracion(client, tx.id, tx.asset, fee.criterio);
     }
   } else if (tx.fee_asset && tx.fee_amount && !FIAT_NO_LOT.has(tx.fee_asset)) {
     // Comisión en otro activo, de una transferencia interna (#679) o de una
@@ -219,7 +219,7 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
     // processFee, con cualquier criterio.
     const fee = await precioTransmision(tx.fee_asset, tx, result);
     await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, tx.fee_amount * fee.precio, tx.timestamp, result, client);
-    await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
+    await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
   }
 
   // Traslado sin efecto fiscal: el lote conserva su fecha de adquisición (#174, #476).
@@ -253,5 +253,5 @@ export async function processFee(tx: Transaction, result: FifoRunResult, client:
   const proceedsEur = feeAmount * precio.precio;
 
   await consumeLots(tx.id, feeAsset, tx.wallet_id, feeAmount, proceedsEur, tx.timestamp, result, client);
-  await marcarValoracion(client, tx.id, feeAsset, precio.diario ? 'diario' : 'momento');
+  await marcarValoracion(client, tx.id, feeAsset, precio.criterio);
 }
