@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { readProgressStream } from '../pages/import/importStream'
 import type { ComisionMayor } from '../api/portfolio'
+import { invalidateFifoResultQueries } from '../utils/queryInvalidation'
 
 // Re-ejecutar el FIFO desde Datos con progreso (#454): lee el stream de
 // POST /api/fifo/run/stream y guarda el avance y el resumen antes y después.
@@ -49,12 +50,7 @@ export function useRunFifoStream() {
     } catch {
       poner({ status: 'error', message: 'No se pudo recalcular el FIFO' })
     } finally {
-      await queryClient.invalidateQueries({ queryKey: ['fifo-lots'] })
-      await queryClient.invalidateQueries({ queryKey: ['fiscal-summary'] })
-      await queryClient.invalidateQueries({ queryKey: ['settings-stats'] })
-      // Desglose del resultado total e ingresos de Portfolio (#527).
-      await queryClient.invalidateQueries({ queryKey: ['realized-by-asset'] })
-      await queryClient.invalidateQueries({ queryKey: ['income-by-asset'] })
+      await invalidateFifoResultQueries(queryClient)
     }
     return actual
   }

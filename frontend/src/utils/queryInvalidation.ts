@@ -14,7 +14,24 @@ const TRANSACTION_AFFECTED_KEYS = [
   'pnl-preparacion',
   // El recuento por wallet bloquea su botón de borrar en Ajustes (#711).
   'wallet-summary',
+  // Resumen de Fiscal por ejercicio y su aviso de operaciones sin precio (#706).
+  'fiscal-summary-detail', 'fiscal-sin-precio',
 ] as const
+
+// Lo que cambia al recalcular el FIFO sin tocar transacciones (#706): antes los
+// dos hooks del recálculo invalidaban 'fiscal-summary', que no es la clave del
+// resumen de Fiscal ('fiscal-summary-detail'), y el aviso de operaciones sin
+// precio quedaba desactualizado.
+const FIFO_RESULT_KEYS = [
+  'fifo-lots', 'fiscal-summary', 'fiscal-summary-detail', 'fiscal-sin-precio', 'settings-stats',
+  // Desglose del resultado total e ingresos de Portfolio (#527).
+  'realized-by-asset', 'income-by-asset',
+] as const
+
+/** Invalida las queries que dependen del resultado del FIFO, tras recalcularlo. */
+export async function invalidateFifoResultQueries(queryClient: QueryClient): Promise<void> {
+  await Promise.all(FIFO_RESULT_KEYS.map(key => queryClient.invalidateQueries({ queryKey: [key] })))
+}
 
 /**
  * Invalida las queries afectadas por un cambio en transacciones.

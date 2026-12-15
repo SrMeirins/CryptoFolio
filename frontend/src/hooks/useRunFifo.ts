@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { portfolioApi, type ComisionMayor } from '../api/portfolio'
 import { formatEur } from '../utils/format'
+import { invalidateFifoResultQueries } from '../utils/queryInvalidation'
 
 /**
  * Recalcula el motor FIFO. Antes esta acción estaba reimplementada por
@@ -27,12 +28,7 @@ export function useRunFifo() {
       const data = await portfolioApi.runFifo()
       setComisionesMayores(data.comisionesMayores ?? [])
       setResult(`${data.lotsCreated} lotes creados, ${data.lotsConsumed} consumos procesados (G/P neto ${formatEur(data.totalGainEur + data.totalLossEur)})`)
-      queryClient.invalidateQueries({ queryKey: ['fifo-lots'] })
-      queryClient.invalidateQueries({ queryKey: ['fiscal-summary'] })
-      queryClient.invalidateQueries({ queryKey: ['settings-stats'] })
-      // Desglose del resultado total e ingresos de Portfolio (#527).
-      queryClient.invalidateQueries({ queryKey: ['realized-by-asset'] })
-      queryClient.invalidateQueries({ queryKey: ['income-by-asset'] })
+      void invalidateFifoResultQueries(queryClient)
     } catch (e) {
       setResult(`Error: ${(e as Error).message}`)
     } finally {
