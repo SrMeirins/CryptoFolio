@@ -1,7 +1,7 @@
 import type { ManualTxPreview, OperationType } from '../../api/portfolio'
 import { formatAmount, formatEur, formatEurSigned } from '../../utils/format'
 import { campoDeSalida } from './tiposOperacion'
-import { textoComisionMayor } from '../comisionMayor/comisionMayor'
+import { textoComisionMayor, textoSinPrecio } from '../comisionMayor/comisionMayor'
 
 // Resumen en vivo del paso 2 de «Nueva operación» (#551): qué cambia en la
 // cartera y qué efecto fiscal tiene, a partir de lo escrito y de la simulación
@@ -261,5 +261,7 @@ export function construirResumen({ tipo, campos, preview, calculando, saldo, nom
   if (avisoComision) avisos.push(avisoComision)
   // Comisión mayor que lo cobrado (#704): el importe va con su aviso.
   for (const c of efecto?.comisionesMayores ?? []) avisos.push(textoComisionMayor(c))
+  // Sin precio de mercado (#706): se valora a 0 € y se avisa.
+  for (const o of efecto?.sinPrecio ?? []) avisos.push(textoSinPrecio(o))
   return { cartera: lineas, fiscal: efectoFiscal(tipo, campos, preview, calculando), avisos }
 }

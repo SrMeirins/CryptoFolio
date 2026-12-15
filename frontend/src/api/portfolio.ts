@@ -7,7 +7,7 @@ import type { Currency } from '../utils/format'
 // para el resto de tipos de esta API.
 import type {
   FiscalSummary, FiscalEvent, RendimientoEvent, Modelo721, CustodiaWallet721, Regla721, DatosEntidad721,
-  YearOverview, Carryforward, BreakdownItem, MonthlyData,
+  YearOverview, Carryforward, BreakdownItem, MonthlyData, OperacionSinPrecio,
 } from '../pages/fiscal/types'
 
 // Resultado del motor FIFO (backend/src/modules/fifo/engine.ts). Lo devuelven
@@ -373,6 +373,8 @@ export interface EfectoSimulado {
   errores: string[]
   /** Comisión mayor que lo cobrado (#704); el texto llega ya en `warnings` de la vista previa. */
   comisionesMayores?: ComisionMayor[]
+  /** Activos valorados sin precio de mercado (#706), a 0 €; el texto llega también en `warnings`. */
+  sinPrecio?: { asset: string; fecha: string }[]
 }
 
 /** Operación cuya comisión superó lo cobrado (#704): activo, día (YYYY-MM-DD) y exceso. */
@@ -1122,6 +1124,8 @@ export const portfolioApi = {
   getFiscalOverview: () => api.get<YearOverview[]>('/fiscal/overview'),
   getFiscalCarryforward: () => api.get<Carryforward>('/fiscal/carryforward'),
   getFiscalSummaryDetail: (year: number) => api.get<FiscalSummary>(`/fiscal/${year}/summary`),
+  /** Operaciones del ejercicio valoradas sin precio (#706). */
+  getFiscalSinPrecio: (year: number) => api.get<OperacionSinPrecio[]>(`/fiscal/${year}/sin-precio`),
   getFiscalEvents: (year: number) =>
     api.get<{ fiscalEvents: FiscalEvent[]; rendimientos: RendimientoEvent[] }>(`/fiscal/${year}/events`),
   getFiscalModelo721: (year: number) => api.get<Modelo721>(`/fiscal/${year}/modelo721`),

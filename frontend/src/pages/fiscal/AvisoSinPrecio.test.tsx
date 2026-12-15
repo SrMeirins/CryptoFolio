@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { AvisoSinPrecio, ListaSinPrecio } from './AvisoSinPrecio'
+import { MAX_SIN_PRECIO, tituloSinPrecio } from './sinPrecio'
+import type { OperacionSinPrecio } from './types'
+
+// Aviso de operaciones valoradas sin precio en Fiscal (#706). Datos sintéticos.
+const render = (total: number) => renderToStaticMarkup(
+  <QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter><AvisoSinPrecio year={2024} total={total} /></MemoryRouter>
+  </QueryClientProvider>,
+)
+const op = (i: number): OperacionSinPrecio => ({ id: `id-${i}`, fecha: '2024-02-01', tipo: 'STAKING_REWARD', activos: ['BBB'] })
+
+describe('AvisoSinPrecio (#706)', () => {
+  it('con operaciones sin precio aparece el aviso con el recuento, sin bloquear nada', () => {
+    const html = render(3)
+    expect(html).toContain('data-notice="aviso"')
+    expect(html).toContain('3 operaciones valoradas a 0 € por falta de precio')
+    expect(html).toContain('las cifras de 2024 son provisionales')
+    expect(html).toContain('Ver las operaciones')
+    expect(html).toContain('aria-expanded="false"')
+  })
+
+  it('con 0 no aparece', () => {
+    expect(render(0)).toBe('')
+  })
+
+  it('el título va en singular con una operación', () => {
+    expect(tituloSinPrecio(1)).toBe('1 operación valorada a 0 € por falta de precio')
+    expect(tituloSinPrecio(1200)).toBe('1.200 operaciones valoradas a 0 € por falta de precio')
+  })
+
+  it('cada operación enlaza a su fila de Historial, con fecha, tipo y activo', () => {
+    const html = renderToStaticMarkup(<MemoryRouter><ListaSinPrecio operaciones={[op(1)]} /></MemoryRouter>)
+    expect(html).toContain('href="/history?tx=id-1"')
+    expect(html).toContain('aria-label="Ver en Historial: Staking de BBB del 1 feb 2024"')
+  })
+
+  it(`a partir de ${MAX_SIN_PRECIO}, el resto en un recuento`, () => {
+    const html = renderToStaticMarkup(<MemoryRouter><ListaSinPrecio operaciones={Array.from({ length: MAX_SIN_PRECIO + 2 }, (_, i) => op(i))} /></MemoryRouter>)
+    expect(html.match(/<li>/g)).toHaveLength(MAX_SIN_PRECIO)
+    expect(html).toContain('Y 2 más.')
+  })
+})

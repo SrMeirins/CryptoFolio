@@ -24,6 +24,12 @@ describe('construirResumen: efecto en la cartera', () => {
     expect(r.avisos).toHaveLength(1)
     expect(r.avisos[0]).toMatch(/^DUST, 3 sept 2024: la comisión supera lo cobrado en 1\.234,50\s€\. La operación queda sin valor de transmisión/)
   })
+  it('un activo sin precio de mercado añade su aviso al resumen (#706)', () => {
+    const efecto = { gananciaPerdidaEur: -100, ingresosEur: 0, costeEur: 100, consumos: [], lotesNuevos: [], faltantes: [], errores: [],
+      sinPrecio: [{ asset: 'BBB', fecha: '2024-02-01' }] }
+    const r = construirResumen({ tipo: VENTA, campos: { asset: 'BBB', amount: 1, cost_amount: 0 }, preview: preview({ efecto }), calculando: false, saldo: null })
+    expect(r.avisos).toEqual(['BBB, 1 feb 2024: no hay precio de mercado y se ha valorado a 0 €. Vuelve a calcular cuando haya conexión o indica el precio en la operación.'])
+  })
   it('si se vende más de lo que hay no muestra saldo negativo, y el aviso va junto al campo (#551)', () => {
     const r = construirResumen({ tipo: VENTA, campos: { asset: 'BTC', amount: 3 }, preview: null, calculando: false, saldo: 2 })
     expect(r.avisos).toEqual([])

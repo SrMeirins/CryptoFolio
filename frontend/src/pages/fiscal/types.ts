@@ -19,6 +19,17 @@ export interface FiscalSummary {
   /** Activos sin precio ahora: el valor es un mínimo (#267). */
   preciosPendientes: string[]
   valorIncompleto: boolean
+  /** Operaciones que afectan al ejercicio valoradas a 0 € por falta de precio (#706). */
+  operacionesSinPrecio?: number
+}
+
+/** Operación valorada sin precio de mercado (#706), del detalle del aviso de Fiscal. */
+export interface OperacionSinPrecio {
+  id: string
+  /** Día en la zona de la app (AAAA-MM-DD). */
+  fecha: string
+  tipo: string
+  activos: string[]
 }
 
 export type CanalOperacion = 'orden' | 'convert' | 'saldos' | 'liquidacion'

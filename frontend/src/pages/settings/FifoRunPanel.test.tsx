@@ -8,7 +8,7 @@ import type { FifoRunState } from '../../hooks/useRunFifoStream'
 const renderToStaticMarkup = (el: ReactElement) => renderSinRouter(<MemoryRouter>{el}</MemoryRouter>)
 
 // Resumen del recálculo en Ajustes: comisión mayor que lo cobrado (#704). Datos sintéticos.
-const sum = { lots: 1, openLots: 1, consumptions: 1, shortfalls: 0, netGainEur: 0 }
+const sum = { lots: 1, openLots: 1, consumptions: 1, shortfalls: 0, sinPrecio: 0, netGainEur: 0 }
 const hecho = (comisionesMayores: { asset: string; fecha: string; excesoEur: number }[]): FifoRunState =>
   ({ status: 'done', before: sum, after: sum, diff: { ...sum, lots: 0, openLots: 0, consumptions: 0 }, errors: 0, warnings: comisionesMayores.length, comisionesMayores })
 
@@ -30,5 +30,13 @@ describe('FifoRunPanel: comisión mayor que lo cobrado (#704)', () => {
 
   it('sin comisiones mayores, no aparece', () => {
     expect(renderToStaticMarkup(<FifoRunPanel state={hecho([])} />)).not.toContain('Comisión mayor')
+  })
+})
+
+describe('FifoRunPanel: operaciones sin precio (#706)', () => {
+  it('el recuento de operaciones valoradas sin precio va en la tabla antes y después', () => {
+    const despues = { ...sum, sinPrecio: 3 }
+    const html = renderToStaticMarkup(<FifoRunPanel state={{ status: 'done', before: sum, after: despues, diff: { ...sum, lots: 0, openLots: 0, consumptions: 0, sinPrecio: 3 }, errors: 0, warnings: 3, comisionesMayores: [] }} />)
+    expect(html).toMatch(/data-fifo="sinPrecio".*?Sin precio.*?>0<.*?>3<.*?>\+3</s)
   })
 })

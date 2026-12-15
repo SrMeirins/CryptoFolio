@@ -6,7 +6,8 @@ import type { ComisionMayor } from '../api/portfolio'
 // Re-ejecutar el FIFO desde Datos con progreso (#454): lee el stream de
 // POST /api/fifo/run/stream y guarda el avance y el resumen antes y después.
 
-export interface FifoSummary { lots: number; openLots: number; consumptions: number; shortfalls: number; netGainEur: number }
+/** `sinPrecio`: operaciones valoradas a 0 € por falta de precio (#706). */
+export interface FifoSummary { lots: number; openLots: number; consumptions: number; shortfalls: number; sinPrecio: number; netGainEur: number }
 
 export type FifoStreamEvent =
   | { phase: 'precios' }

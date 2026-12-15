@@ -10,6 +10,8 @@ const ROWS: ReadonlyArray<{ key: keyof FifoSummary; label: string; money?: boole
   { key: 'openLots', label: 'Lotes abiertos' },
   { key: 'consumptions', label: 'Consumos' },
   { key: 'shortfalls', label: 'Faltantes' },
+  // Operaciones valoradas a 0 € por falta de precio (#706).
+  { key: 'sinPrecio', label: 'Sin precio' },
   { key: 'netGainEur', label: 'Plusvalía neta', money: true },
 ]
 

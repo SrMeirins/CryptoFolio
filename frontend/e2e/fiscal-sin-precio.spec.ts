@@ -1,0 +1,53 @@
+import { expect, test } from './base'
+
+// Operaciones valoradas sin precio (#706): Fiscal avisa con el recuento y, a
+// petición, lista las operaciones enlazadas a su fila de Historial. Recuento y
+// detalle sintéticos servidos con page.route: no depende de los datos del
+// backend. Solo lectura: se bloquea cualquier petición que no sea GET.
+
+const ANIO = 2025
+const OPERACIONES = [
+  { id: '00000000-0000-4000-8000-000000000706', fecha: '2025-02-01', tipo: 'STAKING_REWARD', activos: ['BBB'] },
+  { id: '00000000-0000-4000-8000-000000000707', fecha: '2025-03-15', tipo: 'GIFT_SENT', activos: ['AAA'] },
+]
+
+async function simular(page: import('@playwright/test').Page, total: number) {
+  await page.route('**/api/**', r => (r.request().method() === 'GET' ? r.continue() : r.abort()))
+  await page.route('**/api/fiscal/years', r => r.fulfill({ json: [ANIO] }))
+  await page.route(`**/api/fiscal/${ANIO}/summary`, async r => {
+    const real = await r.fetch()
+    r.fulfill({ response: real, json: { ...(await real.json()), operacionesSinPrecio: total } })
+  })
+  await page.route(`**/api/fiscal/${ANIO}/sin-precio`, r => r.fulfill({ json: total ? OPERACIONES : [] }))
+}
+
+test('el aviso da el recuento y enlaza cada operación a Historial', async ({ page }) => {
+  await simular(page, 2)
+  await page.goto(`/fiscal?anio=${ANIO}`)
+
+  const aviso = page.locator('[data-notice="aviso"]').filter({ hasText: '2 operaciones valoradas a 0 € por falta de precio' })
+  await expect(aviso).toBeVisible({ timeout: 15_000 })
+  await expect(aviso).toContainText(`las cifras de ${ANIO} son provisionales`)
+
+  const boton = aviso.getByRole('button', { name: 'Ver las operaciones' })
+  await expect(boton).toHaveAttribute('aria-expanded', 'false')
+  await boton.click()
+  await expect(aviso.getByRole('button', { name: 'Ocultar las operaciones' })).toHaveAttribute('aria-expanded', 'true')
+  const lista = aviso.getByRole('list', { name: 'Operaciones valoradas sin precio' })
+  await expect(lista.getByRole('link')).toHaveCount(2)
+  const enlace = lista.getByRole('link', { name: 'Ver en Historial: Staking de BBB del 1 feb 2025' })
+  await expect(enlace).toHaveAttribute('href', `/history?tx=${OPERACIONES[0].id}`)
+
+  // Sigue en Operaciones: el aviso no bloquea la vista.
+  await page.goto(`/fiscal?vista=operaciones&anio=${ANIO}`)
+  await expect(page.locator('[data-notice="aviso"]').filter({ hasText: 'valoradas a 0 € por falta de precio' })).toBeVisible({ timeout: 15_000 })
+})
+
+test('sin operaciones sin precio no hay aviso', async ({ page }) => {
+  await simular(page, 0)
+  const resumen = page.waitForResponse(r => r.url().endsWith(`/api/fiscal/${ANIO}/summary`))
+  await page.goto(`/fiscal?anio=${ANIO}`)
+  await resumen
+  await expect(page.getByRole('heading', { level: 1, name: 'Fiscal' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/valoradas? a 0 € por falta de precio/)).toHaveCount(0)
+})
