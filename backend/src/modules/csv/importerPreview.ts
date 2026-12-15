@@ -13,6 +13,8 @@ export interface UnknownOperationSample {
   asset: string;
   amount: number;
   originalLabel: string;
+  /** Cuántas filas del archivo tienen este tipo (#829). */
+  filas: number;
 }
 
 export interface DepositReview {
@@ -67,8 +69,9 @@ export async function previewCsvFile(
 
   if (exchange === 'bitvavo') {
     for (const f of parseResult.desconocidas ?? []) {
-      if (unknownOperationSamples[f.etiqueta]) continue;
-      unknownOperationSamples[f.etiqueta] = { timestamp: f.timestamp.toISOString(), asset: f.activo, amount: f.importe, originalLabel: f.etiqueta };
+      const previa = unknownOperationSamples[f.etiqueta];
+      if (previa) { previa.filas++; continue; }
+      unknownOperationSamples[f.etiqueta] = { timestamp: f.timestamp.toISOString(), asset: f.activo, amount: f.importe, originalLabel: f.etiqueta, filas: 1 };
       validation.unknownOperations.push(f.etiqueta);
     }
     const catalogables = new Set((parseResult.desconocidas ?? []).map(f => f.fila));
@@ -101,6 +104,7 @@ export async function previewCsvFile(
           asset: sample['Coin'] || sample['Moneda'] || '',
           amount: Math.abs(parseFloat(sample['Change'] || sample['Cambio'] || '0')),
           originalLabel: unknownOp,
+          filas: rawRecords.filter(r => r['Operation'] === unknownOp || r['Operación'] === unknownOp).length,
         };
       }
     }

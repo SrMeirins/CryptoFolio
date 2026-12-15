@@ -1,6 +1,7 @@
 import { AlertCircle, CheckCircle, X } from 'lucide-react'
 import type { UnknownOperationSample, WizardResult } from './types'
 import { cardClasses } from '../../components/ui'
+import { textoFilas } from './textoFilas'
 
 export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownOperationSamples, onIgnoreOp, onCatalog }: {
   unknownOperations: string[]
@@ -44,6 +45,7 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
                     {new Date(sample.timestamp).toLocaleDateString('es-ES')}
                     {sample.asset && ` · ${sample.asset}`}
                     {sample.amount > 0 && ` · ${sample.amount}`}
+                    {sample.filas > 0 && ` · ${textoFilas(sample.filas)} de este tipo`}
                   </div>
                 )}
               </div>

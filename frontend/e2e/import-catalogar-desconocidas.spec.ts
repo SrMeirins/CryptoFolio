@@ -22,11 +22,14 @@ async function subir(page: Page, contenido: string) {
 }
 
 /** Catalogar la operación `etiqueta` como Airdrop en la wallet indicada. */
-async function catalogarComoAirdrop(page: Page, etiqueta: string, wallet: string) {
+async function catalogarComoAirdrop(page: Page, etiqueta: string, wallet: string, filas = 1) {
   const fila = page.locator('div', { hasText: etiqueta }).filter({ has: page.getByRole('button', { name: 'Catalogar' }) }).last()
   await fila.getByRole('button', { name: 'Catalogar' }).click()
   await page.getByLabel('Buscar tipo de operación').fill('airdrop')
   await page.getByRole('button', { name: /^Airdrop/ }).click()
+  // «Aplicar a todas» arranca marcada y dice cuántas filas tiene el tipo (#829).
+  await expect(page.getByLabel(/Aplicar a todas las operaciones del tipo/)).toBeChecked()
+  await expect(page.getByText(`(${filas === 1 ? '1 fila' : `${filas} filas`} de este tipo)`)).toBeVisible()
   const combo = page.getByRole('combobox', { name: /^Wallet de recepción/ })
   await combo.click()
   await combo.fill(wallet.slice(0, 7))
@@ -56,6 +59,24 @@ test('Binance: una fila catalogada en el asistente se importa y aparece en Histo
 
   await page.goto(`/history?buscar=${ACTIVO}`)
   await expect(page.locator('main').getByText('Airdrop', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
+})
+
+test('Binance: con varias filas del tipo, el asistente las cuenta y se importan todas; las no válidas salen en el resumen', async ({ page }) => {
+  const id = Date.now()
+  await subir(page, [
+    HEADER_BN,
+    `1,2019-01-10 09:00:00,Spot,Deposit,EUR,100,${id}`,
+    `1,2019-03-10 10:00:00,Spot,Rare Bonus,${ACTIVO},5,${id}`,
+    `1,2019-03-11 10:00:00,Spot,Rare Bonus,${ACTIVO},7,${id}`,
+    `1,2019-03-12 10:00:00,Spot,Rare Bonus,${ACTIVO},0,${id}`,
+  ].join('\n'))
+
+  await expect(page.getByText('3 filas de este tipo')).toBeVisible({ timeout: 15_000 })
+  await catalogarComoAirdrop(page, 'Rare Bonus', 'Binance Spot', 3)
+  await page.getByRole('button', { name: 'Confirmar e importar' }).click()
+  await expect.poll(async () => (await operacionesDelActivo(page)).map(f => Number(f.amount)).sort(), { timeout: 30_000 }).toEqual([5, 7])
+  // La fila con cantidad 0 no se importa y se avisa en el resumen, con el recuento.
+  await expect(page.getByText(/«Rare Bonus»: 1 fila\(s\) no se importan porque tienen cantidad 0/)).toBeVisible({ timeout: 60_000 })
 })
 
 test('Bitvavo: el tipo desconocido se ofrece al asistente y, catalogado, se importa', async ({ page }) => {

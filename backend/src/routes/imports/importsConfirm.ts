@@ -16,7 +16,7 @@ import { localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { copiaPreviaImportacion, CopiaPreviaError } from '../../modules/backup/copiaPrevia';
 import { db } from '../../db/client';
-import { parseOperacionesResueltas, prepararResueltas, ResueltaInvalidaError, type ResueltasPreparadas } from '../../modules/csv/resueltas';
+import { parseOperacionesResueltas, prepararResueltas, nuevoEstadoLote, agruparSinImportar, ResueltaInvalidaError, type ResueltasPreparadas } from '../../modules/csv/resueltas';
 import { clavesDeLlegadas } from '../../modules/csv/llegadasEmparejadas';
 
 const router = Router();
@@ -107,7 +107,14 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
     // no es válida se rechaza con el motivo y no queda el lote a medias.
     const resueltas = parseOperacionesResueltas(req.body.resolvedOperations);
     const preparadas: ResueltasPreparadas[] = [];
-    for (const [i, f] of archivos.entries()) preparadas.push(await prepararResueltas(exchangeDe(i), f.buffer, lecturaDe(i), resueltas));
+    const estadoLote = nuevoEstadoLote();
+    for (const [i, f] of archivos.entries()) {
+      preparadas.push(await prepararResueltas(exchangeDe(i), f.buffer, lecturaDe(i), resueltas, estadoLote,
+        (hechas, total) => send('importing', `Validando las operaciones catalogadas${lote ? ` de «${f.originalname}»` : ''}...`, hechas, total, { soloProgreso: true })));
+    }
+    // Las filas de un tipo catalogado que no se importan, un aviso por tipo y motivo (cada fila una vez).
+    const sinImportar = agruparSinImportar(preparadas.flatMap(p => p.sinImportar));
+    for (const a of sinImportar) send('importing', `⚠ ${a.mensaje}`);
 
     // Copia de seguridad previa (#550): antes de escribir nada, con todos los gates ya superados.
     const copia = await copiaPreviaImportacion();
@@ -178,6 +185,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
         duplicadas: importados.reduce((s, a) => s + a.duplicadas, 0),
         precios,
         avisos: agruparAvisosFifo(fifo.errors, fifo.warnings),
+        ...(sinImportar.length > 0 ? { catalogadasSinImportar: sinImportar } : {}),
         impacto: impactoPorEjercicio(antes, despues),
       },
     });

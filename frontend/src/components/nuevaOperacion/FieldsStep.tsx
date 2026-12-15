@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { textoFilas } from '../../pages/import/textoFilas'
 import { ChevronDown } from 'lucide-react'
 import type { FieldDefinition, ManualTxPreview, OperationType } from '../../api/portfolio'
 import { DynamicField } from '../DynamicField'
@@ -34,7 +35,7 @@ interface FieldsStepProps {
   /** Errores de los campos, que se muestran en el resumen y bloquean el paso siguiente. */
   errores: string[]
   /** Casilla «aplicar a todas» al catalogar una operación desconocida de un CSV. */
-  aplicarATodas?: { etiqueta: string; valor: boolean; onChange: (v: boolean) => void }
+  aplicarATodas?: { etiqueta: string; filas?: number; valor: boolean; onChange: (v: boolean) => void }
   /** Pone la fecha y hora actuales. */
   onAhora: () => void
 }
@@ -210,6 +211,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
               className="w-5 h-5 rounded-lg accent-accent-blue" />
             <label htmlFor="applyToAll" className="text-sm text-fg-muted">
               Aplicar a todas las operaciones del tipo <span className="text-warning-ink mono">{aplicarATodas.etiqueta}</span>
+              {aplicarATodas.filas !== undefined && <span className="text-fg-subtle"> ({textoFilas(aplicarATodas.filas)} de este tipo)</span>}
             </label>
           </div>
         )}

@@ -104,7 +104,12 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
         ? { from: rango.from < validation.dateRange.from ? rango.from : validation.dateRange.from, to: rango.to > validation.dateRange.to ? rango.to : validation.dateRange.to }
         : { ...rango };
     }
-    Object.assign(unknownOperationSamples, r.unknownOperationSamples);
+    // La muestra del asistente es la primera fila del lote (la que se importa sin «aplicar a todas»); las filas se suman.
+    for (const [op, m] of Object.entries(r.unknownOperationSamples)) {
+      const previa = unknownOperationSamples[op];
+      if (previa) previa.filas += m.filas;
+      else unknownOperationSamples[op] = { ...m };
+    }
     for (const d of r.depositReviews) if (!depositos.has(d.txKey)) depositos.set(d.txKey, d);
     errors.push(...r.errors.map(e => conNombre(v.nombre, e)));
     excluidas.push(...(r.excluidas ?? []).map(e => (varios ? { ...e, archivo: v.nombre } : e)));
