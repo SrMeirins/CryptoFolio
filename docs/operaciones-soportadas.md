@@ -795,6 +795,14 @@ Qué se valora así: las permutas, las comisiones pagadas en cripto (en especie,
 - Si en el momento los dos lados difieren **más de un 3 %** (operación fuera de mercado), se toma el mayor y el detalle de la operación lo indica con los dos valores.
 - Con el precio del día no se aplica «el mayor»: la diferencia entre dos precios diarios es la volatilidad del día, no una operación fuera de mercado.
 
+**Sin precio** (#706): si ninguna fuente tiene el precio de un activo, o falló la conexión, el recálculo no se detiene. Esa parte se valora a 0 € (una venta sin contrapartida con transmisión 0, un rendimiento o un lote sintético con coste 0) y la operación queda anotada como valorada sin precio. Una permuta con un solo lado sin precio se valora por el otro y no se anota. Se avisa con el recuento:
+
+- en el recálculo de Ajustes, Datos, Mantenimiento (fila «Sin precio»), en el resumen de la importación y al guardar o previsualizar en «Nueva operación»;
+- en Fiscal, con la lista de operaciones afectadas enlazadas a Historial. Cuenta las del ejercicio y las adquisiciones sin precio cuyas unidades se transmiten ese año, aunque pasaran por otras wallets;
+- en la primera página del PDF del ejercicio. La exportación no se bloquea.
+
+Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
+
 ---
 
 ## Apéndice D: Zona horaria del CSV de Binance
