@@ -170,13 +170,18 @@ describe('parseBitvavoCsv — sell', () => {
     expect(tx.feeAsset).toBeUndefined();
   });
 
+  it('un importe cobrado negativo se toma en valor absoluto, como en la compra', () => {
+    const tx = parseBitvavoCsv(csv(['Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,-29.75,EUR,0.25,Completed,tx-sell,'])).transactions[0];
+    expect(tx).toMatchObject({ operationType: 'SELL', costAmount: 29.75 });
+  });
+
   it('comisión en otro activo: se registra aparte', () => {
     const tx = parseBitvavoCsv(csv(['Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,30,OTRO,0.01,Completed,tx-sell,'])).transactions[0];
     expect(tx).toMatchObject({ feeAsset: 'OTRO', feeAmount: 0.01 });
     expect(tx.includedFeeAsset).toBeUndefined();
   });
 
-  it.each([['sin importe cobrado', ''], ['cobro negativo', '-0.5']])('venta %s: se excluye, no se importa con un valor inventado', (_n, cobrado) => {
+  it.each([['sin importe cobrado', ''], ['con cobro cero', '0']])('venta %s: se excluye, no se importa con un valor inventado', (_n, cobrado) => {
     const r = parseBitvavoCsv(csv([`Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,${cobrado},EUR,0.25,Completed,tx-sell,`]));
     expect(r.transactions).toHaveLength(0);
     expect(r.excluidas).toEqual([expect.objectContaining({ fila: 2, tipo: 'sell', motivo: 'sin_importe_cobrado' })]);
@@ -201,6 +206,7 @@ describe('parseBitvavoCsv — modo degradado (#710)', () => {
       expect.stringMatching(/Fila 5.*«inventado»/),
     ]);
     expect(r.stats.ignoredRows).toBe(2);
+    expect(r.stats.errorRows).toBe(0); // las excluidas no se cuentan también como errores
   });
 
   it('un importe no numérico o una fecha inválida excluyen la fila', () => {
@@ -210,6 +216,9 @@ describe('parseBitvavoCsv — modo degradado (#710)', () => {
     ]));
     expect(r.transactions).toHaveLength(0);
     expect(r.excluidas?.map(e => [e.fila, e.motivo])).toEqual([[2, 'importe_invalido'], [3, 'fecha_invalida']]);
+    // Sin cantidad legible el mensaje no lleva paréntesis con «?».
+    expect(r.errors[0].message).not.toMatch(/\?/);
+    expect(r.errors[0].message).toMatch(/^Fila 2: cantidad no válida en una operación «deposit»\. No se importa\.$/);
   });
 
   it('un tipo desmesurado se recorta', () => {

@@ -129,7 +129,9 @@ export function PreviewStage({
       onLeerComo={onLeerComo} onQuitar={onQuitarArchivo} />
   )
   const excluidas = preview.excluidas ?? []
-  const excluidasCard = <FilasExcluidas filas={excluidas} />
+  // Ninguna fila se puede importar y ninguna estaba ya importada: no es un éxito.
+  const soloExcluidas = excluidas.length > 0 && preview.duplicateCount === 0
+  const excluidasCard = <FilasExcluidas filas={excluidas} sinResto={nadaQueImportar(preview)} />
   const zonaCard = <ZonaHorariaCard zonas={zonas} comprobando={comprobandoZona} cambiando={cambiando} onCambiar={onCambiarZona} />
 
   // Lote sin ningún archivo legible (#326): el motivo de cada uno y qué hacer.
@@ -188,12 +190,14 @@ export function PreviewStage({
     return (
       <div className="space-y-4">
         <div className={cardClasses('md', 'text-center space-y-4 py-10')} role="status">
-          <CheckCircle2 size={36} className="mx-auto text-positive" aria-hidden="true" />
+          {soloExcluidas
+            ? <AlertTriangle size={36} className="mx-auto text-warning" aria-hidden="true" />
+            : <CheckCircle2 size={36} className="mx-auto text-positive" aria-hidden="true" />}
           <div className="space-y-1">
             {!esLote && <div className="flex justify-center mb-2">{chip}</div>}
-            <h2 className="text-lg font-semibold text-fg">{excluidas.length > 0 && preview.duplicateCount === 0 ? 'No hay nada que importar' : 'Ya está todo importado'}</h2>
+            <h2 className="text-lg font-semibold text-fg">{soloExcluidas ? 'No hay nada que importar' : 'Ya está todo importado'}</h2>
             <p className="text-sm text-fg-muted">
-              {excluidas.length > 0 && preview.duplicateCount === 0
+              {soloExcluidas
                 ? 'Ninguna fila del archivo se puede importar; abajo está el motivo de cada una.'
                 : textoNadaNuevo(preview.duplicateCount, esLote, periodoArchivo(range))}
             </p>

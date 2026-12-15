@@ -15,7 +15,7 @@ const MOTIVOS: Record<FilaExcluida['motivo'], (tipo: string) => string> = {
   tipo_desconocido: (tipo) => `tipo de operación de Bitvavo no reconocido «${tipo}»`,
   fecha_invalida: (tipo) => `fecha u hora no válidas en una operación «${tipo}»`,
   importe_invalido: (tipo) => `cantidad no válida en una operación «${tipo}»`,
-  sin_importe_cobrado: (tipo) => `falta el importe cobrado en una operación «${tipo}»`,
+  sin_importe_cobrado: (tipo) => `falta el importe cobrado o es cero en una operación «${tipo}»`,
 };
 
 interface BitvavoRow {
@@ -156,7 +156,7 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
     const importe = row.amountValido ? abs(row.amount) : null;
     const activo = row.currency.slice(0, MAX_TIPO);
     excluidas.push({ fila: row.linea, tipo, motivo, fecha: `${row.date} ${row.time}`.slice(0, MAX_TIPO), activo, importe });
-    errors.push({ rows: [], message: `Fila ${row.linea}: ${MOTIVOS[motivo](tipo)} (${importe ?? '?'} ${activo}). No se importa.` });
+    errors.push({ rows: [], message: `Fila ${row.linea}: ${MOTIVOS[motivo](tipo)}${importe === null ? '' : ` (${importe} ${activo})`}. No se importa.` });
   };
 
   for (const row of rows) {
@@ -216,10 +216,12 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
     if (row.type === 'sell') {
       // Sin export real con ventas que contrastar: se toma la simetría con la compra
       // (Received / Paid Amount es lo cobrado, ya sin la comisión en esa moneda).
-      // Sin ese importe no se inventa el valor de transmisión: la fila se excluye.
-      const cobrado = row.receivedPaidAmount;
+      // Sin ese importe, o con importe cero, no se inventa el valor de transmisión: la
+      // fila se excluye. Como en la compra, se toma el valor absoluto: no hay export
+      // real con ventas que fije el signo del importe cobrado.
+      const cobrado = row.receivedPaidAmount === null ? null : abs(row.receivedPaidAmount);
       const costAsset = row.receivedPaidCurrency || row.quoteCurrency;
-      if (cobrado === null || cobrado < 0 || !costAsset) {
+      if (cobrado === null || cobrado === 0 || !costAsset) {
         excluir(row, 'sin_importe_cobrado');
         continue;
       }
@@ -328,8 +330,11 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
     stats: {
       totalRows: rows.length,
       parsedRows: transactions.length,
+      // Las excluidas cuentan como ignoradas (alimentan skipped_count de la importación)...
       ignoredRows: ignoredRows.length + excluidas.length,
-      errorRows: errors.length,
+      // ...y errorRows solo cuenta los demás errores, para no contar dos veces la misma fila
+      // (cada excluida genera además un mensaje en `errors`).
+      errorRows: errors.length - excluidas.length,
       transactionCount: transactions.length,
     },
   };

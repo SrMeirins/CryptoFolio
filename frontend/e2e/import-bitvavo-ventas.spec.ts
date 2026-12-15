@@ -44,3 +44,16 @@ test('la venta se importa y aparece en Historial; la fila desconocida se nombra 
   await expect(main.getByText('Compra', { exact: true }).first()).toBeVisible()
   await expect(main.getByText(ACTIVO).first()).toBeVisible()
 })
+
+test('un archivo con solo filas excluidas no se presenta como un éxito ni promete importar el resto', async ({ page }) => {
+  const id = Date.now()
+  const solo = [HEADER, `Europe/Madrid,2019-03-10,10:00:00,inventado,${ACTIVO},5,,,,,,,Completed,otro-${id},`].join('\n')
+  await page.goto('/import')
+  await page.locator('input[type="file"][accept=".csv"]').first().setInputFiles({ name: NOMBRE, mimeType: 'text/csv', buffer: Buffer.from(solo) })
+  await expect(page.getByRole('heading', { name: 'No hay nada que importar' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Ya está todo importado')).toHaveCount(0)
+  await expect(page.locator('[role="status"] svg.text-positive')).toHaveCount(0)
+  const aviso = page.locator('[data-notice="aviso"]', { hasText: 'Una fila no se importa' })
+  await expect(aviso).toContainText('Puedes registrarlas a mano con «Nueva operación» en Historial.')
+  await expect(aviso).not.toContainText('El resto del archivo')
+})

@@ -20,6 +20,24 @@ describe('FilasExcluidas (#710)', () => {
     expect(html).toContain('Nueva operación')
   })
 
+  it('sin nada más que importar no promete que «el resto» se importa', () => {
+    const html = renderToStaticMarkup(<FilasExcluidas filas={[fila({})]} sinResto />)
+    expect(html).not.toContain('El resto del archivo')
+    expect(html).toContain('Puedes registrarlas a mano con «Nueva operación» en Historial.')
+    expect(renderToStaticMarkup(<FilasExcluidas filas={[fila({})]} />)).toContain('El resto del archivo se importa igualmente')
+  })
+
+  it('con muchas filas lista solo las primeras y ofrece «Ver todas»', () => {
+    const muchas = Array.from({ length: 25 }, (_, i) => fila({ fila: i + 2 }))
+    const html = renderToStaticMarkup(<FilasExcluidas filas={muchas} />)
+    expect(html).toContain('25 filas no se importan')
+    expect(html).toContain('filas 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 y 15 más')
+    expect(html).toContain('Fila 11 ·')
+    expect(html).not.toContain('Fila 12 ·')
+    expect(html).toContain('Ver todas (25)')
+    expect(renderToStaticMarkup(<FilasExcluidas filas={muchas.slice(0, 10)} />)).not.toContain('Ver todas')
+  })
+
   it('en un lote dice de qué archivo es; sin importe ni fecha legible no inventa nada', () => {
     const html = renderToStaticMarkup(<FilasExcluidas filas={[
       fila({ motivo: 'fecha_invalida', tipo: 'deposit', fecha: 'mala 10:00:00', importe: null, archivo: 'a.csv' }),
