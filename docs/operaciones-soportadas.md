@@ -2,7 +2,7 @@
 
 Referencia completa de todos los tipos de operación que CryptoFolio reconoce e importa desde el historial CSV de Binance. Cada sección describe qué es la operación, cómo aparece en el CSV, cómo la procesamos internamente, cómo se refleja en el historial y el portfolio, y cuál es su tratamiento fiscal en España (IRPF 2024).
 
-> Este documento cubre solo Binance. Para Bitvavo (modelo mucho más simple, 4 tipos de operación), ver [operaciones-soportadas-bitvavo.md](operaciones-soportadas-bitvavo.md).
+> Este documento cubre solo Binance. Para Bitvavo (modelo mucho más simple, 5 tipos de operación), ver [operaciones-soportadas-bitvavo.md](operaciones-soportadas-bitvavo.md).
 
 ---
 

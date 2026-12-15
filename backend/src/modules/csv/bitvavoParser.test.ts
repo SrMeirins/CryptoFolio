@@ -161,3 +161,68 @@ describe('parseBitvavoCsv — rawRows y hash', () => {
     expect(result.stats.totalRows).toBe(0);
   });
 });
+
+// #710: ventas y modo degradado. Datos sintéticos; no hay export real con ventas.
+describe('parseBitvavoCsv — sell', () => {
+  it('genera una venta con lo cobrado en EUR; la comisión en EUR ya va descontada', () => {
+    const tx = parseBitvavoCsv(csv(['Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,29.75,EUR,0.25,Completed,tx-sell,'])).transactions[0];
+    expect(tx).toMatchObject({ operationType: 'SELL', asset: 'SINT', amount: 10, costAsset: 'EUR', costAmount: 29.75, includedFeeAsset: 'EUR', includedFeeAmount: 0.25 });
+    expect(tx.feeAsset).toBeUndefined();
+  });
+
+  it('un importe cobrado negativo se toma en valor absoluto, como en la compra', () => {
+    const tx = parseBitvavoCsv(csv(['Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,-29.75,EUR,0.25,Completed,tx-sell,'])).transactions[0];
+    expect(tx).toMatchObject({ operationType: 'SELL', costAmount: 29.75 });
+  });
+
+  it('comisión en otro activo: se registra aparte', () => {
+    const tx = parseBitvavoCsv(csv(['Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,30,OTRO,0.01,Completed,tx-sell,'])).transactions[0];
+    expect(tx).toMatchObject({ feeAsset: 'OTRO', feeAmount: 0.01 });
+    expect(tx.includedFeeAsset).toBeUndefined();
+  });
+
+  it.each([['sin importe cobrado', ''], ['con cobro cero', '0']])('venta %s: se excluye, no se importa con un valor inventado', (_n, cobrado) => {
+    const r = parseBitvavoCsv(csv([`Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,${cobrado},EUR,0.25,Completed,tx-sell,`]));
+    expect(r.transactions).toHaveLength(0);
+    expect(r.excluidas).toEqual([expect.objectContaining({ fila: 2, tipo: 'sell', motivo: 'sin_importe_cobrado' })]);
+  });
+});
+
+describe('parseBitvavoCsv — modo degradado (#710)', () => {
+  it('con ventas y un tipo inventado: importa lo conocido y lista cada fila excluida', () => {
+    const r = parseBitvavoCsv(csv([
+      'Europe/Madrid,2026-03-10,10:00:00,sell,SINT,-10,EUR,3,EUR,29.75,EUR,0.25,Completed,tx-1,',
+      'Europe/Madrid,2026-03-11,11:00:00,inventado,SINT,5,,,,,,,Completed,tx-2,',
+      'Europe/Madrid,2026-03-12,12:00:00,deposit,EUR,100,,,,,,,Completed,tx-3,',
+      'Europe/Madrid,2026-03-13,13:00:00,inventado,OTRO,2,,,,,,,Completed,tx-4,',
+    ]));
+    expect(r.transactions.map(t => t.operationType)).toEqual(['SELL', 'DEPOSIT_FIAT']);
+    expect(r.excluidas).toEqual([
+      { fila: 3, tipo: 'inventado', motivo: 'tipo_desconocido', fecha: '2026-03-11 11:00:00', activo: 'SINT', importe: 5 },
+      { fila: 5, tipo: 'inventado', motivo: 'tipo_desconocido', fecha: '2026-03-13 13:00:00', activo: 'OTRO', importe: 2 },
+    ]);
+    expect(r.errors.map(e => e.message)).toEqual([
+      expect.stringMatching(/Fila 3.*«inventado»/),
+      expect.stringMatching(/Fila 5.*«inventado»/),
+    ]);
+    expect(r.stats.ignoredRows).toBe(2);
+    expect(r.stats.errorRows).toBe(0); // las excluidas no se cuentan también como errores
+  });
+
+  it('un importe no numérico o una fecha inválida excluyen la fila', () => {
+    const r = parseBitvavoCsv(csv([
+      'Europe/Madrid,2026-03-10,10:00:00,deposit,EUR,no-es,,,,,,,Completed,tx-1,',
+      'Europe/Madrid,mala,10:00:00,deposit,EUR,5,,,,,,,Completed,tx-2,',
+    ]));
+    expect(r.transactions).toHaveLength(0);
+    expect(r.excluidas?.map(e => [e.fila, e.motivo])).toEqual([[2, 'importe_invalido'], [3, 'fecha_invalida']]);
+    // Sin cantidad legible el mensaje no lleva paréntesis con «?».
+    expect(r.errors[0].message).not.toMatch(/\?/);
+    expect(r.errors[0].message).toMatch(/^Fila 2: cantidad no válida en una operación «deposit»\. No se importa\.$/);
+  });
+
+  it('un tipo desmesurado se recorta', () => {
+    const r = parseBitvavoCsv(csv([`Europe/Madrid,2026-03-10,10:00:00,${'x'.repeat(500)},SINT,1,,,,,,,Completed,tx-1,`]));
+    expect(r.excluidas?.[0].tipo.length).toBeLessThanOrEqual(40);
+  });
+});

@@ -174,7 +174,7 @@ export async function importTransactionsPhase(
   if (importResult.errors.length > 0) {
     emit(
       'importing',
-      `⚠ ${importResult.errors.length} fila(s) con operación desconocida excluidas del import — revisa manualmente: ` +
+      `⚠ ${importResult.errors.length} fila(s) excluidas del import — revisa manualmente: ` +
       importResult.errors.join(' | ')
     );
   }

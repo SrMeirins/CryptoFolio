@@ -1,6 +1,6 @@
 # Operaciones soportadas — Bitvavo CSV
 
-Referencia completa de todos los tipos de operación que CryptoFolio reconoce e importa desde el historial CSV de Bitvavo. Bitvavo es una cuenta única (sin sub-cuentas como Spot/Margin/Funding en Binance), así que su modelo de operaciones es mucho más simple: solo 4 tipos reconocidos.
+Referencia completa de todos los tipos de operación que CryptoFolio reconoce e importa desde el historial CSV de Bitvavo. Bitvavo es una cuenta única (sin sub-cuentas como Spot/Margin/Funding en Binance), así que su modelo de operaciones es mucho más simple: solo 5 tipos reconocidos.
 
 Cada sección describe qué es la operación, cómo aparece en el CSV, cómo la procesamos internamente, cómo se refleja en el historial y el portfolio, y cuál es su tratamiento fiscal en España (IRPF).
 
@@ -12,8 +12,9 @@ Cada sección describe qué es la operación, cómo aparece en el CSV, cómo la 
 2. [DEPOSIT — Depósito de fiat o cripto](#2-deposit--depósito-de-fiat-o-cripto)
 3. [WITHDRAWAL — Retiro de fiat o cripto](#3-withdrawal--retiro-de-fiat-o-cripto)
 4. [REBATE — Devolución de comisión](#4-rebate--devolución-de-comisión)
-5. [Tipos no reconocidos — fallo explícito, no silencioso](#5-tipos-no-reconocidos--fallo-explícito-no-silencioso)
-6. [Zona horaria y conversión a UTC](#6-zona-horaria-y-conversión-a-utc)
+5. [SELL: venta de criptomoneda](#5-sell-venta-de-criptomoneda)
+6. [Filas que no se importan](#6-filas-que-no-se-importan)
+7. [Zona horaria y conversión a UTC](#7-zona-horaria-y-conversión-a-utc)
 
 ---
 
@@ -179,19 +180,49 @@ Tratado por defecto como **ganancia patrimonial no derivada de transmisión** (a
 
 ---
 
-## 5. Tipos no reconocidos — fallo explícito, no silencioso
+## 5. SELL: venta de criptomoneda
 
-Bitvavo puede introducir en el futuro un `Type` que este parser no conozca todavía (por ejemplo, si empezara a exportar ventas como un tipo `sell` separado, o añadiera staking). El comportamiento es el mismo que en el parser de Binance: **el import se detiene con un error explícito** —
+### Qué es
 
-> *"Tipo(s) de operación Bitvavo no reconocido(s): `<tipo>`. Bitvavo puede haber añadido un tipo nuevo — verifica manualmente antes de continuar."*
+Una venta de criptomoneda a cambio de fiat (normalmente EUR).
 
-— en vez de ignorar la fila en silencio o clasificarla mal. Ningún tipo de operación real se pierde ni se malinterpreta sin que el usuario se entere.
+**Sin contrastar con un export real:** no disponemos de un CSV de Bitvavo con ventas. La lectura se basa en la documentación pública y en la simetría con la compra, y se ajustará cuando haya un archivo real.
 
-*Nota: al 2026-09-30, el conjunto de tipos verificado contra CSVs reales de Bitvavo es exactamente `buy`, `deposit`, `withdrawal`, `rebate` — no se ha observado un tipo `sell` independiente en la práctica.*
+### Ejemplo de CSV
+
+```csv
+Europe/Madrid,2024-05-02,09:15:00.000,sell,BTC,-0.00100000,EUR,300.00,EUR,299.75,EUR,0.25,Completed,abc128,
+```
+
+### Cómo lo procesamos
+
+- El activo vendido y su cantidad vienen de `Currency`/`Amount`.
+- El valor de transmisión es `Received / Paid Amount` en `Received / Paid Currency` (con `Quote Currency` si viniera vacía): lo cobrado.
+- **La comisión en esa misma moneda se considera ya descontada** de lo cobrado: se guarda para mostrarla y no se resta otra vez. En otro activo, se registra aparte, como en la compra.
+- Si la fila no trae lo cobrado (o es negativo), no se inventa: la fila no se importa (ver el apartado siguiente).
+
+### En el historial y en FIFO
+
+Aparece como **"Venta"** y consume los lotes del activo vendido, con su ganancia o pérdida (art. 35 y 37 LIRPF).
 
 ---
 
-## 6. Zona horaria y conversión a UTC
+## 6. Filas que no se importan
+
+Una fila que no se puede leer sin inventar datos no bloquea el archivo: las demás se importan y la revisión lista cada una con su línea, tipo, fecha, activo y cantidad. Ocurre con:
+
+- un `Type` que el lector no conoce (por ejemplo, si Bitvavo añadiera staking);
+- una fecha, hora o zona horaria no válidas;
+- una cantidad que no es un número;
+- una venta sin el importe cobrado.
+
+Las filas excluidas se pueden registrar a mano con «Nueva operación», en Historial. El asistente de catalogación no se ofrece para Bitvavo: hoy lo catalogado no llega a importarse (issue #829).
+
+*Nota: al 2026-09-30, los tipos verificados contra CSVs reales de Bitvavo son `buy`, `deposit`, `withdrawal` y `rebate`; `sell` está implementado sin contraste con un archivo real.*
+
+---
+
+## 7. Zona horaria y conversión a UTC
 
 A diferencia de Binance (cuyo CSV no indica la zona horaria y la aplicación la detecta; ver el apéndice D de [operaciones-soportadas.md](operaciones-soportadas.md)), el CSV de Bitvavo da la fecha/hora en **hora local** junto con el nombre de zona horaria IANA (columna `Timezone`, p. ej. `Europe/Madrid`). CryptoFolio convierte esto a UTC real respetando el cambio de horario (CET/CEST) de la fecha concreta, usando `Intl.DateTimeFormat` (sin tablas de offset hardcodeadas).
 
@@ -199,4 +230,4 @@ A diferencia de Binance (cuyo CSV no indica la zona horaria y la aplicación la 
 
 ---
 
-*Última actualización: 2026-09-30. Basado en el código real del parser (`backend/src/modules/csv/bitvavoParser.ts`) y verificado contra CSVs reales de Bitvavo. Esta documentación no constituye asesoramiento fiscal — consulta con un profesional para tu situación concreta.*
+*Última actualización: 2026-12-14. Basado en el código real del parser (`backend/src/modules/csv/bitvavoParser.ts`) y verificado contra CSVs reales de Bitvavo. Esta documentación no constituye asesoramiento fiscal — consulta con un profesional para tu situación concreta.*

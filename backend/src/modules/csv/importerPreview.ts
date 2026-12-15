@@ -1,7 +1,7 @@
 import { parse } from 'csv-parse/sync';
 import { db } from '../../db/client';
 import { ValidationResult } from './validator';
-import { ParsedTransaction } from './types';
+import { ParsedTransaction, FilaExcluida } from './types';
 import { Exchange, parseExchangeCsv, validateExchangeCsv, type OpcionesLectura } from './exchanges';
 import { getHistoricalPriceEur } from '../prices/binance';
 import { normalizeBinanceYear } from './csvUtils';
@@ -32,6 +32,8 @@ export interface PreviewResult {
   duplicateCount: number;
   newCount: number;
   errors: string[];
+  /** Filas que no se importan, una a una (#710). */
+  excluidas?: Array<FilaExcluida & { archivo?: string }>;
   unknownOperationSamples: Record<string, UnknownOperationSample>;
   depositReviews: DepositReview[];  // depósitos externos que necesitan coste
   /** Historial de retiradas de Binance aportado (#320): cuántas se han emparejado. */
@@ -60,7 +62,7 @@ export async function previewCsvFile(
   const parseResult = await parseExchangeCsv(exchange, fileBuffer, lectura);
 
   // Construir muestras de operaciones desconocidas (solo aplica a Binance:
-  // Bitvavo aborta directamente en el validator si encuentra un Type desconocido)
+  // Bitvavo lista sus filas excluidas en `excluidas`, sin asistente)
   const unknownOperationSamples: Record<string, UnknownOperationSample> = {};
 
   if (exchange === 'binance' && validation.unknownOperations.length > 0) {
@@ -205,6 +207,7 @@ export async function previewCsvFile(
     duplicateCount,
     newCount,
     errors: parseResult.errors.map((e) => e.message),
+    excluidas: parseResult.excluidas ?? [],
     unknownOperationSamples,
     depositReviews,
     retiradas: resumen,
