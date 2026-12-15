@@ -522,6 +522,8 @@ export interface TransactionDetail {
   }
   onchain: { tx_hash: string | null; address: string | null; network: string | null; tx_url: string | null; address_url: string | null }
   fiscal_years: number[]
+  /** Activos valorados a 0 € por falta de precio de mercado en el último recálculo (#706). */
+  sin_precio?: string[]
   /** Traspaso emparejado (#693): el rol de esta operación y la otra punta; null si no está emparejada. */
   traspaso?: {
     rol: 'llegada' | 'salida'

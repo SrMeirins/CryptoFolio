@@ -5,7 +5,7 @@ import type { TransactionDetail } from '../../../api/portfolio'
 import { formatAmount, type Currency } from '../../../utils/format'
 import { fmtDate, formatPriceLine } from '../helpers'
 import { GroupedFeesDetail } from '../GroupedFeesDetail'
-import { Tooltip } from '../../../components/ui'
+import { Notice, Tooltip } from '../../../components/ui'
 import { DetailHero } from './DetailHero'
 import { FifoFlow } from './FifoFlow'
 import { fifoHelp } from './fifoHelp'
@@ -65,6 +65,13 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
   return (
     <div className="@container">
       <DetailHero data={data} currency={currency} />
+      {/* Valorada sin precio (#706): el aviso de Fiscal enlaza aquí. */}
+      {(data.sin_precio?.length ?? 0) > 0 && (
+        <Notice tipo="aviso" compact className="mb-3">
+          Sin precio de mercado de <span className="mono font-semibold text-fg">{data.sin_precio!.join(', ')}</span>: esa parte se ha valorado a 0 € y sus cifras son provisionales.
+          Cuando haya conexión, recalcula el FIFO o indica el precio en la operación.
+        </Notice>
+      )}
       {hasExtra && (
         <Section title="Datos de la operación" icon={Info}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">

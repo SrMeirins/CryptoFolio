@@ -69,6 +69,15 @@ describe('Fiscal con operaciones valoradas sin precio (#706)', () => {
     expect((await request(app).get('/api/fiscal/abc/sin-precio')).status).toBe(400);
   });
 
+  it('el detalle de la operación en Historial dice qué activo se valoró sin precio', async () => {
+    estado.sinPrecio.add('BBB');
+    await runFifoEngine();
+    expect((await request(app).get(`/api/v1/transactions/${recompensa}/detalle`)).body.sin_precio).toEqual(['BBB']);
+    estado.sinPrecio.clear();
+    await runFifoEngine();
+    expect((await request(app).get(`/api/v1/transactions/${recompensa}/detalle`)).body.sin_precio).toEqual([]);
+  });
+
   it('la exportación en PDF no se bloquea', async () => {
     estado.sinPrecio.add('BBB');
     await runFifoEngine();
