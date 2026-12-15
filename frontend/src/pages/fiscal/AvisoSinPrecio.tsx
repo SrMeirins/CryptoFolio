@@ -62,7 +62,8 @@ export function AvisoSinPrecio({ year, total }: { year: number; total: number })
       <p>
         Ninguna fuente tenía su precio de mercado o falló la conexión, así que las cifras de {year} son provisionales.
         Cuando haya conexión, recalcula el FIFO en{' '}
-        <Link to="/settings?tab=datos" className={`text-brand-ink hover:underline ${FOCO}`}>Ajustes, Datos, Mantenimiento</Link>
+        {/* Subrayado: dentro del texto no basta el color (WCAG 1.4.1, axe link-in-text-block). */}
+        <Link to="/settings?tab=datos" className={`text-brand-ink underline underline-offset-2 hover:no-underline ${FOCO}`}>Ajustes, Datos, Mantenimiento</Link>
         {' '}o indica el precio en cada operación.
       </p>
       {abierto && (

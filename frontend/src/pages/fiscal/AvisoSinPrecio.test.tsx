@@ -24,6 +24,8 @@ describe('AvisoSinPrecio (#706)', () => {
     expect(html).toContain('aria-expanded="false"')
     // El recálculo está en Ajustes, Datos, Mantenimiento.
     expect(html).toMatch(/<a [^>]*href="\/settings\?tab=datos"[^>]*>Ajustes, Datos, Mantenimiento<\/a>/)
+    // Subrayado, no solo color: está dentro de un bloque de texto (WCAG 1.4.1).
+    expect(html).toMatch(/<a [^>]*class="[^"]*\bunderline\b[^"]*"[^>]*href="\/settings\?tab=datos"|<a [^>]*href="\/settings\?tab=datos"[^>]*class="[^"]*\bunderline\b/)
   })
 
   it('con 0 no aparece', () => {

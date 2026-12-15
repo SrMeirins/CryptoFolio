@@ -1,4 +1,5 @@
 import { expect, test } from './base'
+import { axeEstable } from './axe'
 
 // Operaciones valoradas sin precio (#706): Fiscal avisa con el recuento y, a
 // petición, lista las operaciones enlazadas a su fila de Historial. Recuento y
@@ -64,3 +65,20 @@ test('sin operaciones sin precio no hay aviso', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Fiscal' })).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText(/valoradas? a 0 € por falta de precio/)).toHaveCount(0)
 })
+
+const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`el aviso desplegado sin violaciones de axe (tema ${theme})`, async ({ page }) => {
+    // En CI, sin precios, el aviso sale en todas las vistas de Fiscal: su enlace
+    // a Ajustes, dentro del texto, tiene que distinguirse sin color (link-in-text-block).
+    await simular(page, 2)
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    await page.goto(`/fiscal?anio=${ANIO}`)
+    const aviso = page.locator('[data-notice="aviso"]').filter({ hasText: 'valoradas a 0 € por falta de precio' })
+    await aviso.getByRole('button', { name: 'Ver las operaciones' }).click({ timeout: 15_000 })
+    await expect(aviso.getByRole('list', { name: 'Operaciones valoradas sin precio' }).getByRole('link')).toHaveCount(2)
+    const r = await (await axeEstable(page)).withTags(WCAG).include('[data-notice="aviso"]').analyze()
+    expect(r.violations.map(x => `${x.id}: ${x.nodes.map(n => n.target.join(' ')).join(' | ')}`)).toEqual([])
+  })
+}
