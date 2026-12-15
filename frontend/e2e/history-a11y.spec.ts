@@ -245,3 +245,19 @@ test('saldo corrido (#380): con un activo filtrado, columna «Saldo», saldo act
     expect(violations.map(v => `${theme}: ${v.id}`)).toEqual([])
   }
 })
+
+test('foco visible (#715): la fila y la pestaña de vistas enfocadas muestran un anillo', async ({ page }) => {
+  await openHistory(page, 'dark')
+  const fila = page.locator('tbody tr[data-row-index]').first()
+  await fila.focus()
+  await expect(fila).toBeFocused()
+  expect(await fila.evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none')
+
+  await page.keyboard.press('Shift+Tab')
+  const tab = page.getByRole('tablist', { name: 'Vistas guardadas' }).getByRole('tab', { name: 'Todas' })
+  await tab.focus()
+  await page.keyboard.press('Tab') // fuerza focus-visible por teclado
+  await page.keyboard.press('Shift+Tab')
+  await expect(tab).toBeFocused()
+  expect(await tab.evaluate(el => getComputedStyle(el).boxShadow)).toMatch(/inset/)
+})

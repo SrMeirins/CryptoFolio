@@ -115,7 +115,7 @@ export function TxRow({
     <>
       <tr
         ref={rowRef}
-        className={`group border-b border-border/40 transition-colors cursor-pointer focus:outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${selected ? 'bg-background-tertiary/50' : ''}`}
+        className={`group border-b border-border/40 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${selected ? 'bg-background-tertiary/50' : ''}`}
         style={{ backgroundColor: selected ? undefined : meta.rowBg }}
         aria-current={selected ? 'true' : undefined}
         data-row-index={rowIndex}
