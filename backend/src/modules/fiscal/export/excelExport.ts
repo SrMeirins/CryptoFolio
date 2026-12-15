@@ -121,7 +121,7 @@ export async function excelBuffer(d: DatosExport, secciones: readonly Seccion[])
         { header: 'Cantidad', key: 'cantidad', width: 16, fmt: CANT },
         { header: 'Wallet', key: 'wallet', width: 20 },
         { header: 'Valor', key: 'valor', width: 16, fmt: EUR },
-      ], d.rendimientos.map(x => ({ fecha: fecha(x.fecha), tipo: texto(x.tipo), base: x.base, activo: texto(x.activo), cantidad: x.cantidad, wallet: texto(x.wallet), valor: x.valor })),
+      ], d.rendimientos.map(x => ({ fecha: fecha(x.fecha), tipo: texto(x.tipo), base: x.base, activo: texto(x.activo), cantidad: x.cantidad, wallet: texto(x.wallet), valor: x.sinPrecio ? 'Sin precio' : x.valor })),
       { fecha: 'Total', valor: r.rendimientosAhorro + r.rendimientosGeneral });
       continue;
     }
