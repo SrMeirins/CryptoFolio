@@ -64,6 +64,8 @@ describe('segmentClasses / tabClasses', () => {
     expect(tabClasses(true)).toContain('text-brand')
     expect(tabClasses(true, 'underline')).toContain('border-brand')
     expect(tabClasses(false, 'underline')).toContain('border-transparent')
+    // #715: el contenedor con overflow recorta el anillo exterior
+    expect(tabClasses(false, 'underline')).toContain('focus-visible:ring-inset')
   })
 
   it('ids de pestaña y panel para aria-controls', () => {

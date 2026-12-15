@@ -21,6 +21,13 @@ function render(t: Transaction, currency: 'EUR' | 'USD' = 'EUR', selected = fals
 }
 
 describe('TxRow (#346)', () => {
+  it('la fila enfocada con teclado muestra un anillo, no un contorno anulado (#715)', () => {
+    const html = render(tx({}), 'EUR', false, undefined, { rowIndex: 0, tabbable: true })
+    expect(html).toContain('focus-visible:ring-2')
+    expect(html).toContain('focus-visible:ring-inset')
+    expect(html).not.toContain('focus-visible:outline-2')
+  })
+
   it('un valor estimado lleva «≈» y el motivo como texto accesible', () => {
     const html = render(tx({}))
     expect(html).toContain('≈ ')

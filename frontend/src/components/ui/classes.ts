@@ -112,7 +112,7 @@ export type TabsVariant = 'pill' | 'underline'
 export function tabClasses(active: boolean, variant: TabsVariant = 'pill'): string {
   const base = 'whitespace-nowrap font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
   if (variant === 'underline') {
-    return `${base} px-5 py-2.5 text-sm border-b-2 -mb-px ${active ? 'border-brand text-fg' : 'border-transparent text-fg-subtle hover:text-fg'}`
+    return `${base} px-5 py-2.5 text-sm border-b-2 -mb-px focus-visible:ring-inset ${active ? 'border-brand text-fg' : 'border-transparent text-fg-subtle hover:text-fg'}`
   }
   return `${base} px-2.5 py-1 text-xs rounded-lg ${active ? 'bg-brand/15 text-brand-ink' : 'text-fg-subtle hover:text-fg'}`
 }
