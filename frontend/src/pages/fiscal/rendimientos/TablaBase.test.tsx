@@ -32,4 +32,11 @@ describe('TablaBase con rendimientos sin precio (#707)', () => {
     expect(html).not.toContain('0,00')
     expect(html).toMatch(/>-<\/span>/)
   })
+
+  it('sin ningún rendimiento el total es 0,00 €, no «-»: «-» solo si hay rendimientos y ninguno tiene precio', () => {
+    const html = render([])
+    expect(html).toContain('0,00')
+    expect(html).not.toMatch(/>-<\/span>/)
+    expect(html).not.toContain('sin precio')
+  })
 })

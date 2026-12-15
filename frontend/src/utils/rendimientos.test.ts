@@ -31,6 +31,8 @@ describe('resumenPorTipo y serieMensual', () => {
     expect(totalConSinPrecio(15, 3, 0)).toEqual({ cifra: 15, nota: null })
     expect(totalConSinPrecio(15, 3, 1)).toEqual({ cifra: 15, nota: '1 sin precio' })
     expect(totalConSinPrecio(0, 2, 2)).toEqual({ cifra: null, nota: '2 sin precio' })
+    // Sin rendimientos: 0, no «-».
+    expect(totalConSinPrecio(0, 0, 0)).toEqual({ cifra: 0, nota: null })
   })
   it('12 meses con el valor de cada tipo; la suma cuadra con el total', () => {
     const s = serieMensual(rends)
