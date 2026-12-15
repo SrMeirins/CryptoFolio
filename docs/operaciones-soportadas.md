@@ -798,10 +798,10 @@ Qué se valora así: las permutas, las comisiones pagadas en cripto (en especie,
 **Sin precio** (#706): si ninguna fuente tiene el precio de un activo, o falló la conexión, el recálculo no se detiene. Esa parte se valora a 0 € (una venta sin contrapartida con transmisión 0, un rendimiento o un lote sintético con coste 0) y la operación queda anotada como valorada sin precio. Una permuta con un solo lado sin precio se valora por el otro y no se anota. Se avisa con el recuento:
 
 - en el recálculo de Ajustes, Datos, Mantenimiento (fila «Sin precio»), en el resumen de la importación y al guardar o previsualizar en «Nueva operación»;
-- en Fiscal, con la lista de operaciones afectadas enlazadas a Historial. Cuenta las del ejercicio y las adquisiciones sin precio cuyas unidades se transmiten ese año, aunque pasaran por otras wallets;
+- en Fiscal, con la lista de operaciones afectadas enlazadas a Historial, cuyo detalle dice qué activo se valoró sin precio. Cuenta las del ejercicio y las adquisiciones sin precio cuyas unidades se transmiten ese año, aunque pasaran por otras wallets;
 - en la primera página del PDF del ejercicio. La exportación no se bloquea.
 
-Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
+El día de cada aviso es el de la zona horaria de la app, como en Fiscal, y el detalle de la transmisión no la marca como valorada en el momento ni con el precio del día. Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
 
 ---
 
