@@ -246,18 +246,73 @@ test('saldo corrido (#380): con un activo filtrado, columna «Saldo», saldo act
   }
 })
 
-test('foco visible (#715): la fila y la pestaña de vistas enfocadas muestran un anillo', async ({ page }) => {
-  await openHistory(page, 'dark')
-  const fila = page.locator('tbody tr[data-row-index]').first()
-  await fila.focus()
-  await expect(fila).toBeFocused()
-  expect(await fila.evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none')
+// #715: el foco de teclado se ve en la fila y en la pestaña de vistas. Crea su
+// operación y su vista por API y alcanza ambas con Tab real (no con focus()).
+test.describe('foco visible (#715)', () => {
+  const ACTIVO = 'E2EFOCO'
+  const NOMBRE_VISTA = 'e2e-foco-715'
+  const sinSombra = (v: string) => v === 'none' || v === ''
 
-  await page.keyboard.press('Shift+Tab')
-  const tab = page.getByRole('tablist', { name: 'Vistas guardadas' }).getByRole('tab', { name: 'Todas' })
-  await tab.focus()
-  await page.keyboard.press('Tab') // fuerza focus-visible por teclado
-  await page.keyboard.press('Shift+Tab')
-  await expect(tab).toBeFocused()
-  expect(await tab.evaluate(el => getComputedStyle(el).boxShadow)).toMatch(/inset/)
+  let walletId: string | undefined
+
+  test.afterEach(async ({ request }) => {
+    const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
+    if (lista.ok()) {
+      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
+    }
+    if (walletId) await request.delete(`/api/wallets/${walletId}`)
+    const vistas = await request.get('/api/v1/historial/vistas')
+    if (vistas.ok()) {
+      for (const v of ((await vistas.json()) as { vistas: { id: string; nombre: string }[] }).vistas.filter(x => x.nombre === NOMBRE_VISTA)) {
+        await request.delete(`/api/v1/historial/vistas/${v.id}`)
+      }
+    }
+  })
+
+  /** Pulsa Tab hasta que el foco cae en el elemento; falla si no llega en `max` pulsaciones. */
+  async function tabHasta(page: Page, selector: string, max = 80) {
+    for (let i = 0; i < max; i++) {
+      await page.keyboard.press('Tab')
+      if (await page.evaluate(sel => document.activeElement?.matches(sel) ?? false, selector)) return
+    }
+    throw new Error(`Tab no llegó a ${selector} en ${max} pulsaciones`)
+  }
+
+  test('la fila y la pestaña de vistas enfocadas con Tab muestran un anillo dentro de su contenedor', async ({ page, request }) => {
+    const wallet = await request.post('/api/wallets', { data: { name: 'E2E foco 715', type: 'hardware' } })
+    expect(wallet.ok()).toBe(true)
+    walletId = (await wallet.json() as { id: string }).id
+    const compra = await request.post('/api/transactions/manual', {
+      data: { operationType: 'BUY_FIAT', asset: ACTIVO, wallet_id: walletId, amount: 1, costAsset: 'EUR', costAmount: 100, pricePerUnit: 100, timestamp: '2024-01-10T12:00:00.000Z' },
+    })
+    expect(compra.ok()).toBe(true)
+    const vista = await request.post('/api/v1/historial/vistas', {
+      data: { nombre: NOMBRE_VISTA, predeterminada: false, filtros: { sort: 'fecha', dir: 'desc' } },
+    })
+    expect(vista.ok()).toBe(true)
+
+    await page.goto(`/history?buscar=${ACTIVO}`)
+    const pestanas = page.getByRole('tablist', { name: 'Vistas guardadas' })
+    await expect(pestanas.getByRole('tab', { name: NOMBRE_VISTA })).toBeVisible()
+    await expect(page.locator('tbody tr[data-row-index]')).toHaveCount(1)
+
+    // Pestaña: solo la seleccionada entra en el orden de Tab; el anillo no sobresale del contenedor.
+    await tabHasta(page, '[role="tab"][aria-selected="true"]')
+    const tab = pestanas.locator('[role="tab"]:focus-visible')
+    await expect(tab).toHaveCount(1)
+    expect(await tab.evaluate(el => getComputedStyle(el).boxShadow)).toMatch(/inset/)
+    const caja = await tab.boundingBox()
+    const contenedor = await pestanas.boundingBox()
+    expect(caja && contenedor).toBeTruthy()
+    expect(caja!.x).toBeGreaterThanOrEqual(contenedor!.x)
+    expect(caja!.y).toBeGreaterThanOrEqual(contenedor!.y)
+    expect(caja!.x + caja!.width).toBeLessThanOrEqual(contenedor!.x + contenedor!.width + 0.5)
+    expect(caja!.y + caja!.height).toBeLessThanOrEqual(contenedor!.y + contenedor!.height + 1.5) // la pestaña subrayada baja 1 px (-mb-px) para cubrir el borde
+
+    // Fila: con Tab llega a la primera fila de la tabla y el anillo está en el estilo calculado.
+    await tabHasta(page, 'tbody tr[data-row-index]')
+    const fila = page.locator('tbody tr[data-row-index]:focus-visible')
+    await expect(fila).toHaveCount(1)
+    expect(sinSombra(await fila.evaluate(el => getComputedStyle(el).boxShadow))).toBe(false)
+  })
 })
