@@ -110,6 +110,8 @@ export interface CsvParseResult {
   errors: ParseError[];
   /** Filas excluidas una a una (#710); hoy solo las da Bitvavo. */
   excluidas?: FilaExcluida[];
+  /** Filas de Bitvavo con un tipo desconocido que el asistente puede catalogar (#829). */
+  desconocidas?: FilaDesconocida[];
   // Filas crudas + hash, en el mismo orden de lectura del CSV. Permite a
   // importer.ts resolver metadatos que necesitan el CSV original (ej. qué
   // cuenta recibió una transferencia interna) sin volver a parsear el
@@ -127,4 +129,23 @@ export interface CsvParseResult {
 export interface ParseError {
   rows: RawCsvRow[];
   message: string;
+  /** Línea del archivo de la fila excluida (Bitvavo, #710). */
+  fila?: number;
+}
+
+/**
+ * Fila de un tipo que el parser no conoce y que el usuario puede catalogar en el
+ * asistente de la revisión (#829): lo mínimo para importarla con el tipo elegido.
+ */
+export interface FilaDesconocida {
+  /** Tipo tal como viene en el archivo: es la clave del asistente. */
+  etiqueta: string;
+  hash: string;
+  timestamp: Date;
+  activo: string;
+  /** Valor absoluto de la cantidad del archivo. */
+  importe: number;
+  cuenta: string;
+  /** Línea del archivo (Bitvavo): quita su aviso de exclusión al catalogarla. */
+  fila?: number;
 }

@@ -1,4 +1,5 @@
 import { db } from '../../db/client';
+import { SIN_RESUELTAS, type ResueltasPreparadas } from './resueltas';
 import { Exchange, parseExchangeCsv, type OpcionesLectura } from './exchanges';
 import { importCsvFile, ImportResult } from './importer';
 import type { ResumenImportacion } from './resumenImportacion';
@@ -143,6 +144,7 @@ export async function importTransactionsPhase(
   emit: ProgressEmitter,
   retiradasBuffers: readonly Buffer[] = [],
   lectura: OpcionesLectura = {},
+  resueltas: ResueltasPreparadas = SIN_RESUELTAS,
 ): Promise<ImportResult> {
   const IMPORT_REPORT_EVERY = 5;
   let lastImportReport = 0;
@@ -165,6 +167,7 @@ export async function importTransactionsPhase(
     exchange,
     retiradasBuffers,
     lectura,
+    resueltas,
   );
 
   emit('importing', `✓ ${importResult.newTransactions} transacciones nuevas importadas (${importResult.duplicateRows} duplicadas ignoradas)`);

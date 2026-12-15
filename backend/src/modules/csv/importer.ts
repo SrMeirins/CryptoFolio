@@ -13,6 +13,9 @@ import { aplicarComisionRetiro, conComision } from './retiradas/comision';
 import { normalizarNombreArchivo } from './nombreArchivo';
 import { completeOriginalRows, originalRowsByHash } from './originalRows';
 import { reclassifyOrphanBuy, reclassifyOrphanBuys } from './orphanBuys';
+import { aplicarResueltas, SIN_RESUELTAS, type ResueltasPreparadas } from './resueltas';
+import { registrarActivoDelCatalogo } from '../prices/catalogoCoinGecko';
+import { recordarCoinGeckoId } from '../prices/coingeckoIds';
 
 export { previewCsvFile } from './importerPreview';
 export type { UnknownOperationSample, DepositReview, PreviewResult } from './importerPreview';
@@ -44,6 +47,7 @@ export async function importCsvFile(
   exchange: Exchange = 'binance',
   retiradasBuffers: readonly Buffer[] = [],
   lectura: OpcionesLectura = {},
+  resueltas: ResueltasPreparadas = SIN_RESUELTAS,
 ): Promise<ImportResult> {
   const validation = validateExchangeCsv(exchange, fileBuffer);
   if (!validation.valid) {
@@ -93,7 +97,9 @@ export async function importCsvFile(
     );
   }
 
-  await enrichIncomeTransactionsWithPrices(parseResult.transactions, onStatus);
+  // Lo catalogado en el asistente de la revisión (#829) se importa con el tipo elegido.
+  const catalogadas = aplicarResueltas(parseResult, resueltas);
+  await enrichIncomeTransactionsWithPrices(parseResult.transactions.filter(tx => !catalogadas.has(tx.rawRowHashes[0])), onStatus);
 
   // Mapa de destino de transferencias internas — solo aplica a Binance:
   // es el único exchange con TRANSFER_INTERNAL (Bitvavo es cuenta única,
@@ -104,6 +110,7 @@ export async function importCsvFile(
   const { destinos } = await destinosDeRetiros(exchange, parseResult, retiradasBuffers);
 
   onStatus?.('Iniciando transacción en base de datos...');
+  let idsCatalogoEscritos: { symbol: string; id: string }[] = [];
   const result = await db.transaction(async (client) => {
     // Cargar todas las wallets de sistema para asignar wallet_id correctamente
     const walletsRes = await client.query(
@@ -200,6 +207,13 @@ export async function importCsvFile(
       }
 
       const id = randomUUID();
+      const elegida = catalogadas.get(tx.rawRowHashes[0]);
+      if (elegida) {
+        // Catalogada en el asistente: wallet, destino y tipo son los elegidos y ya validados (#829).
+        normalRows.push({ id, tx, walletId: elegida.fila.walletId, destinationWalletId: elegida.fila.destinationWalletId, effectiveOpType: elegida.fila.operationType, depositPriceOverride: null, linkedTxId: null });
+        onProgress?.(processed, totalTx, tx.asset, elegida.fila.operationType);
+        continue;
+      }
       const walletId = resolveWalletId(tx.account, walletIdByName);
       let destinationWalletId: string | null = null;
       let effectiveOpType = tx.operationType;
@@ -242,6 +256,13 @@ export async function importCsvFile(
 
       onProgress?.(processed, totalTx, tx.asset, effectiveOpType);
     }
+
+    // Activos elegidos en el catálogo (#677) y hash on-chain de lo catalogado: en la misma transacción.
+    const idsCatalogo: { symbol: string; id: string }[] = [];
+    for (const r of catalogadas.values()) {
+      if (r.activoCatalogo && await registrarActivoDelCatalogo(client, r.fila.asset, r.activoCatalogo)) idsCatalogo.push({ symbol: r.fila.asset, id: r.activoCatalogo.id });
+    }
+    idsCatalogoEscritos = idsCatalogo;
 
     // Comisiones en una segunda moneda (#543): se enlazan a su compra o venta,
     // tanto si esta entra en esta importación como si ya estaba en la base.
@@ -295,6 +316,10 @@ export async function importCsvFile(
           params
         );
         newTransactions += chunk.length;
+      }
+      for (const row of normalRows) {
+        const hash = catalogadas.get(row.tx.rawRowHashes[0])?.fila.txHash;
+        if (hash) await client.query('UPDATE transactions SET tx_hash = $1 WHERE id = $2', [hash, row.id]);
       }
     }
 
@@ -435,6 +460,8 @@ export async function importCsvFile(
       validation,
     };
   });
+
+  for (const a of idsCatalogoEscritos) recordarCoinGeckoId(a.symbol, a.id);
 
   // Auto-detectar pares de precio para TODOS los activos del CSV, no solo los de income.
   // Esto garantiza que cualquier activo nuevo (comprado, recibido, etc.) quede en

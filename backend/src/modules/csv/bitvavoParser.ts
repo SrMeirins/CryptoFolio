@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import { parse } from 'csv-parse/sync';
-import { ParsedTransaction, CsvParseResult, ParseError, RawRowWithHash, FilaExcluida } from './types';
+import { ParsedTransaction, CsvParseResult, ParseError, RawRowWithHash, FilaExcluida, FilaDesconocida } from './types';
 import { abs, FIAT_ASSETS } from './csvUtils';
 
 // Tipos de operación de Bitvavo reconocidos por este parser. Cualquier Type fuera
@@ -151,12 +151,13 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
 
   const transactions: ParsedTransaction[] = [];
   const excluidas: FilaExcluida[] = [];
+  const desconocidas: FilaDesconocida[] = [];
   const excluir = (row: BitvavoRow, motivo: FilaExcluida['motivo']) => {
     const tipo = row.type.slice(0, MAX_TIPO);
     const importe = row.amountValido ? abs(row.amount) : null;
     const activo = row.currency.slice(0, MAX_TIPO);
     excluidas.push({ fila: row.linea, tipo, motivo, fecha: `${row.date} ${row.time}`.slice(0, MAX_TIPO), activo, importe });
-    errors.push({ rows: [], message: `Fila ${row.linea}: ${MOTIVOS[motivo](tipo)}${importe === null ? '' : ` (${importe} ${activo})`}. No se importa.` });
+    errors.push({ rows: [], fila: row.linea, message: `Fila ${row.linea}: ${MOTIVOS[motivo](tipo)}${importe === null ? '' : ` (${importe} ${activo})`}. No se importa.` });
   };
 
   for (const row of rows) {
@@ -167,6 +168,13 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
 
     if (!KNOWN_TYPES.has(row.type)) {
       excluir(row, 'tipo_desconocido');
+      // Con fecha e importe válidos, el asistente puede catalogarla (#829); sin ellos, solo se avisa.
+      try {
+        const marca = toUtcDate(row.date, row.time, row.timezone);
+        if (row.amountValido && row.type && row.currency) {
+          desconocidas.push({ etiqueta: row.type, hash: row.rowHash, timestamp: marca, activo: row.currency, importe: abs(row.amount), cuenta: 'Bitvavo', fila: row.linea });
+        }
+      } catch { /* fecha no válida: queda excluida */ }
       continue;
     }
 
@@ -326,6 +334,7 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
     ignoredRows: [],
     errors,
     excluidas,
+    desconocidas,
     rawRows,
     stats: {
       totalRows: rows.length,

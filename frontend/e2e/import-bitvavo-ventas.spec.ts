@@ -25,13 +25,13 @@ test.afterEach(async ({ request }) => {
   await request.delete(`/api/settings/assets/${ACTIVO}`)
 })
 
-test('la venta se importa y aparece en Historial; la fila desconocida se nombra y no bloquea', async ({ page }) => {
+test('la venta se importa y aparece en Historial; el tipo desconocido se ofrece al asistente y se puede ignorar', async ({ page }) => {
   await page.goto('/import')
   await page.locator('input[type="file"][accept=".csv"]').first().setInputFiles({ name: NOMBRE, mimeType: 'text/csv', buffer: Buffer.from(csv()) })
 
-  const excluidas = page.locator('[data-notice="aviso"]', { hasText: 'Una fila no se importa' })
-  await expect(excluidas).toContainText('Tipo «inventado» no reconocido: fila 4', { timeout: 15_000 })
-  await expect(excluidas).toContainText(`Fila 4 · 10 mar 2019, 10:00 · 5 ${ACTIVO}`)
+  // El tipo desconocido (#829) ya no se excluye en silencio: se cataloga o se ignora.
+  await expect(page.getByRole('heading', { name: 'Operaciones desconocidas' })).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Ignorar' }).click()
   await expect(page.getByText('No reconocemos el formato de este archivo')).toHaveCount(0)
   const r = await (await axeEstable(page)).withTags(WCAG).include('main').analyze()
   expect(r.violations).toEqual([])
@@ -54,7 +54,8 @@ test('la venta se importa y aparece en Historial; la fila desconocida se nombra 
 
 test('un archivo con solo filas excluidas no se presenta como un éxito ni promete importar el resto', async ({ page }) => {
   const id = Date.now()
-  const solo = [HEADER, `Europe/Madrid,2019-03-10,10:00:00,inventado,${ACTIVO},5,,,,,,,Completed,otro-${id},`].join('\n')
+  // Una venta sin importe cobrado no se puede importar ni catalogar: queda excluida (#710).
+  const solo = [HEADER, `Europe/Madrid,2019-03-10,10:00:00,sell,${ACTIVO},-5,EUR,3,,,,,Completed,otro-${id},`].join('\n')
   await page.goto('/import')
   await page.locator('input[type="file"][accept=".csv"]').first().setInputFiles({ name: NOMBRE, mimeType: 'text/csv', buffer: Buffer.from(solo) })
   await expect(page.getByRole('heading', { name: 'No hay nada que importar' })).toBeVisible({ timeout: 15_000 })

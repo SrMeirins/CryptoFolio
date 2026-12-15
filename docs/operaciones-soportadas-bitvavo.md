@@ -211,12 +211,14 @@ Aparece como **"Venta"** y consume los lotes del activo vendido, con su ganancia
 
 Una fila que no se puede leer sin inventar datos no bloquea el archivo: las demás se importan y la revisión lista cada una con su línea, tipo, fecha, activo y cantidad. Ocurre con:
 
-- un `Type` que el lector no conoce (por ejemplo, si Bitvavo añadiera staking);
+- un `Type` que el lector no conoce (por ejemplo, si Bitvavo añadiera staking), cuando además su fecha o su cantidad no son válidas; con ambas válidas, la revisión ofrece el asistente de catalogación (ver abajo);
 - una fecha, hora o zona horaria no válidas;
 - una cantidad que no es un número;
 - una venta sin el importe cobrado.
 
-Las filas excluidas se pueden registrar a mano con «Nueva operación», en Historial. El asistente de catalogación no se ofrece para Bitvavo: hoy lo catalogado no llega a importarse (issue #829).
+Las filas excluidas se pueden registrar a mano con «Nueva operación», en Historial.
+
+**Tipos desconocidos y asistente de catalogación.** Un `Type` desconocido con fecha y cantidad válidas aparece en «Operaciones desconocidas» de la revisión: se cataloga con el tipo y los datos que elijas o se ignora, y hasta entonces no se puede confirmar la importación. Al confirmar, cada fila catalogada se importa con ese tipo, validada con las mismas reglas que una operación manual y en la misma transacción que el resto del archivo. Con «Aplicar a todas las operaciones del tipo» se importan todas las filas de ese `Type` (cada una con su fecha, activo y cantidad); sin ella, solo la primera y el resto se avisa que no se importa. Si una fila catalogada no es válida (por ejemplo, sin wallet), se rechaza la importación entera con el motivo y no se importa nada. Funciona igual en Binance.
 
 *Nota: al 2026-09-30, los tipos verificados contra CSVs reales de Bitvavo son `buy`, `deposit`, `withdrawal` y `rebate`; `sell` está implementado sin contraste con un archivo real.*
 

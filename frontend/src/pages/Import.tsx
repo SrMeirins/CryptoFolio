@@ -9,6 +9,7 @@ import { ProgressStage } from './import/ProgressStage'
 import { ImportsList } from './import/ImportsList'
 import { PendingDepositsPanel } from './import/PendingDepositsPanel'
 import { AdvancedSection } from './import/AdvancedSection'
+import { resueltasParaEnviar } from './import/resueltas'
 import type { PreviewResult, ProgressEvent, ResultadoExistentes, WizardResult } from './import/types'
 import { invalidateTransactionQueries } from '../utils/queryInvalidation'
 import { exigirExito } from '../utils/exigirExito'
@@ -253,7 +254,7 @@ export function ImportPage() {
     // Zona horaria elegida de cada CSV de Binance (#599).
     form.append('desfases', JSON.stringify(indices.map(i => transacciones[i].desfase ?? null)))
     if (Object.keys(resolvedOps).length > 0)
-      form.append('resolvedOperations', JSON.stringify(resolvedOps))
+      form.append('resolvedOperations', JSON.stringify(resueltasParaEnviar(resolvedOps)))
     if (Object.keys(withdrawalDestinations).length > 0)
       form.append('withdrawalDestinations', JSON.stringify(withdrawalDestinations))
     if (Object.keys(depositCosts).length > 0)

@@ -16,6 +16,7 @@ import { localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { copiaPreviaImportacion, CopiaPreviaError } from '../../modules/backup/copiaPrevia';
 import { db } from '../../db/client';
+import { parseOperacionesResueltas, prepararResueltas, ResueltaInvalidaError, type ResueltasPreparadas } from '../../modules/csv/resueltas';
 import { clavesDeLlegadas } from '../../modules/csv/llegadasEmparejadas';
 
 const router = Router();
@@ -102,6 +103,12 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
       totalParsed += gate0.preparse.transactions.length;
     }
 
+    // Lo catalogado en el asistente (#829): se valida todo antes de importar nada; si una fila
+    // no es válida se rechaza con el motivo y no queda el lote a medias.
+    const resueltas = parseOperacionesResueltas(req.body.resolvedOperations);
+    const preparadas: ResueltasPreparadas[] = [];
+    for (const [i, f] of archivos.entries()) preparadas.push(await prepararResueltas(exchangeDe(i), f.buffer, lecturaDe(i), resueltas));
+
     // Copia de seguridad previa (#550): antes de escribir nada, con todos los gates ya superados.
     const copia = await copiaPreviaImportacion();
     if (copia.estado === 'hecha') send('importing', 'Copia de seguridad previa hecha');
@@ -118,7 +125,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
     for (const [i, f] of archivos.entries()) {
       if (lote) send('importing', `Archivo ${i + 1} de ${archivos.length}: ${f.originalname}`);
       try {
-        const r = await importTransactionsPhase(f.buffer, f.originalname, withdrawalDestinations, newDepositCosts, exchangeDe(i), send, retiradas, lecturaDe(i));
+        const r = await importTransactionsPhase(f.buffer, f.originalname, withdrawalDestinations, newDepositCosts, exchangeDe(i), send, retiradas, lecturaDe(i), preparadas[i]);
         importados.push({ importId: r.importId, archivo: f.originalname, exchange: exchangeDe(i), nuevas: r.newTransactions, duplicadas: r.duplicateRows, editadas_respetadas: r.editedKept, originales_completadas: r.originalRowsCompleted });
       } catch (e) {
         // En un lote, un archivo idéntico a uno ya importado se salta sin abortar el resto.
@@ -176,7 +183,7 @@ router.post('/confirm', uploadCsv, async (req: Request, res: Response) => {
     });
   } catch (err) {
     if (err instanceof FifoImportacionError) send('error', err.message, undefined, undefined, { fifoFallido: true });
-    else send('error', err instanceof CopiaPreviaError ? err.message : `Error: ${(err as Error).message}`);
+    else send('error', err instanceof CopiaPreviaError || err instanceof ResueltaInvalidaError ? err.message : `Error: ${(err as Error).message}`);
   } finally {
     clearInterval(heartbeat);
     res.end();
