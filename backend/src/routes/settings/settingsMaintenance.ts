@@ -13,7 +13,7 @@ const router = Router();
 
 const bulkSetCostsSchema = z.object({
   updates: z.array(z.object({
-    id:           z.string().min(1, 'id es requerido'),
+    id:           z.uuid('id inválido'),
     pricePerUnit: z.number({ error: 'pricePerUnit debe ser un número' }).nonnegative('pricePerUnit no puede ser negativo'),
   })).min(1, 'updates no puede estar vacío'),
 });

@@ -151,4 +151,56 @@ describe('precio de los rendimientos en la transacción (#707)', () => {
     expect(r.status).toBe(400);
     expect(await precio(sin)).toBeNull();
   });
+  it('un precio 0 en un rendimiento es un precio real: no se pisa ni cuenta como sin precio (decisión A)', async () => {
+    estado.sinPrecio.add('ZZZ');
+    const cero = await tx('AIRDROP', '2024-04-01T10:00:00Z', 'BBB', 3, 0);
+    const ceroSinMercado = await tx('AIRDROP', '2024-04-02T10:00:00Z', 'ZZZ', 2, 0);
+
+    await runFifoEngine();
+
+    expect(await precio(cero)).toBe(0);
+    expect(await precio(ceroSinMercado)).toBe(0);
+    expect(await lote(cero)).toEqual({ coste: 0, precio: 0 });
+    expect((await db.query('SELECT 1 FROM fifo_sin_precio')).rows).toEqual([]);
+    const s = (await request(app).get('/api/fiscal/2024/summary')).body;
+    expect(s.numRendimientosSinPrecio).toBe(0);
+    expect(s.operacionesSinPrecio).toBe(0);
+    expect(s.totalBaseGeneral).toBe(0);
+    expect((await request(app).get('/api/fiscal/2024/sin-precio')).body).toEqual([]);
+    expect((await request(app).get('/api/settings/rendimientos-sin-precio')).body).toEqual([]);
+    const ev = (await request(app).get('/api/fiscal/2024/events')).body;
+    expect(ev.rendimientos.map((r: { sinPrecio: boolean; precioEur: number | null }) => [r.sinPrecio, r.precioEur])).toEqual([[false, 0], [false, 0]]);
+  });
+
+  it('Pendientes acepta un precio 0 y el rendimiento deja de estar sin precio', async () => {
+    estado.sinPrecio.add('ZZZ');
+    const sin = await tx('AIRDROP', '2024-04-01T10:00:00Z', 'ZZZ', 3);
+    await runFifoEngine();
+    const r = await request(app).post('/api/settings/bulk-set-costs').send({ updates: [{ id: sin, pricePerUnit: 0 }] });
+    expect(r.status).toBe(200);
+    expect(await precio(sin)).toBe(0);
+    expect((await request(app).get('/api/settings/rendimientos-sin-precio')).body).toEqual([]);
+    expect((await request(app).get('/api/fiscal/2024/summary')).body.operacionesSinPrecio).toBe(0);
+  });
+
+  it('el alta manual de un rendimiento con precio 0 lo guarda a 0, no a precio de mercado', async () => {
+    const r = await request(app).post('/api/transactions/manual').send({
+      operationType: 'AIRDROP', asset: 'BBB', wallet_id: walletId, amount: 3, pricePerUnit: 0, timestamp: '2024-04-01T10:00:00.000Z',
+    });
+    expect(r.status).toBeLessThan(300);
+    const fila = (await db.query(`SELECT price_per_unit FROM transactions WHERE operation_type = 'AIRDROP'`)).rows[0];
+    expect(parseFloat(fila.price_per_unit)).toBe(0);
+  });
+
+  it('un rendimiento cobrado en EUR guarda 1 €/ud. y no queda sin precio', async () => {
+    const eur = await tx('CASHBACK', '2024-04-01T10:00:00Z', 'EUR', 5);
+    await runFifoEngine();
+    expect(await precio(eur)).toBe(1);
+    expect((await request(app).get('/api/fiscal/2024/summary')).body).toMatchObject({ totalBaseGeneral: 5, numRendimientosSinPrecio: 0 });
+  });
+
+  it('bulk-set-costs con un id que no es UUID responde 400, no 500', async () => {
+    const r = await request(app).post('/api/settings/bulk-set-costs').send({ updates: [{ id: 'no-es-uuid', pricePerUnit: 1 }] });
+    expect(r.status).toBe(400);
+  });
 });
