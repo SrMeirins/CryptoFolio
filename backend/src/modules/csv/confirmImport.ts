@@ -293,7 +293,7 @@ export async function fetchMissingHistoricalPrices(emit: ProgressEmitter): Promi
       await Promise.allSettled(
         batch.map(async ({ symbol, date }) => {
           const dateStr = date.toISOString().slice(0, 10);
-          const price = await getHistoricalPriceEur(symbol, date).catch(() => 0);
+          const price = (await getHistoricalPriceEur(symbol, date).catch(() => null)) ?? 0;
           done++;
           if (!(price > 0)) {
             sinPrecioTotal++;

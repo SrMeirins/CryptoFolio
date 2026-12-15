@@ -53,30 +53,30 @@ describe('getHistoricalPriceEur — fallos temporales frente a falta de datos (#
     expect(binance.isDefinitiveNoData(new Error('fetchKlinePrice agotó reintentos para XRPEUR'))).toBe(false);
   });
 
-  it('Binance bloqueado (451) y CoinGecko caído: 0 sin guardar «sin precio» y sin reintentar enseguida', async () => {
+  it('Binance bloqueado (451) y CoinGecko caído: null (#706) sin guardar «sin precio» y sin reintentar enseguida', async () => {
     binanceReplies(451, { msg: 'restricted location' });
     cgPrice.mockRejectedValue(new Error('fetch failed'));
     const date = new Date('2024-12-31T23:59:59Z');
-    expect(await binance.getHistoricalPriceEur('XRP', date)).toBe(0);
+    expect(await binance.getHistoricalPriceEur('XRP', date)).toBeNull();
     expect(await sentinels('XRP')).toBe(0);
     // Segunda consulta dentro de la espera: no vuelve a llamar a las fuentes.
     const calls = vi.mocked(fetch).mock.calls.length;
-    expect(await binance.getHistoricalPriceEur('XRP', date)).toBe(0);
+    expect(await binance.getHistoricalPriceEur('XRP', date)).toBeNull();
     expect(vi.mocked(fetch).mock.calls.length).toBe(calls);
   });
 
   it('las fuentes responden sin datos: se guarda el «sin precio» definitivo', async () => {
     binanceReplies(200, []);   // vela vacía
-    cgPrice.mockResolvedValue(0);
-    expect(await binance.getHistoricalPriceEur('XRP', new Date('2023-06-30T23:59:59Z'))).toBe(0);
+    cgPrice.mockResolvedValue(null);
+    expect(await binance.getHistoricalPriceEur('XRP', new Date('2023-06-30T23:59:59Z'))).toBeNull();
     expect(await sentinels('XRP')).toBe(1);
   });
 
   it('sin coingecko_id por un fallo de red en la búsqueda: temporal, sin «sin precio»', async () => {
     binanceReplies(200, []);
-    cgPrice.mockResolvedValue(0);
+    cgPrice.mockResolvedValue(null);
     cgTransient.mockReturnValue(true);
-    expect(await binance.getHistoricalPriceEur('XRP', new Date('2022-06-30T23:59:59Z'))).toBe(0);
+    expect(await binance.getHistoricalPriceEur('XRP', new Date('2022-06-30T23:59:59Z'))).toBeNull();
     expect(await sentinels('XRP')).toBe(1);   // solo el del test anterior
   });
 });

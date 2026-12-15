@@ -356,3 +356,15 @@ describe('vínculo del traspaso (#693)', () => {
     expect(render(detail())).not.toContain('del traspaso')
   })
 })
+
+describe('DetailBody: operación valorada sin precio (#706)', () => {
+  it('avisa con el activo cuando el último recálculo la valoró sin precio', () => {
+    const html = render(detail({ sin_precio: ['BBB'] }))
+    expect(html).toContain('data-notice="aviso"')
+    expect(html).toMatch(/Sin precio de mercado de <span[^>]*>BBB<\/span>: esa parte se ha valorado a 0\s€/)
+  })
+
+  it('sin la marca no hay aviso', () => {
+    expect(render(detail())).not.toContain('Sin precio de mercado')
+  })
+})

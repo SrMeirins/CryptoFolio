@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { QueryClient } from '@tanstack/react-query'
-import { invalidateTransactionQueries } from './queryInvalidation'
+import { invalidateFifoResultQueries, invalidateTransactionQueries } from './queryInvalidation'
 
 function fakeClient() {
   const invalidateQueries = vi.fn()
@@ -21,9 +21,23 @@ describe('invalidateTransactionQueries', () => {
     expect(invalidated()).toContain('wallet-summary')
   })
 
+  it('invalida el resumen de Fiscal por ejercicio y su aviso de operaciones sin precio (#706)', () => {
+    const { client, invalidated } = fakeClient()
+    invalidateTransactionQueries(client)
+    expect(invalidated()).toEqual(expect.arrayContaining(['fiscal-summary-detail', 'fiscal-sin-precio']))
+  })
+
   it('includeImports añade la lista de importaciones', () => {
     const { client, invalidated } = fakeClient()
     invalidateTransactionQueries(client, { includeImports: true })
     expect(invalidated()).toContain('imports')
+  })
+})
+
+describe('invalidateFifoResultQueries (#706)', () => {
+  it('tras recalcular invalida la clave real del resumen de Fiscal y el aviso de operaciones sin precio', async () => {
+    const { client, invalidated } = fakeClient()
+    await invalidateFifoResultQueries(client)
+    expect(invalidated()).toEqual(expect.arrayContaining(['fiscal-summary-detail', 'fiscal-sin-precio', 'fiscal-summary', 'fifo-lots']))
   })
 })

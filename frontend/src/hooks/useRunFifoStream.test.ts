@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { nextFifoState, type FifoRunState } from './useRunFifoStream'
 
 // Estados del FIFO con progreso (#454).
-const sum = (lots: number) => ({ lots, openLots: 0, consumptions: 0, shortfalls: 0, netGainEur: 0 })
+const sum = (lots: number) => ({ lots, openLots: 0, consumptions: 0, shortfalls: 0, sinPrecio: 0, netGainEur: 0 })
 
 describe('nextFifoState', () => {
   it('pasa por precios, avance y resumen final', () => {

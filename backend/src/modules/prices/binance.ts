@@ -89,7 +89,7 @@ export async function fetchVelas(pair: string, intervalo: '1m' | '1h', desde: nu
 }
 
 // In-flight dedup: evita N queries concurrentes para el mismo (symbol, date).
-const inFlightPrices = new Map<string, Promise<number>>();
+const inFlightPrices = new Map<string, Promise<number | null>>();
 
 // Cache en memoria de pares sin precio conocido (symbol|dateStr = -1 sentinel).
 // Cuando Binance+CoinGecko fallan, se persiste -1 en DB Y en este Set para que
@@ -112,7 +112,11 @@ export function isDefinitiveNoData(reason: unknown): boolean {
   return msg === 'no pair' || msg.startsWith('Sin datos para') || msg.includes('HTTP 400');
 }
 
-export async function getHistoricalPriceEur(symbol: string, date: Date): Promise<number> {
+/**
+ * Precio de cierre del día en EUR. null si no hay dato (ninguna fuente lo
+ * tiene o falló la red): nunca 0, que se confundiría con un precio real (#706).
+ */
+export async function getHistoricalPriceEur(symbol: string, date: Date): Promise<number | null> {
   if (symbol === 'EUR') return 1;
 
   if (PRICE_ALIASES[symbol]) {
@@ -128,11 +132,11 @@ export async function getHistoricalPriceEur(symbol: string, date: Date): Promise
 // símbolos desconocidos: no los registra en asset_metadata ni persiste el
 // sentinela -1 en price_cache (#146). Los activos registrados o con par
 // detectado siguen el camino normal, con su caché.
-export async function lookupHistoricalPriceEur(symbol: string, date: Date): Promise<number> {
+export async function lookupHistoricalPriceEur(symbol: string, date: Date): Promise<number | null> {
   if (symbol === 'EUR' || PRICE_ALIASES[symbol]) return getHistoricalPriceEur(symbol, date);
 
   const info = await getOrDetectPairInfo(symbol, { persistUnknown: false });
-  if (info.priceSource === 'unknown' && !getPairInfo(symbol)) return 0;
+  if (info.priceSource === 'unknown' && !getPairInfo(symbol)) return null;
 
   return getHistoricalPriceEur(symbol, date);
 }
@@ -145,22 +149,22 @@ export async function lookupHistoricalPriceEur(symbol: string, date: Date): Prom
  */
 export async function lookupHistoricalPrice(symbol: string, date: Date): Promise<{ price: number; source: string; date: string } | null> {
   const price = await lookupHistoricalPriceEur(symbol, date);
-  if (!(price > 0)) return null;
+  if (price === null) return null;
   const day = date.toISOString().slice(0, 10);
   if (symbol === 'EUR') return { price, source: 'fiat', date: day };
   const row = await db.query('SELECT source FROM price_cache WHERE asset = $1 AND price_date = $2', [PRICE_ALIASES[symbol] ?? symbol, day]);
   return { price, source: (row.rows[0]?.source as string | undefined) ?? 'binance', date: day };
 }
 
-async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<number> {
+async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<number | null> {
   const dateStr = date.toISOString().slice(0, 10);
   const key = `${symbol}|${dateStr}`;
 
   // Cache en memoria: par ya conocido sin precio en esta sesión — evita DB + API
-  if (noPricePairs.has(key)) return 0;
+  if (noPricePairs.has(key)) return null;
   // Fallo temporal reciente: no se reintenta todavía (#267).
   const missAt = transientMisses.get(key);
-  if (missAt !== undefined && Date.now() - missAt < TRANSIENT_RETRY_MS) return 0;
+  if (missAt !== undefined && Date.now() - missAt < TRANSIENT_RETRY_MS) return null;
 
   // 1. Caché DB (incluye sentinela -1 = sin precio disponible en ninguna fuente)
   const cached = await db.query(
@@ -171,7 +175,7 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
     const price = parseFloat(cached.rows[0].price_eur);
     if (price < 0) {
       noPricePairs.add(key); // también en memoria para siguientes requests
-      return 0;
+      return null;
     }
     return price;
   }
@@ -182,6 +186,7 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
   if (info.priceSource === 'fiat') {
     if (symbol === 'EUR') return 1;
     const usdtEur = await getHistoricalUsdtEur(date);
+    if (usdtEur === null) return null;
     await cachePrice(symbol, usdtEur, dateStr);
     return usdtEur;
   }
@@ -197,15 +202,15 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
       : Promise.reject(new Error('no pair')),
     info.binanceUsdtPair
       ? Promise.all([fetchKlinePrice(info.binanceUsdtPair, date), getHistoricalUsdtEur(date)])
-          .then(([p, u]) => p * u)
+          .then(([p, u]) => p * conversion(u, 'USDT'))
       : Promise.reject(new Error('no pair')),
     info.binanceBtcPair
       ? Promise.all([fetchKlinePrice(info.binanceBtcPair, date), getHistoricalPriceEur('BTC', date)])
-          .then(([p, b]) => p * b)
+          .then(([p, b]) => p * conversion(b, 'BTC'))
       : Promise.reject(new Error('no pair')),
     info.binanceEthPair
       ? Promise.all([fetchKlinePrice(info.binanceEthPair, date), getHistoricalPriceEur('ETH', date)])
-          .then(([p, e]) => p * e)
+          .then(([p, e]) => p * conversion(e, 'ETH'))
       : Promise.reject(new Error('no pair')),
   ]);
 
@@ -227,7 +232,7 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
     try {
       // Asegurar que tenemos coingecko_id antes de llamar
       await searchAndSaveCoinGeckoId(symbol);
-      priceEur = await getCoinGeckoHistoricalPrice(symbol, date);
+      priceEur = (await getCoinGeckoHistoricalPrice(symbol, date)) ?? 0;
       if (priceEur) fuente = 'coingecko';
       if (!priceEur && coinGeckoSearchFailedTransiently(symbol)) transient = true;
     } catch {
@@ -250,7 +255,7 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
   if (!priceEur && transient) {
     console.warn(`[PRICES] Precio de ${symbol} @ ${dateStr} no disponible por un fallo temporal; se reintentará`);
     transientMisses.set(key, Date.now());
-    return 0;
+    return null;
   }
 
   if (!priceEur) {
@@ -264,7 +269,7 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
        ON CONFLICT (asset, price_date) DO NOTHING`,
       [symbol, dateStr]
     );
-    return 0;
+    return null;
   }
 
   transientMisses.delete(key);
@@ -272,15 +277,30 @@ async function _getHistoricalPriceEur(symbol: string, date: Date): Promise<numbe
   return priceEur;
 }
 
-async function getHistoricalUsdtEur(date: Date): Promise<number> {
+/**
+ * Precio en EUR de la cotización intermedia (USDT, BTC o ETH) de un par. Sin
+ * él (#706), el par falla con un error no definitivo: puede ser un fallo de
+ * red de esa cotización, y un 0 dejaría guardado el «sin precio» del activo.
+ */
+function conversion(precio: number | null, cotizacion: string): number {
+  if (precio === null || !(precio > 0)) throw new Error(`Sin conversión de ${cotizacion} a EUR`);
+  return precio;
+}
+
+async function getHistoricalUsdtEur(date: Date): Promise<number | null> {
   const dateStr = date.toISOString().slice(0, 10);
   const cached = await db.query(
     'SELECT price_eur FROM price_cache WHERE asset = $1 AND price_date = $2',
     ['USDT', dateStr]
   );
-  if (cached.rows.length > 0) return parseFloat(cached.rows[0].price_eur);
+  if (cached.rows.length > 0) {
+    // El centinela -1 («sin precio») no es un tipo de cambio.
+    const p = parseFloat(cached.rows[0].price_eur);
+    return p > 0 ? p : null;
+  }
 
   const eurUsdtPrice = await fetchKlinePrice('EURUSDT', date);
+  if (!(eurUsdtPrice > 0)) return null;
   const usdtEur = 1 / eurUsdtPrice;
   await cachePrice('USDT', usdtEur, dateStr);
   return usdtEur;

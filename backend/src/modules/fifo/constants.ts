@@ -1,4 +1,5 @@
 import type { ComisionMayor } from './comisionMayor';
+import type { OperacionSinPrecio } from './sinPrecio';
 export interface FifoLot {
   id: string;
   asset: string;
@@ -74,6 +75,8 @@ export interface FifoRunResult {
   shortfalls: FifoShortfall[];
   /** Operaciones cuya comisión superó lo cobrado (#704), además del texto en `warnings`. */
   comisionesMayores: ComisionMayor[];
+  /** Operaciones valoradas sin precio de mercado (#706), además del texto en `warnings`. */
+  operacionesSinPrecio: OperacionSinPrecio[];
 }
 
 // Umbrales de tolerancia unificados (antes: 0.0001 / 1e-10 / 1e-6 repartidos por

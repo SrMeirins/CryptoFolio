@@ -10,10 +10,10 @@ const FILES = [
   { name: 'cryptofolio-auto-20260103-100000.json', size: 2_700_000, created_at: '2026-01-03T10:00:00.000Z' },
   { name: 'cryptofolio-auto-20260102-100000.json', size: 2_650_000, created_at: '2026-01-02T10:00:00.000Z' },
 ]
-const sum = (lots: number, gain: number) => ({ lots, openLots: 10, consumptions: 50, shortfalls: 0, netGainEur: gain })
+const sum = (lots: number, gain: number) => ({ lots, openLots: 10, consumptions: 50, shortfalls: 0, sinPrecio: 0, netGainEur: gain })
 const FIFO_SSE = [
   { phase: 'precios' }, { phase: 'fifo', done: 40, total: 80 },
-  { phase: 'done', before: sum(20, 100), after: sum(22, 112.5), diff: { lots: 2, openLots: 0, consumptions: 0, shortfalls: 0, netGainEur: 12.5 }, errors: 0, warnings: 0 },
+  { phase: 'done', before: sum(20, 100), after: sum(22, 112.5), diff: { lots: 2, openLots: 0, consumptions: 0, shortfalls: 0, sinPrecio: 0, netGainEur: 12.5 }, errors: 0, warnings: 0 },
 ].map(e => `data: ${JSON.stringify(e)}\n\n`).join('')
 
 interface Calls { config: Array<{ key: string; value: string }>; runs: number; downloads: Array<{ name: string; body: unknown }>; restores: string[]; reverts: number; fifo: number }

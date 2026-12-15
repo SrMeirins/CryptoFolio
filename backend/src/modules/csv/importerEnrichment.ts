@@ -75,7 +75,7 @@ export async function enrichIncomeTransactionsWithPrices(
         try {
           const price = await getHistoricalPriceEur(symbol, date);
           completed++;
-          if (price > 0) {
+          if (price !== null && price > 0) {
             onStatus?.(`✓ ${symbol} @ ${dateStr} = ${price.toFixed(4)} €`, completed, totalPairs);
             for (const tx of txList) {
               tx.pricePerUnit = price;

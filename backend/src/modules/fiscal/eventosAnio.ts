@@ -227,8 +227,9 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       if (esVenta && consumoPrincipal) {
         try {
           const fecha = new Date(row.fecha as string);
-          // El mismo precio del momento que usó el FIFO al restarlas (#599).
-          const precio = async (a: string) => (await getPrecioMomentoEur(a, fecha)).precio;
+          // El mismo precio del momento que usó el FIFO al restarlas (#599). Sin
+          // precio, 0 como en el FIFO, que lo anota como precio pendiente (#706).
+          const precio = async (a: string) => (await getPrecioMomentoEur(a, fecha))?.precio ?? 0;
           let comisiones = 0;
           if (row.fee_asset && row.fee_amount) {
             comisiones += parseFloat(row.fee_amount as string) * await precio(row.fee_asset as string);

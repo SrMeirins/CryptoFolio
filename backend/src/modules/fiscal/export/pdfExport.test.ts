@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import PDFDocument from 'pdfkit';
-import { anchoCelda, cant, COLS_OPERACIONES, eur, notaPagoComision, pdfBuffer } from './pdfExport';
+import { inflateSync } from 'zlib';
+import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
@@ -12,6 +13,20 @@ const ev = (i: number): EventoFiscal => ({
   wallet: 'Uno', txId: `t${i}`, fechaAdquisicion: '2024-01-01', eventId: `e${i}`, comisionCompraEur: 0, esConvert: false, valoracion: null,
   valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
 });
+/** Texto de cada página: se descomprimen sus contenidos y se leen las cadenas hexadecimales de pdfkit. */
+function textoPaginas(pdf: Buffer): string[] {
+  const bruto = pdf.toString('latin1');
+  const textos: string[] = [];
+  for (const m of bruto.matchAll(/stream\r?\n/g)) {
+    const inicio = m.index! + m[0].length;
+    const fin = bruto.indexOf('endstream', inicio);
+    let contenido: string;
+    try { contenido = inflateSync(pdf.subarray(inicio, fin)).toString('latin1'); } catch { continue; }
+    const hex = [...contenido.matchAll(/<([0-9a-fA-F]+)>/g)].map(h => Buffer.from(h[1], 'hex').toString('latin1')).join('');
+    if (hex.includes('Página ')) textos.push(hex);
+  }
+  return textos;
+}
 const paginas = (pdf: Buffer) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
 
 describe('pdfExport', () => {
@@ -54,5 +69,22 @@ describe('pdfExport', () => {
   it('sin pagos de comisión no hay nota', () => {
     const d = construirExport({ year: 2025, eventos: [ev(0)], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     expect(notaPagoComision(d)).toBeNull();
+  });
+
+  it('avisa en la primera página de las operaciones sin precio, sin bloquear la exportación (#706)', async () => {
+    expect(avisoSinPrecioPdf(0)).toBeNull();
+    expect(avisoSinPrecioPdf(undefined)).toBeNull();
+    expect(avisoSinPrecioPdf(1)).toMatch(/^Aviso: 1 operación se ha valorado a 0 € porque no había precio de mercado/);
+    expect(avisoSinPrecioPdf(1234)).toMatch(/^Aviso: 1\.234 operaciones se han valorado a 0 €/);
+
+    const d = construirExport({ year: 2025, eventos: Array.from({ length: 60 }, (_, i) => ev(i)), rendimientos: [], anios: [{ year: 2025, netoGP: 3000, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const con = textoPaginas(await pdfBuffer({ ...d, sinPrecio: 3 }, ['resumen', 'operaciones'], '13/11/2026'));
+    expect(con.length).toBeGreaterThan(1);
+    expect(con[0]).toContain('Página 1 de');
+    expect(con[0]).toContain('3 operaciones se han valorado a 0');
+    expect(con.slice(1).some(t => t.includes('se han valorado a 0'))).toBe(false);
+
+    const sin = textoPaginas(await pdfBuffer(d, ['resumen', 'operaciones'], '13/11/2026'));
+    expect(sin.some(t => t.includes('valorado a 0'))).toBe(false);
   });
 });

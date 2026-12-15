@@ -83,10 +83,10 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     expect(getOrDetectPairInfoMock).not.toHaveBeenCalled();
   });
 
-  it('sentinela -1 en caché devuelve 0 sin llamar a pairDetector', async () => {
+  it('sentinela -1 en caché devuelve null (#706) sin llamar a pairDetector', async () => {
     queryMock.mockResolvedValue({ rows: [{ price_eur: '-1' }] });
     const price = await bin.getHistoricalPriceEur('SINPRECIO', new Date('2024-01-15'));
-    expect(price).toBe(0);
+    expect(price).toBeNull();
     expect(getOrDetectPairInfoMock).not.toHaveBeenCalled();
   });
 
@@ -116,6 +116,26 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     expect(price).toBeCloseTo(10, 5); // 11 USDT / 1.1 USDT-por-EUR = 10 EUR
   });
 
+  it('par en BTC con BTC sin precio por un fallo temporal: no guarda el «sin precio» del activo (#706)', async () => {
+    const inserts: unknown[][] = [];
+    queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (/^INSERT INTO price_cache/.test(sql)) inserts.push(params ?? []);
+      return { rows: [] };
+    });
+    getOrDetectPairInfoMock.mockImplementation(async (s: string) =>
+      s === 'BTC' ? pairInfo({ binanceEurPair: 'BTCEUR' }) : pairInfo({ binanceBtcPair: 'XYZBTC' }));
+    searchAndSaveCoinGeckoIdMock.mockResolvedValue(null);
+    getCoinGeckoHistoricalPriceMock.mockResolvedValue(null);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('symbol=XYZBTC')) return klineResponse('0.001');
+      // BTC bloqueado (HTTP 451): fallo temporal, no falta de datos.
+      return { ok: false, status: 451, json: async () => ({ msg: 'restricted location' }) };
+    }));
+
+    expect(await bin.getHistoricalPriceEur('XYZ', new Date('2024-01-15'))).toBeNull();
+    expect(inserts.filter(i => i[0] === 'XYZ')).toEqual([]);
+  });
+
   it('sin ningún par de Binance disponible, cae a CoinGecko', async () => {
     queryMock.mockResolvedValue({ rows: [] });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo());
@@ -127,7 +147,7 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     expect(searchAndSaveCoinGeckoIdMock).toHaveBeenCalledWith('XYZ');
   });
 
-  it('sin precio en Binance ni CoinGecko, persiste el sentinela -1 y devuelve 0', async () => {
+  it('sin precio en Binance ni CoinGecko, persiste el sentinela -1 y devuelve null (#706)', async () => {
     const inserts: unknown[][] = [];
     queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
       if (/SELECT price_eur FROM price_cache/.test(sql)) return { rows: [] };
@@ -136,10 +156,10 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo());
     searchAndSaveCoinGeckoIdMock.mockResolvedValue(null);
-    getCoinGeckoHistoricalPriceMock.mockResolvedValue(0);
+    getCoinGeckoHistoricalPriceMock.mockResolvedValue(null);
 
     const price = await bin.getHistoricalPriceEur('XYZ', new Date('2024-01-15'));
-    expect(price).toBe(0);
+    expect(price).toBeNull();
     expect(inserts).toHaveLength(1);
     expect(inserts[0]).toEqual(['XYZ', '2024-01-15']);
   });
@@ -152,7 +172,7 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo());
     searchAndSaveCoinGeckoIdMock.mockResolvedValue(null);
-    getCoinGeckoHistoricalPriceMock.mockResolvedValue(0);
+    getCoinGeckoHistoricalPriceMock.mockResolvedValue(null);
     respaldoDiaMock.mockResolvedValueOnce({ precio: 0.0000005, fuente: 'okx' });
 
     expect(await bin.getHistoricalPriceEur('NFT', new Date('2024-01-15'))).toBe(0.0000005);
@@ -168,10 +188,10 @@ describe('binance — getHistoricalPriceEur (cascada EUR>USDT>BTC>ETH>CoinGecko)
     });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo());
     searchAndSaveCoinGeckoIdMock.mockResolvedValue(null);
-    getCoinGeckoHistoricalPriceMock.mockResolvedValue(0);
+    getCoinGeckoHistoricalPriceMock.mockResolvedValue(null);
     respaldoDiaMock.mockRejectedValueOnce(new Error('OKX HTTP 503'));
 
-    expect(await bin.getHistoricalPriceEur('NFT', new Date('2024-01-16'))).toBe(0);
+    expect(await bin.getHistoricalPriceEur('NFT', new Date('2024-01-16'))).toBeNull();
     expect(inserts).toEqual([]);
   });
 
@@ -207,14 +227,14 @@ describe('binance — lookupHistoricalPriceEur (consulta pública sin efectos se
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('símbolo desconocido y no registrado: devuelve 0 sin escribir en price_cache', async () => {
+  it('símbolo desconocido y no registrado: devuelve null (#706) sin escribir en price_cache', async () => {
     queryMock.mockResolvedValue({ rows: [] });
     getOrDetectPairInfoMock.mockResolvedValue(pairInfo({ priceSource: 'unknown' }));
     getPairInfoMock.mockReturnValue(null);
 
     const price = await bin.lookupHistoricalPriceEur('NOEXISTE', new Date('2025-04-09'));
 
-    expect(price).toBe(0);
+    expect(price).toBeNull();
     expect(getOrDetectPairInfoMock).toHaveBeenCalledWith('NOEXISTE', { persistUnknown: false });
     const writes = queryMock.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO price_cache'));
     expect(writes).toHaveLength(0);

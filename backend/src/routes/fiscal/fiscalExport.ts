@@ -9,6 +9,7 @@ import { writeCsvGeneral } from '../../modules/fiscal/export/csvExport';
 import { writeRentaWebCsv } from '../../modules/fiscal/export/rentaWebExport';
 import { writeExcelExport } from '../../modules/fiscal/export/excelExport';
 import { writePdfExport } from '../../modules/fiscal/export/pdfExport';
+import { operacionesSinPrecioAnio } from '../../modules/fiscal/sinPrecioAnio';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { localDate } from '../../modules/time/localTime';
@@ -38,6 +39,8 @@ router.get('/:year/export', async (req: Request, res: Response) => {
     ]);
     const datos = construirExport({ year, eventos: fiscalEvents, rendimientos, anios, tipos });
     const { format, secciones } = q.data;
+    // Sin bloquear la exportación (#706): el PDF avisa de las operaciones sin precio.
+    if (format === 'pdf') datos.sinPrecio = (await operacionesSinPrecioAnio(year, tz)).length;
     if (format === 'csv') writeCsvGeneral(res, datos);
     else if (format === 'rentaweb') writeRentaWebCsv(res, datos);
     else if (format === 'excel') await writeExcelExport(res, datos, secciones);

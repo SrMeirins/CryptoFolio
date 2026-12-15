@@ -145,6 +145,9 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   }
 
   const fiscal = consumed.rows.filter(c => c.fiscal_event_type !== 'NONE');
+  // Activos que el último recálculo valoró sin precio de mercado (#706).
+  const sinPrecio = (await db.query(
+    `SELECT asset FROM fifo_sin_precio WHERE transaction_id = $1 ORDER BY asset`, [id])).rows.map(r => String(r.asset));
   // Lotes lógicos (#556): uno por compra original, con sus traspasos fundidos.
   const logicalLots = await getLogicalLots(db, chainIds);
   const usedTwins = new Set<string>();
@@ -225,6 +228,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       },
     } : null,
     fiscal_years: [...years].sort(),
+    sin_precio: sinPrecio,
     lots: logicalLots,
     fiscal: events.map(e => ({
       consumption_id: e.eventId, asset: e.activoTransmitido, quantity: e.cantidadTransmitida,

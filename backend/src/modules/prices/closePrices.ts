@@ -245,7 +245,7 @@ async function resolveClose(asset: string, day: string, closeMs: number, tz: str
   if (price === null && withinCoinGeckoHistory(day)) {
     const nextUtcMidnight = new Date(`${nextDay(day)}T00:00:00.000Z`);
     const gecko = await getCoinGeckoDailyPriceEur(asset, nextUtcMidnight);
-    if (gecko > 0) { price = gecko; source = 'coingecko_daily'; }
+    if (gecko !== null && gecko > 0) { price = gecko; source = 'coingecko_daily'; }
   }
   // Respaldo (#337): CoinPaprika (último año) y OKX (histórico profundo), con el
   // precio de las 00:00 UTC del día siguiente, como el respaldo de CoinGecko. Un

@@ -9,6 +9,7 @@ import { reglasPublicas } from '../../modules/fiscal/custodia';
 import { endOfLocalYear, localDate, localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { OPS_BASE_GENERAL, OPS_RCM_AHORRO } from '../../modules/fiscal/clasificacionRentas';
+import { operacionesSinPrecioAnio } from '../../modules/fiscal/sinPrecioAnio';
 
 const router = Router();
 
@@ -137,6 +138,7 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
   const valorTotal721 = (await grupos721(activos, dec31)).filter(g => g.computa).reduce((s, g) => s + g.totalEur, 0);
 
   const umbral = await getUmbral721();
+  const sinPrecio = await operacionesSinPrecioAnio(year, tz);
 
   res.json({
     year,
@@ -156,7 +158,18 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     umbral721:                   umbral,
     preciosPendientes,
     valorIncompleto:             preciosPendientes.length > 0,
+    // Operaciones valoradas a 0 € por falta de precio (#706): cifras provisionales.
+    operacionesSinPrecio:        sinPrecio.length,
   });
+});
+
+// ── GET /api/fiscal/:year/sin-precio ───────────────────────────────────────
+// Detalle del aviso de operaciones valoradas sin precio (#706).
+router.get('/:year/sin-precio', async (req: Request, res: Response) => {
+  const tz = await getAppTimezone(db);
+  const year = parseYear(req.params.year);
+  if (!year) return res.status(400).json({ error: 'Año inválido' });
+  res.json(await operacionesSinPrecioAnio(year, tz));
 });
 
 // ── GET /api/fiscal/:year/events ───────────────────────────────────────────
