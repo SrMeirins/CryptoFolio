@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { portfolioApi } from '../../api/portfolio'
-import { Notice } from '../../components/ui'
+import { Notice, QueryError } from '../../components/ui'
 import { OP_META } from '../../constants/operations'
 import { formatNumber } from '../../utils/format'
 import { formatFiscalDate } from '../../utils/fiscalTable'
@@ -10,7 +10,9 @@ import { FISCAL_STALE_TIME } from './constants'
 import { MAX_SIN_PRECIO, tituloSinPrecio } from './sinPrecio'
 import type { OperacionSinPrecio } from './types'
 
-const ENLACE = 'text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
+const FOCO = 'rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
+// Al menos 24 px de alto en móvil (WCAG 2.5.8).
+const ENLACE = `inline-flex items-center min-h-6 text-brand-ink hover:underline ${FOCO}`
 
 /** Lista de operaciones afectadas, cada una enlazada a su fila de Historial. */
 export function ListaSinPrecio({ operaciones, id }: { operaciones: readonly OperacionSinPrecio[]; id?: string }) {
@@ -23,7 +25,8 @@ export function ListaSinPrecio({ operaciones, id }: { operaciones: readonly Oper
             <li key={o.id}>
               <Link to={`/history?tx=${encodeURIComponent(o.id)}`} className={ENLACE}
                 aria-label={`Ver en Historial: ${tipo} de ${o.activos.join(', ')} del ${formatFiscalDate(o.fecha)}`}>
-                {formatFiscalDate(o.fecha)}, {tipo}, <span className="mono">{o.activos.join(', ')}</span>
+                {/* Un solo hijo: en inline-flex se perderían los espacios entre trozos. */}
+                <span>{formatFiscalDate(o.fecha)}, {tipo}, <span className="mono">{o.activos.join(', ')}</span></span>
               </Link>
             </li>
           )
@@ -58,11 +61,13 @@ export function AvisoSinPrecio({ year, total }: { year: number; total: number })
     }>
       <p>
         Ninguna fuente tenía su precio de mercado o falló la conexión, así que las cifras de {year} son provisionales.
-        Cuando haya conexión, recalcula el FIFO (Ajustes, Datos, Mantenimiento) o indica el precio en cada operación.
+        Cuando haya conexión, recalcula el FIFO en{' '}
+        <Link to="/settings?tab=datos" className={`text-brand-ink hover:underline ${FOCO}`}>Ajustes, Datos, Mantenimiento</Link>
+        {' '}o indica el precio en cada operación.
       </p>
       {abierto && (
-        q.isLoading ? <p id={listaId}>Cargando las operaciones...</p>
-          : q.isError ? <p id={listaId}>No se pudieron cargar las operaciones.</p>
+        q.isLoading ? <p id={listaId} role="status">Cargando las operaciones...</p>
+          : q.isError ? <div id={listaId}><QueryError what="las operaciones sin precio" error={q.error} onRetry={() => void q.refetch()} /></div>
             : <ListaSinPrecio id={listaId} operaciones={q.data ?? []} />
       )}
     </Notice>

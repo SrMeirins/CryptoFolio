@@ -22,6 +22,8 @@ describe('AvisoSinPrecio (#706)', () => {
     expect(html).toContain('las cifras de 2024 son provisionales')
     expect(html).toContain('Ver las operaciones')
     expect(html).toContain('aria-expanded="false"')
+    // El recálculo está en Ajustes, Datos, Mantenimiento.
+    expect(html).toMatch(/<a [^>]*href="\/settings\?tab=datos"[^>]*>Ajustes, Datos, Mantenimiento<\/a>/)
   })
 
   it('con 0 no aparece', () => {
@@ -36,6 +38,8 @@ describe('AvisoSinPrecio (#706)', () => {
   it('cada operación enlaza a su fila de Historial, con fecha, tipo y activo', () => {
     const html = renderToStaticMarkup(<MemoryRouter><ListaSinPrecio operaciones={[op(1)]} /></MemoryRouter>)
     expect(html).toContain('href="/history?tx=id-1"')
+    // Zona pulsable de al menos 24 px de alto (WCAG 2.5.8).
+    expect(html).toMatch(/<a [^>]*class="[^"]*min-h-6[^"]*"[^>]*href="\/history\?tx=id-1"|<a [^>]*href="\/history\?tx=id-1"[^>]*class="[^"]*min-h-6/)
     expect(html).toContain('aria-label="Ver en Historial: Staking de BBB del 1 feb 2024"')
   })
 

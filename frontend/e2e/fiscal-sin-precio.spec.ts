@@ -43,6 +43,19 @@ test('el aviso da el recuento y enlaza cada operación a Historial', async ({ pa
   await expect(page.locator('[data-notice="aviso"]').filter({ hasText: 'valoradas a 0 € por falta de precio' })).toBeVisible({ timeout: 15_000 })
 })
 
+test('si el detalle no carga, el aviso lo dice y permite reintentar', async ({ page }) => {
+  await simular(page, 2)
+  let fallar = true
+  await page.route(`**/api/fiscal/${ANIO}/sin-precio`, r => (fallar ? r.fulfill({ status: 500, json: { error: 'x' } }) : r.fulfill({ json: OPERACIONES })))
+  await page.goto(`/fiscal?anio=${ANIO}`)
+  const aviso = page.locator('[data-notice="aviso"]').filter({ hasText: 'valoradas a 0 € por falta de precio' })
+  await aviso.getByRole('button', { name: 'Ver las operaciones' }).click({ timeout: 15_000 })
+  await expect(aviso.getByText('No se pudieron cargar las operaciones sin precio')).toBeVisible()
+  fallar = false
+  await aviso.getByRole('button', { name: 'Reintentar' }).click()
+  await expect(aviso.getByRole('list', { name: 'Operaciones valoradas sin precio' }).getByRole('link')).toHaveCount(2)
+})
+
 test('sin operaciones sin precio no hay aviso', async ({ page }) => {
   await simular(page, 0)
   const resumen = page.waitForResponse(r => r.url().endsWith(`/api/fiscal/${ANIO}/summary`))
