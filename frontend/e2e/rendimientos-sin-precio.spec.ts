@@ -1,0 +1,66 @@
+import { expect, test } from './base'
+
+// Rendimientos sin precio (#707): un rendimiento de un activo sin precio de
+// mercado no se suma a 0 € en silencio. Se lista en el aviso de Fiscal, se
+// marca «Sin precio» en la tabla de rendimientos y su precio se indica en
+// Importación; al guardarlo, la fila desaparece y Fiscal lo suma. Datos
+// sintéticos creados por API (activo inventado, sin precio en ninguna fuente)
+// y borrados al terminar.
+
+const ACTIVO = 'E2ESINPRECIO'
+const ANIO = 2024
+
+test.describe('rendimiento sin precio (#707)', () => {
+  let walletId: string | undefined
+
+  test.afterEach(async ({ request }) => {
+    const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
+    if (lista.ok()) {
+      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
+    }
+    if (walletId) await request.delete(`/api/wallets/${walletId}`)
+  })
+
+  test('se lista en Fiscal y, al indicar su precio en Importación, desaparece y Fiscal lo suma', async ({ page, request }) => {
+    test.setTimeout(90_000)
+    const wallet = await request.post('/api/wallets', { data: { name: 'E2E sin precio 707', type: 'hardware' } })
+    expect(wallet.ok()).toBe(true)
+    walletId = (await wallet.json() as { id: string }).id
+    const alta = await request.post('/api/transactions/manual', {
+      data: { operationType: 'STAKING_REWARD', asset: ACTIVO, wallet_id: walletId, amount: 4, timestamp: `${ANIO}-06-15T12:00:00.000Z` },
+    })
+    expect(alta.ok()).toBe(true)
+
+    // Fiscal: el aviso de operaciones sin precio lo lista.
+    await page.goto(`/fiscal?anio=${ANIO}`)
+    const aviso = page.locator('[data-notice="aviso"]').filter({ hasText: 'por falta de precio' })
+    await aviso.getByRole('button', { name: 'Ver las operaciones' }).click({ timeout: 15_000 })
+    const lista = aviso.getByRole('list', { name: 'Operaciones valoradas sin precio' })
+    await expect(lista.getByRole('link', { name: `Ver en Historial: Staking de ${ACTIVO} del 15 jun ${ANIO}` })).toBeVisible()
+
+    // Tabla de rendimientos: «Sin precio», no 0,00 €.
+    await page.goto(`/fiscal?vista=operaciones&anio=${ANIO}&seccion=rendimientos`)
+    const seccion = page.locator('#fiscal-rendimientos')
+    // Con muchos rendimientos los meses empiezan plegados: se abre junio.
+    const junio = seccion.locator('button:visible', { hasText: /^junio/ }).first()
+    await junio.waitFor({ timeout: 15_000 })
+    if (await junio.getAttribute('aria-expanded') === 'false') await junio.click()
+    await expect(seccion.getByRole('link', { name: `Sin precio: no suma en el total. Indica el precio del rendimiento de ${ACTIVO} en Importación` }).first())
+      .toBeVisible({ timeout: 15_000 })
+
+    // Importación: el panel de precios pendientes lo lista y permite indicar el precio.
+    await page.goto('/import')
+    const panel = page.getByRole('region', { name: 'Precios pendientes: rendimientos sin precio' })
+    const fila = panel.locator('[data-rendimiento-sin-precio]').filter({ hasText: ACTIVO })
+    await expect(fila).toBeVisible({ timeout: 15_000 })
+    await fila.getByRole('spinbutton', { name: new RegExp(`Precio en euros por unidad de ${ACTIVO}`) }).fill('2.5')
+    await panel.getByRole('button', { name: 'Guardar precios' }).click()
+    await expect(fila).toHaveCount(0, { timeout: 30_000 })
+
+    // Fiscal ya lo valora: precio en la transacción y fuera de la lista de sin precio.
+    const sinPrecio = await (await request.get(`/api/fiscal/${ANIO}/sin-precio`)).json() as { activos: string[] }[]
+    expect(sinPrecio.some(o => o.activos.includes(ACTIVO))).toBe(false)
+    const { rendimientos } = await (await request.get(`/api/fiscal/${ANIO}/events`)).json() as { rendimientos: { activo: string; valorEur: number; sinPrecio: boolean }[] }
+    expect(rendimientos.find(r => r.activo === ACTIVO)).toMatchObject({ valorEur: 10, sinPrecio: false })
+  })
+})

@@ -255,6 +255,10 @@ Aparece como **"Staking"** con el importe recibido y el valor en euros al moment
 
 Se abre un lote nuevo con `cost_basis_eur` = valor de mercado en el momento de recepción. Este coste servirá de base para calcular la ganancia o pérdida cuando se venda en el futuro.
 
+Si la recompensa llegó sin precio, el recálculo guarda en la operación el precio de mercado con el que abre el lote, así que el rendimiento declarado y el coste del lote salen del mismo precio. Nunca pisa un precio ya registrado. Esto vale para todas las rentas en especie: staking, intereses de lending, minería, cashback y airdrops.
+
+Si tampoco hay precio de mercado, el rendimiento no se suma a 0 € en silencio: Fiscal y el PDF lo listan en el aviso de operaciones sin precio, la tabla de rendimientos lo marca «Sin precio» y su precio se indica en Importación, en «Precios pendientes: rendimientos sin precio». Ese panel no bloquea la importación; al guardar se recalcula el FIFO.
+
 ### Fiscalmente (España — IRPF)
 
 Las recompensas de staking se consideran **rendimientos del capital mobiliario** obtenidos por la cesión a terceros de capitales propios (art. 25.2 LIRPF, consulta vinculante DGT V1766-22), integrándose en la **base del ahorro**. Se valoran al precio de mercado en el momento de recepción. Entran en la cuota estimada y en la compensación de pérdidas (hasta el 25 %, art. 49 LIRPF).

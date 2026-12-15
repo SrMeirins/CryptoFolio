@@ -64,7 +64,8 @@ export function AvisoSinPrecio({ year, total }: { year: number; total: number })
         Cuando haya conexión, recalcula el FIFO en{' '}
         {/* Subrayado: dentro del texto no basta el color (WCAG 1.4.1, axe link-in-text-block). */}
         <Link to="/settings?tab=datos" className={`text-brand-ink underline underline-offset-2 hover:no-underline ${FOCO}`}>Ajustes, Datos, Mantenimiento</Link>
-        {' '}o indica el precio en cada operación.
+        {' '}o indica el precio en cada operación; el de los rendimientos (staking, airdrops...), en{' '}
+        <Link to="/import" className={`text-brand-ink underline underline-offset-2 hover:no-underline ${FOCO}`}>Importación</Link>.
       </p>
       {abierto && (
         q.isLoading ? <p id={listaId} role="status">Cargando las operaciones...</p>

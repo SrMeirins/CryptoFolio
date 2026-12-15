@@ -97,7 +97,9 @@ export interface RendimientoEvent {
   /** Tipo de operación (STAKING_REWARD, AIRDROP…) (#544). */
   operacion?: string
   /** Precio por unidad al recibir (#544): de él salen el valor y el coste FIFO. */
-  precioEur?: number
+  precioEur?: number | null
+  /** Sin precio registrado (#707): no suma en los totales y se indica en Importación. */
+  sinPrecio?: boolean
   /** Cuánto de lo recibido se ha transmitido ya y con qué resultado (#544); null sin lote (cobrado en EUR). */
   estado?: EstadoUnidades | null
 }

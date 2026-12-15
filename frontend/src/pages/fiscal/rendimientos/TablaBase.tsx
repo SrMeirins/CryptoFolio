@@ -75,6 +75,17 @@ function ActivoEnlace({ r }: { r: RendimientoEvent }) {
   )
 }
 
+/** Valor del rendimiento; sin precio (#707) no se muestra como 0 €: no suma y se indica en Importación. */
+function ValorCelda({ r, className }: { r: RendimientoEvent; className: string }) {
+  if (!r.sinPrecio) return <span className={className}>{formatEur(r.valorEur)}</span>
+  return (
+    <Link to="/import" aria-label={`Sin precio: no suma en el total. Indica el precio del rendimiento de ${r.activo} en Importación`}
+      className={`text-xs font-medium text-warning hover:underline rounded ${FOCO}`}>
+      Sin precio
+    </Link>
+  )
+}
+
 function TipoCelda({ r, onAyuda }: { r: RendimientoEvent; onAyuda: () => void }) {
   const clave = claveDe(r)
   const meta = metaDe(clave)
@@ -137,7 +148,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
                   <li key={r.txId ?? `${r.fecha}-${i}`} className="px-4 py-3 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-fg-muted"><FechaEnlace r={r} /><TipoCelda r={r} onAyuda={onAyuda} /></span>
-                      <span className="mono text-sm font-semibold text-fg">{formatEur(r.valorEur)}</span>
+                      <ValorCelda r={r} className="mono text-sm font-semibold text-fg" />
                     </div>
                     <div className="flex items-center gap-2 flex-wrap text-fg-muted">
                       <ActivoEnlace r={r} />
@@ -192,7 +203,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
                     <td className="px-3 py-2.5"><TipoCelda r={r} onAyuda={onAyuda} /></td>
                     <td className="px-3 py-2.5 text-right mono text-fg-muted">{formatFiscalQty(r.cantidad)}</td>
                     <td className="px-3 py-2.5 text-right mono text-fg-muted">{r.precioEur != null ? formatPrice(r.precioEur) : '-'}</td>
-                    <td className="px-3 py-2.5 text-right mono font-medium text-fg">{formatEur(r.valorEur)}</td>
+                    <td className="px-3 py-2.5 text-right"><ValorCelda r={r} className="mono font-medium text-fg" /></td>
                     <td className="px-3 py-2.5"><EstadoCelda r={r} /></td>
                     <td className="px-3 py-2.5 text-fg-subtle whitespace-nowrap">{r.wallet}</td>
                   </tr>
