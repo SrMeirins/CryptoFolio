@@ -59,6 +59,7 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
   };
   let retiradas: PreviewResult['retiradas'] = null;
   const errors: string[] = [];
+  const excluidas: NonNullable<PreviewResult['excluidas']> = [];
 
   vistas.forEach((v, indice) => {
     const r = v.resultado;
@@ -83,7 +84,7 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
       motivo: !reconocido
         ? (v.deteccion.reconocido ? `No se puede leer como ${v.exchange === 'binance' ? 'Binance' : 'Bitvavo'}` : 'Formato no reconocido')
         : nuevas === 0
-          ? (r.transactions.length === 0 ? 'No contiene transacciones que importar'
+          ? (r.transactions.length === 0 ? (r.excluidas?.length ? 'Ninguna fila se puede importar' : 'No contiene transacciones que importar')
             : repetidas > 0 ? 'Todo está en otro archivo del lote o ya importado' : 'Ya importado, nada nuevo')
           : null,
       nuevas, duplicadas: r.duplicateCount, repetidasEnLote: repetidas, rango: r.validation.dateRange,
@@ -106,6 +107,7 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
     Object.assign(unknownOperationSamples, r.unknownOperationSamples);
     for (const d of r.depositReviews) if (!depositos.has(d.txKey)) depositos.set(d.txKey, d);
     errors.push(...r.errors.map(e => conNombre(v.nombre, e)));
+    excluidas.push(...(r.excluidas ?? []).map(e => (varios ? { ...e, archivo: v.nombre } : e)));
     if (r.retiradas) {
       retiradas = retiradas
         ? { filas: r.retiradas.filas, emparejadas: retiradas.emparejadas + r.retiradas.emparejadas, retiros: retiradas.retiros + r.retiradas.retiros }
@@ -120,6 +122,7 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
     duplicateCount: archivos.reduce((s, a) => s + a.duplicadas, 0),
     newCount,
     errors,
+    excluidas,
     unknownOperationSamples,
     depositReviews: [...depositos.values()],
     retiradas,

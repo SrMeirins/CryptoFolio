@@ -88,11 +88,28 @@ export interface ParsedTransaction {
   comisionDe?: string;
 }
 
+/**
+ * Fila que el parser no puede importar sin inventar datos (#710): se lista en la
+ * revisión y el resto del archivo se importa igual.
+ */
+export interface FilaExcluida {
+  /** Línea del archivo (la cabecera es la 1). */
+  fila: number;
+  tipo: string;
+  motivo: 'tipo_desconocido' | 'fecha_invalida' | 'importe_invalido' | 'sin_importe_cobrado';
+  /** Fecha y hora tal como vienen en el archivo (hora local). */
+  fecha: string;
+  activo: string;
+  importe: number | null;
+}
+
 // Lo que devuelve el parser completo
 export interface CsvParseResult {
   transactions: ParsedTransaction[];
   ignoredRows: RawCsvRow[];
   errors: ParseError[];
+  /** Filas excluidas una a una (#710); hoy solo las da Bitvavo. */
+  excluidas?: FilaExcluida[];
   // Filas crudas + hash, en el mismo orden de lectura del CSV. Permite a
   // importer.ts resolver metadatos que necesitan el CSV original (ej. qué
   // cuenta recibió una transferencia interna) sin volver a parsear el

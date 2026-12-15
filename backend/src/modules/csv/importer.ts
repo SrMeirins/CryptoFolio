@@ -60,7 +60,7 @@ export async function importCsvFile(
   // vez de descartar también las transacciones ya correctamente parseadas.
   if (parseResult.errors.length > 0) {
     onStatus?.(
-      `⚠ ${parseResult.errors.length} fila(s) con operación no reconocida — se excluyen, el resto del CSV se importa igualmente.`
+      `⚠ ${parseResult.errors.length} fila(s) no reconocidas — se excluyen, el resto del CSV se importa igualmente.`
     );
   }
 

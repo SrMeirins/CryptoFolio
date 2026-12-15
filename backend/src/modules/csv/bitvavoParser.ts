@@ -1,13 +1,22 @@
 import { createHash } from 'crypto';
 import { parse } from 'csv-parse/sync';
-import { ParsedTransaction, CsvParseResult, ParseError, RawRowWithHash } from './types';
+import { ParsedTransaction, CsvParseResult, ParseError, RawRowWithHash, FilaExcluida } from './types';
 import { abs, FIAT_ASSETS } from './csvUtils';
 
-// Tipos de operación de Bitvavo reconocidos por este parser.
-// Cualquier Type fuera de este set aborta el import con un error explícito
-// en vez de ignorarse en silencio — mismo principio que ALL_IGNORED_OPERATIONS
-// en el parser de Binance: fallar alto es mejor que perder transacciones.
-const KNOWN_TYPES = new Set(['buy', 'deposit', 'withdrawal', 'rebate']);
+// Tipos de operación de Bitvavo reconocidos por este parser. Cualquier Type fuera
+// de este set excluye su fila y se avisa fila a fila (#710): nunca se ignora en
+// silencio ni bloquea el resto del archivo.
+const KNOWN_TYPES = new Set(['buy', 'sell', 'deposit', 'withdrawal', 'rebate']);
+
+// El Type viene del archivo: se recorta para mostrarlo.
+const MAX_TIPO = 40;
+
+const MOTIVOS: Record<FilaExcluida['motivo'], (tipo: string) => string> = {
+  tipo_desconocido: (tipo) => `tipo de operación de Bitvavo no reconocido «${tipo}»`,
+  fecha_invalida: (tipo) => `fecha u hora no válidas en una operación «${tipo}»`,
+  importe_invalido: (tipo) => `cantidad no válida en una operación «${tipo}»`,
+  sin_importe_cobrado: (tipo) => `falta el importe cobrado en una operación «${tipo}»`,
+};
 
 interface BitvavoRow {
   timezone: string;
@@ -25,6 +34,9 @@ interface BitvavoRow {
   status: string;
   transactionId: string;
   rowHash: string;
+  /** Línea del archivo, para señalar las filas excluidas. */
+  linea: number;
+  amountValido: boolean;
 }
 
 // Convierte fecha+hora local (con IANA timezone explícito del CSV) a UTC real,
@@ -80,12 +92,14 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
   const errors: ParseError[] = [];
   const ignoredRows: BitvavoRow[] = [];
 
-  const rawRecords: Record<string, string>[] = parse(fileContent, {
+  const conLinea = parse(fileContent, {
     columns: true,
     skip_empty_lines: true,
     bom: true,
     trim: true,
-  });
+    info: true,
+  }) as unknown as { record: Record<string, string>; info: { lines: number } }[];
+  const rawRecords = conLinea.map((r) => r.record);
 
   if (rawRecords.length === 0) {
     return {
@@ -102,7 +116,7 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
   // en importer.ts necesita hoy las filas crudas de Bitvavo, pero se exponen
   // igual para cumplir el contrato común de CsvParseResult.
   const rawRows: RawRowWithHash[] = [];
-  for (const record of rawRecords) {
+  for (const [i, record] of rawRecords.entries()) {
     try {
       const key = [
         record['Transaction ID'] ?? '',
@@ -126,6 +140,8 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
         status:               record['Status'] ?? '',
         transactionId:        record['Transaction ID'] ?? '',
         rowHash: hash,
+        linea: conLinea[i].info.lines,
+        amountValido: parseNum(record['Amount']) !== null,
       });
       rawRows.push({ record, hash });
     } catch (e) {
@@ -134,7 +150,14 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
   }
 
   const transactions: ParsedTransaction[] = [];
-  const unrecognizedTypes = new Set<string>();
+  const excluidas: FilaExcluida[] = [];
+  const excluir = (row: BitvavoRow, motivo: FilaExcluida['motivo']) => {
+    const tipo = row.type.slice(0, MAX_TIPO);
+    const importe = row.amountValido ? abs(row.amount) : null;
+    const activo = row.currency.slice(0, MAX_TIPO);
+    excluidas.push({ fila: row.linea, tipo, motivo, fecha: `${row.date} ${row.time}`.slice(0, MAX_TIPO), activo, importe });
+    errors.push({ rows: [], message: `Fila ${row.linea}: ${MOTIVOS[motivo](tipo)} (${importe ?? '?'} ${activo}). No se importa.` });
+  };
 
   for (const row of rows) {
     if (row.status !== 'Completed') {
@@ -142,16 +165,21 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
       continue;
     }
 
-    let timestamp: Date;
-    try {
-      timestamp = toUtcDate(row.date, row.time, row.timezone);
-    } catch (e) {
-      errors.push({ rows: [], message: `${(e as Error).message} (tx ${row.transactionId})` });
+    if (!KNOWN_TYPES.has(row.type)) {
+      excluir(row, 'tipo_desconocido');
       continue;
     }
 
-    if (!KNOWN_TYPES.has(row.type)) {
-      unrecognizedTypes.add(row.type);
+    let timestamp: Date;
+    try {
+      timestamp = toUtcDate(row.date, row.time, row.timezone);
+    } catch {
+      excluir(row, 'fecha_invalida');
+      continue;
+    }
+
+    if (!row.amountValido) {
+      excluir(row, 'importe_invalido');
       continue;
     }
 
@@ -179,6 +207,37 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
         ...(feeAlreadyIncluded && row.feeAmount ? { includedFeeAsset: row.feeCurrency, includedFeeAmount: abs(row.feeAmount) } : {}),
         account: 'Bitvavo',
         notes: 'Bitvavo buy',
+        subTradeCount: 1,
+        rawRowHashes: [row.rowHash],
+      });
+      continue;
+    }
+
+    if (row.type === 'sell') {
+      // Sin export real con ventas que contrastar: se toma la simetría con la compra
+      // (Received / Paid Amount es lo cobrado, ya sin la comisión en esa moneda).
+      // Sin ese importe no se inventa el valor de transmisión: la fila se excluye.
+      const cobrado = row.receivedPaidAmount;
+      const costAsset = row.receivedPaidCurrency || row.quoteCurrency;
+      if (cobrado === null || cobrado < 0 || !costAsset) {
+        excluir(row, 'sin_importe_cobrado');
+        continue;
+      }
+      const feeAlreadyIncluded = row.feeCurrency === costAsset;
+      transactions.push({
+        operationType: 'SELL',
+        timestamp,
+        asset: row.currency,
+        amount: abs(row.amount),
+        amountNet: abs(row.amount),
+        costAsset,
+        costAmount: cobrado,
+        pricePerUnit: row.quotePrice ?? undefined,
+        feeAsset: feeAlreadyIncluded ? undefined : (row.feeCurrency || undefined),
+        feeAmount: feeAlreadyIncluded || row.feeAmount === null ? undefined : abs(row.feeAmount),
+        ...(feeAlreadyIncluded && row.feeAmount ? { includedFeeAsset: row.feeCurrency, includedFeeAmount: abs(row.feeAmount) } : {}),
+        account: 'Bitvavo',
+        notes: 'Bitvavo sell',
         subTradeCount: 1,
         rawRowHashes: [row.rowHash],
       });
@@ -260,23 +319,16 @@ export function parseBitvavoCsv(fileContent: Buffer | string): CsvParseResult {
     }
   }
 
-  if (unrecognizedTypes.size > 0) {
-    errors.push({
-      rows: [],
-      message: `Tipo(s) de operación Bitvavo no reconocido(s): ${[...unrecognizedTypes].join(', ')}. ` +
-        `Bitvavo puede haber añadido un tipo nuevo — verifica manualmente antes de continuar.`,
-    });
-  }
-
   return {
     transactions,
     ignoredRows: [],
     errors,
+    excluidas,
     rawRows,
     stats: {
       totalRows: rows.length,
       parsedRows: transactions.length,
-      ignoredRows: ignoredRows.length,
+      ignoredRows: ignoredRows.length + excluidas.length,
       errorRows: errors.length,
       transactionCount: transactions.length,
     },

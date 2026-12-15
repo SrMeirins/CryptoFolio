@@ -7,8 +7,6 @@ export const BITVAVO_COLUMNS = [
   'Fee currency', 'Fee amount', 'Status', 'Transaction ID', 'Address',
 ];
 
-const KNOWN_TYPES = new Set(['buy', 'deposit', 'withdrawal', 'rebate']);
-
 export function validateBitvavoCsvStructure(fileBuffer: Buffer): ValidationResult {
   const result: ValidationResult = {
     valid: false,
@@ -46,11 +44,9 @@ export function validateBitvavoCsvStructure(fileBuffer: Buffer): ValidationResul
     date:   columns.indexOf('Date'),
     time:   columns.indexOf('Time'),
     tz:     columns.indexOf('Timezone'),
-    type:   columns.indexOf('Type'),
     amount: columns.indexOf('Amount'),
   };
 
-  const unknownTypes = new Set<string>();
   const dates: Date[] = [];
   let validRows = 0;
   let malformedRows = 0;
@@ -60,9 +56,6 @@ export function validateBitvavoCsvStructure(fileBuffer: Buffer): ValidationResul
     if (!line) continue;
     const cells = parseCsvLine(line, separator);
     if (cells.length < columns.length) { malformedRows++; continue; }
-
-    const type = cells[colIndex.type]?.trim().toLowerCase();
-    if (type && !KNOWN_TYPES.has(type)) unknownTypes.add(type);
 
     const amountStr = cells[colIndex.amount]?.trim();
     if (amountStr && isNaN(parseFloat(amountStr))) { malformedRows++; continue; }
@@ -77,7 +70,6 @@ export function validateBitvavoCsvStructure(fileBuffer: Buffer): ValidationResul
   }
 
   result.rowCount = validRows;
-  result.unknownOperations = [...unknownTypes];
 
   if (dates.length > 0) {
     const sorted = dates.sort((a, b) => a.getTime() - b.getTime());
@@ -90,20 +82,8 @@ export function validateBitvavoCsvStructure(fileBuffer: Buffer): ValidationResul
   if (malformedRows > 0) {
     result.warnings.push(`${malformedRows} filas con formato incorrecto serán ignoradas`);
   }
-  if (unknownTypes.size > 0) {
-    // Asimetría intencional frente a validateCsvStructure (Binance): ahí una
-    // operación desconocida es warning (modo degradado — se excluyen esas
-    // filas, el resto del CSV se importa igual), aquí es error bloqueante.
-    // Bitvavo tiene muchos menos tipos de operación y cambian con mucha
-    // menos frecuencia que Binance — un tipo nuevo aquí es más probable que
-    // sea una categoría fiscal real sin soporte todavía (no un simple rename)
-    // y merece bloquear el import hasta añadir soporte explícito, en vez de
-    // arriesgarse a perder esas filas en modo degradado.
-    result.errors.push(
-      `Tipo(s) de operación Bitvavo no reconocido(s): ${[...unknownTypes].join(', ')}. ` +
-      `Requieren verificación manual antes de importar — contacta para añadir soporte.`
-    );
-  }
+  // Los tipos desconocidos no invalidan el archivo (#710): el parser excluye sus
+  // filas una a una. No van a unknownOperations, que es la lista del asistente.
   if (validRows === 0) {
     result.errors.push('No se encontraron filas válidas en el archivo');
     return result;

@@ -35,12 +35,15 @@ describe('validateBitvavoCsvStructure', () => {
     expect(result.errors.some(e => e.includes('Columna requerida no encontrada'))).toBe(true);
   });
 
-  it('tipo de operación desconocido: BLOQUEA (error, a diferencia de Binance que solo avisa)', () => {
+  it('tipo de operación desconocido o sell: no bloquea el archivo (#710)', () => {
     const result = validateBitvavoCsvStructure(csv([
-      'Europe/Madrid,2024-01-01,10:00:00,staking,BNB,10,,,,,,,Completed,tx-1,',
+      'Europe/Madrid,2024-01-01,10:00:00,inventado,SINT,10,,,,,,,Completed,tx-1,',
+      'Europe/Madrid,2024-01-02,10:00:00,sell,SINT,-1,EUR,3,EUR,3,,,Completed,tx-2,',
     ]));
-    expect(result.valid).toBe(false);
-    expect(result.errors.some(e => e.includes('staking'))).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+    // Las excluidas las da el parser, fila a fila: no pasan por el asistente de catalogar.
+    expect(result.unknownOperations).toEqual([]);
   });
 
   it('fila con Amount no numérico: se cuenta como malformada, warning', () => {
