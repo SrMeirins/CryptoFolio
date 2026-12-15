@@ -8,6 +8,7 @@ import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
 import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
+import { textoSinPrecio } from '../../modules/fifo/sinPrecio';
 
 const router = Router();
 
@@ -105,7 +106,7 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   const { finalAsset } = resolveFinalAssetAmount(datos.operationType, datos.asset, datos.amount, datos.feeAsset, datos.feeAmount);
   let priceEur: number | null = null;
   if (finalAsset && !ZERO_COST_OPS.has(datos.operationType)) {
-    try { const p = await lookupHistoricalPriceEur(finalAsset, date); priceEur = p > 0 ? p : null; } catch { /* ignorar */ }
+    try { const p = await lookupHistoricalPriceEur(finalAsset, date); priceEur = p !== null && p > 0 ? p : null; } catch { /* ignorar */ }
   }
 
   // La ganancia o pérdida y el déficit de lotes son los del motor en la fecha de la
@@ -117,6 +118,7 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
     warnings.push(`Lotes insuficientes en esa fecha: faltan ${cantidad} ${f.asset} en esta wallet.`);
   }
   for (const c of efecto?.comisionesMayores ?? []) warnings.push(textoComisionMayor(c));
+  for (const o of efecto?.sinPrecio ?? []) warnings.push(textoSinPrecio(o));
 
   res.json({
     warnings, priceEur,

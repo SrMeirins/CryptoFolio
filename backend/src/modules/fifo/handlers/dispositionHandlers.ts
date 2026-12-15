@@ -26,7 +26,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
         } else {
           // Fee en un tercer activo: disposición patrimonial propia, se consume aparte,
           // y su valor es coste de la compra (#543), como en processBuy.
-          const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+          const fee = await precioTransmision(tx.fee_asset, tx, result);
           const feeProceedsEur = tx.fee_amount * fee.precio;
           await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
           await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
@@ -36,7 +36,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
       }
 
       // Comisiones de la orden en otra moneda (#543): coste de la compra.
-      const enlazadasEur = await valorComisionesEnlazadas(tx);
+      const enlazadasEur = await valorComisionesEnlazadas(tx, result);
       costBasisEur += enlazadasEur;
       feeEur += enlazadasEur;
 
@@ -59,11 +59,11 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
   } else if (tx.cost_asset != null) {
     // Permuta: valor de mercado en el momento, por el lado más líquido (#599).
     const v = await valorarPermutaEnMomento(
-      { asset: tx.asset, cantidad: tx.amount }, { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, tx.timestamp);
+      { asset: tx.asset, cantidad: tx.amount }, { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, tx, result);
     proceedsEur = v.valor;
     valoracion = v;
   } else {
-    const p = await precioTransmision(tx.asset, tx.timestamp);
+    const p = await precioTransmision(tx.asset, tx, result);
     proceedsEur = tx.amount * p.precio;
     valoracion = { criterio: p.diario ? 'diario' : 'momento' };
   }
@@ -76,13 +76,13 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
       // Fee en el activo vendido o en el recibido: reduce los proceeds de ESTA
       // venta (ya sea porque una parte de lo vendido nunca generó cash, o porque
       // llega menos del activo recibido — ese ajuste ya lo hace netReceived más abajo).
-      const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+      const fee = await precioTransmision(tx.fee_asset, tx, result);
       proceedsEur -= tx.fee_amount * fee.precio;
     } else {
       // Fee en un tercer activo (ej. BNB): entregar ese BNB es una disposición
       // propia (se consumen sus lotes aparte) y, además, su valor es gasto de
       // transmisión de esta venta (#543, art. 35 LIRPF): se resta de lo obtenido.
-      const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+      const fee = await precioTransmision(tx.fee_asset, tx, result);
       const feeProceedsEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
       await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
@@ -91,7 +91,7 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
   }
 
   // Comisiones de la orden en otra moneda (#543): también gasto de transmisión.
-  gastosAparteEur += await valorComisionesEnlazadas(tx);
+  gastosAparteEur += await valorComisionesEnlazadas(tx, result);
 
   // El lote recibido conserva el valor de lo recibido: estas comisiones se
   // pagaron con otro activo y no reducen lo que llega.
@@ -170,7 +170,7 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
   // Cualquier cantidad, por pequeña que sea (como el motor anterior): el umbral
   // de déficit solo decide qué se avisa, no qué se consume.
   if (interest > 0) {
-    const precio = await precioTransmision(tx.asset, tx.timestamp);
+    const precio = await precioTransmision(tx.asset, tx, result);
     await consumeLots(tx.id, tx.asset, tx.wallet_id, interest, interest * precio.precio, tx.timestamp, result, client);
     await marcarValoracion(client, tx.id, tx.asset, precio.diario ? 'diario' : 'momento');
   }
@@ -208,7 +208,7 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
         result.shortfalls.push({ txId: tx.id, asset: tx.asset, walletId: tx.wallet_id, requested: tx.fee_amount, missing: fee.missing });
       }
     } else {
-      const fee = await precioTransmision(tx.asset, tx.timestamp);
+      const fee = await precioTransmision(tx.asset, tx, result);
       const feeProceedsEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.fee_amount, feeProceedsEur, tx.timestamp, result, client);
       await marcarValoracion(client, tx.id, tx.asset, fee.diario ? 'diario' : 'momento');
@@ -217,7 +217,7 @@ export async function processTransfer(tx: Transaction, result: FifoRunResult, cl
     // Comisión en otro activo, de una transferencia interna (#679) o de una
     // retirada (#690): entregar ese activo es una transmisión propia, como en
     // processFee, con cualquier criterio.
-    const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+    const fee = await precioTransmision(tx.fee_asset, tx, result);
     await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, tx.fee_amount * fee.precio, tx.timestamp, result, client);
     await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
   }
@@ -249,7 +249,7 @@ export async function processFee(tx: Transaction, result: FifoRunResult, client:
 
   if (!feeAsset || feeAmount <= 0) return;
 
-  const precio = await precioTransmision(feeAsset, tx.timestamp);
+  const precio = await precioTransmision(feeAsset, tx, result);
   const proceedsEur = feeAmount * precio.precio;
 
   await consumeLots(tx.id, feeAsset, tx.wallet_id, feeAmount, proceedsEur, tx.timestamp, result, client);

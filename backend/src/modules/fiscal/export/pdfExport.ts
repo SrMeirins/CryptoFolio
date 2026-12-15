@@ -17,6 +17,7 @@ const ROW = 15;
 
 const C_TEXT = '#0f172a', C_MUTED = '#475569', C_LINE = '#cbd5e1', C_HEAD = '#e2e8f0', C_ALT = '#f8fafc';
 const C_POS = '#047857', C_NEG = '#b91c1c';
+const C_AVISO = '#92400e', C_AVISO_FONDO = '#fffbeb';
 
 /** Número con punto de miles y coma decimal (también con 4 cifras, que es-ES no agrupa). */
 function miles(n: number, decimales: number, minimo = decimales): string {
@@ -51,6 +52,17 @@ export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | 
   if (!d.operaciones.some(o => o.pagoComision)) return null;
   return `${ROTULO_PAGO_COMISION}: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). `
     + `En una compra, ${NOTA_PAGO_COMISION.coste}; en una venta, ${NOTA_PAGO_COMISION.obtenido}. Su resultado ya está en el total.`;
+}
+
+/**
+ * Aviso de la primera página (#706) si hay operaciones valoradas a 0 € por
+ * falta de precio de mercado; null si no hay ninguna.
+ */
+export function avisoSinPrecioPdf(n: number | undefined): string | null {
+  if (!n || n <= 0) return null;
+  const ops = n === 1 ? '1 operación se ha valorado' : `${miles(n, 0)} operaciones se han valorado`;
+  return `Aviso: ${ops} a 0 € porque no había precio de mercado, así que las cifras de este informe son provisionales. `
+    + 'Puedes verlas en CryptoFolio, en Fiscal, y volver a calcular cuando haya precio o indicarlo en cada operación.';
 }
 
 export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generado: string): Promise<Buffer> {
@@ -114,6 +126,16 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
   doc.font('Helvetica').fontSize(9).fillColor(C_MUTED)
     .text(`Ganancias y pérdidas patrimoniales y rendimientos de criptomonedas. Generado el ${generado}. Método FIFO.`, M, y, { width: W });
   y += 22;
+
+  // Operaciones sin precio (#706): aviso destacado antes de cualquier cifra.
+  const aviso = avisoSinPrecioPdf(d.sinPrecio);
+  if (aviso) {
+    doc.font('Helvetica-Bold').fontSize(9);
+    const alto = doc.heightOfString(aviso, { width: W - 16 }) + 12;
+    doc.rect(M, y, W, alto).lineWidth(0.8).fillAndStroke(C_AVISO_FONDO, C_AVISO);
+    doc.fillColor(C_AVISO).text(aviso, M + 8, y + 6, { width: W - 16 });
+    y += alto + 12;
+  }
 
   for (const s of secciones) {
     tituloSeccion(TITULO_SECCION[s]);

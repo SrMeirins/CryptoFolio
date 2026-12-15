@@ -443,6 +443,14 @@ CREATE TABLE fifo_shortfalls (
 CREATE INDEX idx_fifo_shortfalls_tx    ON fifo_shortfalls(transaction_id);
 CREATE INDEX idx_fifo_shortfalls_asset ON fifo_shortfalls(asset);
 
+-- Operaciones valoradas sin precio (#706): sin precio de mercado de un activo,
+-- valoradas a 0 €. Se vacía y se rehace en cada ejecución del motor.
+CREATE TABLE fifo_sin_precio (
+  transaction_id UUID NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+  asset          TEXT NOT NULL CHECK (char_length(asset) <= 32),
+  PRIMARY KEY (transaction_id, asset)
+);
+
 -- ============================================================
 -- TABLA: price_cache
 -- ============================================================

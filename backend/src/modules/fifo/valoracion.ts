@@ -1,5 +1,7 @@
 import type { PoolClient } from 'pg';
 import { getPrecioMomentoEur } from '../prices/momento';
+import type { FifoRunResult } from './constants';
+import { anotarSinPrecio } from './sinPrecio';
 
 // Valor de mercado de las transmisiones (#599).
 //
@@ -56,21 +58,43 @@ export function valorarPermuta(entregado: LadoPermuta, recibido: LadoPermuta, di
   return { valor, criterio: criterioBase, valorEntregado, valorRecibido };
 }
 
-/** Precio de transmisión de un activo en el momento de la operación, y si es el del día. */
-export async function precioTransmision(asset: string, instante: Date): Promise<{ precio: number; diario: boolean }> {
-  const p = await getPrecioMomentoEur(asset, instante);
+/** Operación que se valora: su id (para anotarla si falta el precio) y su instante. */
+export interface OperacionValorada { id: string; timestamp: Date }
+
+/**
+ * Precio de transmisión de un activo en el momento de la operación, y si es el
+ * del día. Sin precio (#706): 0, y la operación queda anotada como valorada
+ * sin precio.
+ */
+export async function precioTransmision(
+  asset: string, tx: OperacionValorada, result: FifoRunResult,
+): Promise<{ precio: number; diario: boolean }> {
+  const p = await getPrecioMomentoEur(asset, tx.timestamp);
+  if (!p) {
+    anotarSinPrecio(result, tx, asset);
+    return { precio: 0, diario: false };
+  }
   return { precio: p.precio, diario: p.fuente === '1d' };
 }
 
-/** Valora una permuta con los precios del momento de sus dos lados. */
+/**
+ * Valora una permuta con los precios del momento de sus dos lados. Con un solo
+ * lado sin precio se usa el otro; sin ninguno (#706), vale 0 y la operación
+ * queda anotada por los dos activos.
+ */
 export async function valorarPermutaEnMomento(
-  entregado: { asset: string; cantidad: number }, recibido: { asset: string; cantidad: number }, instante: Date,
+  entregado: { asset: string; cantidad: number }, recibido: { asset: string; cantidad: number },
+  tx: OperacionValorada, result: FifoRunResult,
 ): Promise<Valoracion> {
-  const [pe, pr] = await Promise.all([precioTransmision(entregado.asset, instante), precioTransmision(recibido.asset, instante)]);
+  const [pe, pr] = await Promise.all([getPrecioMomentoEur(entregado.asset, tx.timestamp), getPrecioMomentoEur(recibido.asset, tx.timestamp)]);
+  if (!pe && !pr) {
+    anotarSinPrecio(result, tx, entregado.asset);
+    anotarSinPrecio(result, tx, recibido.asset);
+  }
   return valorarPermuta(
-    { ...entregado, precio: pe.precio }, { ...recibido, precio: pr.precio },
+    { ...entregado, precio: pe?.precio ?? 0 }, { ...recibido, precio: pr?.precio ?? 0 },
     // Basta con que uno de los lados sea del día para no poder comparar en el momento.
-    pe.diario || pr.diario,
+    pe?.fuente === '1d' || pr?.fuente === '1d',
   );
 }
 

@@ -5,7 +5,7 @@ import { dedupeByKey, priceKey } from './priceDedup';
 
 // Evita que N llamadas concurrentes para el mismo par (symbol, date) generen
 // N requests a CoinGecko. Todas comparten la misma Promise (ver priceDedup.ts).
-const inFlightPrices = new Map<string, Promise<number>>();
+const inFlightPrices = new Map<string, Promise<number | null>>();
 
 // Cache en memoria de pares sin precio (symbol|date).
 // Más granular que el antiguo noPriceSymbols (solo por símbolo):
@@ -16,7 +16,7 @@ const noPricePairs = new Set<string>();
 export async function getHistoricalPriceEur(
   symbol: string,
   date: Date
-): Promise<number> {
+): Promise<number | null> {
   const dateStr = toDateStr(date);
   const key = priceKey(symbol, date);
   return dedupeByKey(inFlightPrices, key, () => _getHistoricalPriceEur(symbol, date, dateStr, key));
@@ -27,9 +27,9 @@ async function _getHistoricalPriceEur(
   date: Date,
   dateStr: string,
   key: string
-): Promise<number> {
+): Promise<number | null> {
   // Cache en memoria: par ya conocido sin precio en esta sesión
-  if (noPricePairs.has(key)) return 0;
+  if (noPricePairs.has(key)) return null;
 
   // 1. Buscar en caché DB (incluye sentinel -1 = sin precio disponible)
   const cached = await db.query(
@@ -40,7 +40,7 @@ async function _getHistoricalPriceEur(
     const price = parseFloat(cached.rows[0].price_eur);
     if (price < 0) {
       noPricePairs.add(key); // también en memoria para evitar la query DB
-      return 0;
+      return null;
     }
     return price;
   }
@@ -51,10 +51,10 @@ async function _getHistoricalPriceEur(
   // 3. Buscar coingecko_id
   const geckoId = getCoinGeckoId(symbol);
   if (!geckoId) {
-    console.warn(`[PRICES] Sin coingecko_id para ${symbol}, usando fallback 0`);
+    console.warn(`[PRICES] Sin coingecko_id para ${symbol}: sin precio`);
     // Si el id falta porque la búsqueda falló por la red, se reintentará (#267).
     if (!coinGeckoSearchFailedTransiently(symbol)) noPricePairs.add(key);
-    return 0;
+    return null;
   }
 
   // 4. Llamar a CoinGecko con rate limiting (cola serial)
@@ -78,12 +78,12 @@ async function _getHistoricalPriceEur(
          ON CONFLICT (asset, price_date) DO NOTHING`,
         [symbol, dateStr]
       );
-      return 0;
+      return null;
     }
     return p;
   });
 
-  if (!price) return 0;
+  if (!price) return null;
 
   // 5. Guardar en caché solo si tenemos precio real
   await db.query(

@@ -9,7 +9,7 @@ const fetchVelas = vi.fn(async (pair: string, intervalo: string) => {
   if (v === undefined) throw new Error('fallo de red simulado');
   return v;
 });
-const getHistoricalPriceEur = vi.fn(async () => 7);
+const getHistoricalPriceEur = vi.fn(async (): Promise<number | null> => 7);
 vi.mock('./binance', () => ({
   fetchVelas: (...a: [string, string]) => fetchVelas(...a),
   getHistoricalPriceEur: () => getHistoricalPriceEur(),
@@ -58,9 +58,9 @@ describe('getPrecioMomentoEur', () => {
     velas.set('ABCUSDT|1m', [vela(minuto, 2, 10, 21)]);     // 2,1 USDT
     velas.set('EURUSDT|1m', [vela(minuto, 1.05, 1, 1.05)]); // 1 EUR = 1,05 USDT
     const p = await getPrecioMomentoEur('ABC', new Date(T));
-    expect(p.fuente).toBe('1m');
-    expect(p.precio).toBeCloseTo(2.1 / 1.05, 12);
-    expect(inserts.at(-1)).toEqual(['ABC', new Date(minuto), p.precio, '1m']);
+    expect(p?.fuente).toBe('1m');
+    expect(p?.precio).toBeCloseTo(2.1 / 1.05, 12);
+    expect(inserts.at(-1)).toEqual(['ABC', new Date(minuto), p?.precio, '1m']);
   });
 
   it('sin velas de minuto: la vela horaria', async () => {
@@ -80,6 +80,13 @@ describe('getPrecioMomentoEur', () => {
   it('fallo de red: el precio del día sin guardarlo, para reintentarlo después', async () => {
     const antes = inserts.length;
     expect(await getPrecioMomentoEur('JKL', new Date(T))).toEqual({ precio: 7, fuente: '1d' });
+    expect(inserts.length).toBe(antes);
+  });
+
+  it('sin precio del momento ni del día: null, nunca 0, y sin guardarlo (#706)', async () => {
+    getHistoricalPriceEur.mockResolvedValueOnce(null);
+    const antes = inserts.length;
+    expect(await getPrecioMomentoEur('MNO', new Date(T))).toBeNull();
     expect(inserts.length).toBe(antes);
   });
 

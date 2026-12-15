@@ -5,6 +5,7 @@ import { getOpenLots } from './lotPrimitives';
 import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
 import { cargarDepositosEmparejados, type Emparejamiento } from './depositosEmparejados';
+import { guardarSinPrecio } from './sinPrecio';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
 
@@ -44,6 +45,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     pendingWithdrawals: 0,
     shortfalls: [],
     comisionesMayores: [],
+    operacionesSinPrecio: [],
   };
 
   // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
@@ -54,6 +56,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   const opciones = await cargarOpciones(client);
 
   await client.query('DELETE FROM fifo_shortfalls');
+  await client.query('DELETE FROM fifo_sin_precio');
   await client.query('DELETE FROM fifo_lot_consumptions');
   await client.query('DELETE FROM fifo_lots');
 
@@ -188,6 +191,8 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
 
   // Déficits de esta ejecución (#380), en la misma transacción que los lotes.
   await saveShortfalls(result.shortfalls, client);
+  // Operaciones valoradas sin precio (#706), para el aviso de Fiscal y del PDF.
+  await guardarSinPrecio(result.operacionesSinPrecio, client);
 
   return result;
 }

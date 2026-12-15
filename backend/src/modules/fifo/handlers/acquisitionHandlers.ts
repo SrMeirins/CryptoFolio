@@ -3,6 +3,7 @@ import { getHistoricalPriceEur } from '../../prices/binance';
 import { Transaction, FifoRunResult } from '../constants';
 import { openLot, consumeLots, getOpenLots } from '../lotPrimitives';
 import { valorComisionesEnlazadas } from '../comisionesEnlazadas';
+import { precioOCero } from '../sinPrecio';
 import { marcarValoracion, precioTransmision, valorarPermutaEnMomento, type Valoracion } from '../valoracion';
 
 // ── BUY ───────────────────────────────────────────────────────────────────
@@ -20,7 +21,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
   } else if (tx.cost_asset != null) {
     // Permuta: valor de mercado en el momento, por el lado más líquido (#599).
     valoracion = await valorarPermutaEnMomento(
-      { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, { asset: tx.asset, cantidad: tx.amount }, tx.timestamp);
+      { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, { asset: tx.asset, cantidad: tx.amount }, tx, result);
     costBasisEur = valoracion.valor;
   } else {
     if (tx.price_per_unit != null && tx.price_per_unit > 0) {
@@ -28,7 +29,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
     } else if (tx.cost_amount != null && tx.cost_amount > 0) {
       costBasisEur = tx.cost_amount;
     } else {
-      const price = await getHistoricalPriceEur(tx.asset, tx.timestamp);
+      const price = precioOCero(await getHistoricalPriceEur(tx.asset, tx.timestamp), result, tx, tx.asset);
       costBasisEur = tx.amount_net * price;
     }
   }
@@ -49,7 +50,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
       // Fee en activo distinto al comprado (ej: BNB). El valor EUR se añade al
       // cost basis de la compra, y además se consumen los lotes del activo de la fee
       // (es una disposición patrimonial imponible, igual que vender BNB).
-      const fee = await precioTransmision(tx.fee_asset, tx.timestamp);
+      const fee = await precioTransmision(tx.fee_asset, tx, result);
       feeEur = tx.fee_amount * fee.precio;
       await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeEur, tx.timestamp, result, client);
       await marcarValoracion(client, tx.id, tx.fee_asset, fee.diario ? 'diario' : 'momento');
@@ -60,12 +61,14 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
   // Comisión ya incluida en lo pagado (#415, Bitvavo): el coste no cambia porque
   // ya la contiene; se guarda aparte para mostrarla como gasto de adquisición (#543).
   if (tx.included_fee_asset && tx.included_fee_amount && tx.included_fee_asset === tx.cost_asset) {
-    const precio = tx.included_fee_asset === 'EUR' ? 1 : await getHistoricalPriceEur(tx.included_fee_asset, tx.timestamp);
+    const precio = tx.included_fee_asset === 'EUR'
+      ? 1
+      : precioOCero(await getHistoricalPriceEur(tx.included_fee_asset, tx.timestamp), result, tx, tx.included_fee_asset);
     feeEur += Math.min(tx.included_fee_amount * precio, valorEntregadoEur);
   }
 
   // Comisiones de la orden en otra moneda (#543): también son coste de la compra.
-  const enlazadasEur = await valorComisionesEnlazadas(tx);
+  const enlazadasEur = await valorComisionesEnlazadas(tx, result);
   feeEur += enlazadasEur;
   costBasisEur += enlazadasEur;
 
@@ -99,7 +102,8 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
         [tx.cost_asset, tx.wallet_id]
       );
       if (priorHistory.rows.length === 0) {
-        const syntheticPrice = await getHistoricalPriceEur(tx.cost_asset, tx.timestamp);
+        // Sin precio (#706), el lote sintético entra a coste 0 y la operación queda anotada.
+        const syntheticPrice = precioOCero(await getHistoricalPriceEur(tx.cost_asset, tx.timestamp), result, tx, tx.cost_asset);
         await openLot(tx.cost_asset, tx.cost_amount, tx.cost_amount * syntheticPrice, syntheticPrice, 0, tx.id, tx.timestamp, tx.wallet_id, client);
         // Aviso visible (no bloqueante): este saldo puede ser legítimo (previo al inicio
         // de la importación) o una transferencia interna que falte en los datos — merece
@@ -126,7 +130,8 @@ export async function processIncome(tx: Transaction, result: FifoRunResult, clie
   if (tx.price_per_unit != null && tx.price_per_unit > 0) {
     pricePerUnitEur = tx.price_per_unit;
   } else {
-    pricePerUnitEur = await getHistoricalPriceEur(tx.asset, tx.timestamp);
+    // Sin precio (#706), el lote entra a coste 0 y la operación queda anotada.
+    pricePerUnitEur = precioOCero(await getHistoricalPriceEur(tx.asset, tx.timestamp), result, tx, tx.asset);
   }
 
   const costBasisEur = quantity * pricePerUnitEur;

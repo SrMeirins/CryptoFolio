@@ -22,7 +22,7 @@ export async function usdPerEurAt(timestamp: Date): Promise<number | null> {
   if (failedUntil !== undefined && failedUntil > Date.now()) return null;
   try {
     const usdtEur = await getHistoricalPriceEur('USDT', timestamp);
-    if (usdtEur > 0) return 1 / usdtEur;
+    if (usdtEur !== null && usdtEur > 0) return 1 / usdtEur;
   } catch (e) {
     console.warn(`[FIFO] Sin tipo EUR/USD para ${day}; el lote queda sin coste en USD:`, (e as Error).message);
   }

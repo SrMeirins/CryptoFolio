@@ -103,6 +103,8 @@ export interface DatosExport {
   operaciones: OperacionExport[];
   rendimientos: RendimientoExport[];
   lotes: LoteExport[];
+  /** Operaciones del ejercicio valoradas a 0 € por falta de precio (#706); el PDF lo avisa en la primera página. */
+  sinPrecio?: number;
 }
 
 export function construirExport(e: {

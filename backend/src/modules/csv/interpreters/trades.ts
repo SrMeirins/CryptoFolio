@@ -387,7 +387,8 @@ async function interpretMultiAssetBuy(
   }));
   const priceByAsset = new Map<string, number>();
   for (const { asset } of assetQuantities) {
-    priceByAsset.set(asset, await getHistoricalPriceEur(asset, timestamp));
+    // Sin precio, el activo no pesa en el reparto del gasto (#706: el precio es null, no 0).
+    priceByAsset.set(asset, (await getHistoricalPriceEur(asset, timestamp)) ?? 0);
   }
   const totalValueEur = assetQuantities.reduce(
     (s, a) => s + a.quantity * priceByAsset.get(a.asset)!, 0

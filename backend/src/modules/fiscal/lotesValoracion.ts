@@ -118,9 +118,9 @@ async function preciosConPresupuesto(assets: string[], fecha: Date, budgetMs: nu
   const deadline = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), budgetMs); });
   try {
     const entries = await Promise.all(assets.map(async asset => {
-      const price = getHistoricalPriceEur(asset, fecha).catch(() => 0);
+      const price = getHistoricalPriceEur(asset, fecha).catch(() => null);
       const result = await Promise.race([price, deadline]);
-      return [asset, result === 'timeout' || !(result > 0) ? null : result] as const;
+      return [asset, result === 'timeout' || result === null || !(result > 0) ? null : result] as const;
     }));
     return new Map(entries);
   } finally {

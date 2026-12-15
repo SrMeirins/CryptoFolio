@@ -17,7 +17,8 @@ import { PRICE_ALIASES } from './priceAliases';
 // Pares en orden de liquidez: USDT, EUR, BTC y ETH. USDT se convierte con la
 // vela de EURUSDT del mismo minuto; BTC y ETH, con su propio precio del momento.
 // Se guarda en price_momento. Los fallos de red no se guardan: el siguiente
-// recálculo lo reintenta y mientras tanto se usa el precio del día.
+// recálculo lo reintenta y mientras tanto se usa el precio del día. Sin precio
+// del momento ni del día, null: nunca 0, que pasaría por un precio real (#706).
 
 export type FuentePrecio = '1m' | '1h' | '1d';
 export interface PrecioMomento { precio: number; fuente: FuentePrecio }
@@ -59,24 +60,25 @@ async function precioParMomento(pair: string, instanteMs: number): Promise<{ pre
   return h ? { precio: precioVela(h), fuente: '1h' } : null;
 }
 
-const enCurso = new Map<string, Promise<PrecioMomento>>();
+const enCurso = new Map<string, Promise<PrecioMomento | null>>();
 
 /**
  * Precio en EUR de un activo en el momento de una operación. Si no hay precio
- * del momento, el del día con fuente «1d»; precio 0 si no hay ninguno.
+ * del momento, el del día con fuente «1d»; null si no hay ninguno.
  */
-export async function getPrecioMomentoEur(symbol: string, instante: Date): Promise<PrecioMomento> {
+export async function getPrecioMomentoEur(symbol: string, instante: Date): Promise<PrecioMomento | null> {
   if (symbol === 'EUR') return { precio: 1, fuente: '1m' };
   if (PRICE_ALIASES[symbol]) return getPrecioMomentoEur(PRICE_ALIASES[symbol], instante);
   const minuto = Math.floor(instante.getTime() / MINUTO_MS) * MINUTO_MS;
   return dedupeByKey(enCurso, `${symbol}|${minuto}`, () => calcular(symbol, minuto, instante));
 }
 
-async function calcular(symbol: string, minuto: number, instante: Date): Promise<PrecioMomento> {
+async function calcular(symbol: string, minuto: number, instante: Date): Promise<PrecioMomento | null> {
   const momento = new Date(minuto);
   const cached = await db.query('SELECT price_eur, fuente FROM price_momento WHERE asset = $1 AND momento = $2', [symbol, momento]);
   if (cached.rows.length > 0) {
-    return { precio: Math.max(0, parseFloat(cached.rows[0].price_eur)), fuente: cached.rows[0].fuente as FuentePrecio };
+    const precio = parseFloat(cached.rows[0].price_eur);
+    return precio > 0 ? { precio, fuente: cached.rows[0].fuente as FuentePrecio } : null;
   }
 
   let transitorio = !velasDisponibles();
@@ -90,9 +92,10 @@ async function calcular(symbol: string, minuto: number, instante: Date): Promise
 
   if (!resultado) {
     const diario = await getHistoricalPriceEur(symbol, instante);
+    // Sin precio del día tampoco: null, y no se guarda, para no fijar un 0.
+    if (diario === null || !(diario > 0)) return null;
     resultado = { precio: diario, fuente: '1d' };
-    // Sin precio del día tampoco: no se guarda, para no fijar un 0.
-    if (transitorio || !(diario > 0)) return resultado;
+    if (transitorio) return resultado;
   }
 
   await db.query(
@@ -141,7 +144,7 @@ async function precioDelMomento(symbol: string, instanteMs: number): Promise<Pre
     if (!p || !(p.precio > 0)) continue;
     if (!cotizacion) return p;
     const conv = await getPrecioMomentoEur(cotizacion, instante);
-    if (!(conv.precio > 0)) continue;
+    if (!conv) continue;
     return { precio: p.precio * conv.precio, fuente: peorFuente(p.fuente, conv.fuente) };
   }
   return null;

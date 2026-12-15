@@ -7,6 +7,7 @@ import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/text
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
 import { activoCatalogoSchema } from '../../modules/prices/catalogoCoinGecko';
 import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
+import { textoSinPrecio } from '../../modules/fifo/sinPrecio';
 
 // Errores de validación comunes (#385): una sola implementación.
 export { zodErrorMessage, sendZodError } from '../../modules/validation/zodErrors';
@@ -99,7 +100,7 @@ export async function resolveFinalPricePerUnit(
   try {
     // 0 es «sin precio» en las fuentes: se guarda null, no un precio cero (#677).
     const p = await getHistoricalPriceEur(finalAsset, new Date(timestamp));
-    return p > 0 ? p : null;
+    return p !== null && p > 0 ? p : null;
   } catch {
     return null;
   }
@@ -136,13 +137,17 @@ export const AVISO_GUARDADA_SIN_FIFO = 'La operación se guardó, pero no se pud
 
 /**
  * `txId`: la operación que se acaba de guardar. Si su comisión supera lo cobrado
- * (#704), `avisos` trae el texto para mostrarlo al guardar.
+ * (#704) o se valoró sin precio (#706), `avisos` trae el texto para mostrarlo al guardar.
  */
 export async function respondWithFifoRecalc(res: Response, context: string, txId?: string): Promise<void> {
   try {
     const fifoResult = await runFifoEngine();
     const avisos = txId
-      ? (fifoResult.comisionesMayores ?? []).filter(c => c.txId === txId).map(textoComisionMayor)
+      ? [
+        ...(fifoResult.comisionesMayores ?? []).filter(c => c.txId === txId).map(textoComisionMayor),
+        // Valorada sin precio de mercado (#706).
+        ...(fifoResult.operacionesSinPrecio ?? []).filter(o => o.txId === txId).map(textoSinPrecio),
+      ]
       : [];
     res.json({ success: true, fifo: fifoResult, avisos });
   } catch (err) {

@@ -18,7 +18,7 @@ export const SNAPSHOTS_KEPT = 3;
 // Tablas que se vacían, de las que dependen a las que no. Los lotes FIFO se
 // recalculan después; el registro de sincronización apunta a las direcciones.
 const CLEAR_ORDER = [
-  'fifo_lot_consumptions', 'fifo_lots', 'fifo_shortfalls', 'balance_sync_log',
+  'fifo_lot_consumptions', 'fifo_lots', 'fifo_shortfalls', 'fifo_sin_precio', 'balance_sync_log',
   'raw_transactions', 'transactions', 'csv_imports', 'wallet_addresses',
   // Las alertas (#519) antes que asset_metadata, al que apuntan.
   'cobertura_revisiones', 'fiscal_declaraciones', 'irpf_escalas', 'alertas', 'asset_metadata', 'app_config',
