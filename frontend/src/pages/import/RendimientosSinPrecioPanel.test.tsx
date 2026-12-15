@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ToastProvider } from '../../components/Toast'
 import { RendimientosSinPrecioPanel } from './RendimientosSinPrecioPanel'
 import type { RendimientoSinPrecio } from '../../api/portfolio'
+import { formatPrice } from '../../utils/format'
 
 // Panel de rendimientos sin precio en Importación (#707). Datos sintéticos.
 const fila = (id: string, historicalPrice: number | null): RendimientoSinPrecio => ({
@@ -16,8 +17,10 @@ const render = (filas: RendimientoSinPrecio[]) => renderToStaticMarkup(
 describe('RendimientosSinPrecioPanel (#707)', () => {
   it('lista cada rendimiento con un campo de precio etiquetado y no habla de bloquear la importación', () => {
     const html = render([fila('a', null), fila('b', null)])
-    expect(html).toContain('Precios pendientes: rendimientos sin precio')
-    expect(html).toContain('2 rendimientos no tienen precio')
+    expect(html).toMatch(/<h2[^>]*>\s*Precios pendientes: rendimientos sin precio\s*<\/h2>/)
+    expect(html).toContain('2 rendimientos no tienen')
+    expect(html).toContain('no hay precio de mercado de esa fecha')
+    expect(html).toContain('0 también vale')
     expect(html.match(/data-rendimiento-sin-precio/g)).toHaveLength(2)
     expect(html).toContain('aria-label="Precio en euros por unidad de SINT del')
     expect(html).toContain('Airdrop')
@@ -29,7 +32,11 @@ describe('RendimientosSinPrecioPanel (#707)', () => {
   })
 
   it('ofrece el precio de mercado como sugerencia solo si existe', () => {
-    expect(render([fila('a', 12.5)])).toContain('12,5 € (mercado)')
+    const con = render([fila('a', 12.5)])
+    expect(con).toContain(`${formatPrice(12.5)} (mercado)`)
+    // Con sugerencia no se dice que no haya precio de mercado.
+    expect(con).not.toContain('no hay precio de mercado')
+    expect(con).toContain('se ofrece como sugerencia')
     expect(render([fila('a', null)])).not.toContain('(mercado)')
   })
 })

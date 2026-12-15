@@ -5,7 +5,7 @@ import { CryptoIcon } from '../../../components/CryptoIcon'
 import { TextTooltip, Tooltip, tableFootRowClasses, tableHeadRowClasses, tableRowClasses } from '../../../components/ui'
 import { formatEur, formatEurSigned, formatNumber, formatPrice } from '../../../utils/format'
 import { fiscalDateDetail, formatFiscalDate, formatFiscalQty } from '../../../utils/fiscalTable'
-import { claveDe, conservadaDe, estadoCorto, metaDe, PLEGAR_DESDE, porMes, type TonoEstado } from '../../../utils/rendimientos'
+import { claveDe, conservadaDe, cuentaSinPrecio, estadoCorto, metaDe, PLEGAR_DESDE, porMes, totalConSinPrecio, type TonoEstado } from '../../../utils/rendimientos'
 import type { RendimientoEvent } from '../types'
 
 // Rendimientos de una base del IRPF (#544), agrupados por mes con su subtotal.
@@ -79,10 +79,21 @@ function ActivoEnlace({ r }: { r: RendimientoEvent }) {
 function ValorCelda({ r, className }: { r: RendimientoEvent; className: string }) {
   if (!r.sinPrecio) return <span className={className}>{formatEur(r.valorEur)}</span>
   return (
-    <Link to="/import" aria-label={`Sin precio: no suma en el total. Indica el precio del rendimiento de ${r.activo} en Importación`}
+    <Link to="/import" aria-label={`Sin precio: no suma en el total. Indica el precio del rendimiento de ${r.activo} del ${formatFiscalDate(r.fecha)} en Importación`}
       className={`text-xs font-medium text-warning hover:underline rounded ${FOCO}`}>
       Sin precio
     </Link>
+  )
+}
+
+/** Total de un grupo (#707): «-» si ninguno tiene precio y la nota «N sin precio» si falta alguno. */
+function Total({ total, n, sinPrecio, className }: { total: number; n: number; sinPrecio: number; className: string }) {
+  const { cifra, nota } = totalConSinPrecio(total, n, sinPrecio)
+  return (
+    <span className="inline-flex items-baseline justify-end gap-1.5 flex-wrap">
+      <span className={className} data-total>{cifra == null ? '-' : formatEur(cifra)}</span>
+      {nota && <span className="text-xs font-normal text-warning-ink">({nota})</span>}
+    </span>
   )
 }
 
@@ -126,6 +137,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
   const [abiertos, setAbiertos] = useState<ReadonlySet<number>>(() => new Set(plegadoInicial ? [] : grupos.map(g => g.mes)))
   const alternar = (mes: number) => setAbiertos(s => { const n = new Set(s); if (n.has(mes)) n.delete(mes); else n.add(mes); return n })
   const total = rendimientos.reduce((s, r) => s + r.valorEur, 0)
+  const sinPrecio = cuentaSinPrecio(rendimientos)
   const COLS = 8
 
   const recuento = `${formatNumber(rendimientos.length, 0)} ${rendimientos.length === 1 ? 'rendimiento' : 'rendimientos'}`
@@ -140,7 +152,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
           <li key={g.mes}>
             <div className="flex items-center justify-between gap-2 px-4 py-2 bg-overlay/[0.03]">
               <CabeceraMes label={g.label} n={g.items.length} abierto={abierto} onAlternar={() => alternar(g.mes)} />
-              <span className="mono text-xs font-medium text-fg">{formatEur(g.total)}</span>
+              <Total total={g.total} n={g.items.length} sinPrecio={g.sinPrecio} className="mono text-xs font-medium text-fg" />
             </div>
             {abierto && (
               <ul className="divide-y divide-border">
@@ -163,7 +175,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
         )
       })}
       <li className="flex justify-between px-4 py-2.5 text-xs font-medium text-fg-subtle">
-        <span>{recuento}</span><span className="mono font-bold text-fg">{formatEur(total)}</span>
+        <span>{recuento}</span><Total total={total} n={rendimientos.length} sinPrecio={sinPrecio} className="mono font-bold text-fg" />
       </li>
     </ul>
     <div className="hidden @min-[58rem]:block relative overflow-x-auto">
@@ -193,7 +205,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
                 <th scope="colgroup" colSpan={5} className="text-left px-4 py-2 font-medium">
                   <CabeceraMes label={g.label} n={g.items.length} abierto={abierto} onAlternar={() => alternar(g.mes)} />
                 </th>
-                <td className="px-3 py-2 text-right mono font-medium text-fg">{formatEur(g.total)}</td>
+                <td className="px-3 py-2 text-right"><Total total={g.total} n={g.items.length} sinPrecio={g.sinPrecio} className="mono font-medium text-fg" /></td>
                 <td colSpan={COLS - 6} />
               </tr>
               {abierto && g.items.map((r, i) => (
@@ -214,7 +226,7 @@ export function TablaBase({ rendimientos, caption, onAyuda }: {
         <tfoot>
           <tr className={tableFootRowClasses()}>
             <td className="px-4 py-2.5 text-fg-subtle font-medium" colSpan={5}>{recuento}</td>
-            <td className="px-3 py-2.5 text-right mono font-bold text-fg">{formatEur(total)}</td>
+            <td className="px-3 py-2.5 text-right"><Total total={total} n={rendimientos.length} sinPrecio={sinPrecio} className="mono font-bold text-fg" /></td>
             <td colSpan={COLS - 6} />
           </tr>
         </tfoot>

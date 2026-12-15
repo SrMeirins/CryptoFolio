@@ -21,7 +21,11 @@ describe('ingresos pasivos (#518)', () => {
     expect(inicioDoceMeses('2026-01-10')).toBe('2025-02-01')
   })
   it('totales del año en curso y de los últimos 12 meses', () => {
-    expect(totalesIngresos(rends, HOY)).toEqual({ anio: 15, nAnio: 3, doceMeses: 25, nDoce: 4 })
+    expect(totalesIngresos(rends, HOY)).toEqual({ anio: 15, nAnio: 3, sinPrecioAnio: 0, doceMeses: 25, nDoce: 4, sinPrecioDoce: 0 })
+  })
+  it('cuenta aparte los cobros sin precio, que no suman (#707)', () => {
+    const conSin = [...rends, { ...r('2026-11-04', 'AIRDROP', 'ZZZ', 'W2', 0), sinPrecio: true, precioEur: null }]
+    expect(totalesIngresos(conSin, HOY)).toMatchObject({ anio: 15, nAnio: 4, sinPrecioAnio: 1, sinPrecioDoce: 1 })
   })
   it('serie de 12 meses por tipo, con los meses vacíos a 0', () => {
     const s = serieDoceMeses(rends, HOY)

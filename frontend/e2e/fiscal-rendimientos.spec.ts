@@ -36,10 +36,10 @@ test('los totales de cada base cuadran con el resumen del ejercicio', async ({ p
   const s = await (await page.request.get(`/api/fiscal/${anio}/summary`)).json() as { totalRendimientos: number; totalBaseGeneral?: number }
   const tablas = seccion.getByRole('table')
   const ahorro = tablas.filter({ has: page.locator('caption', { hasText: /^Rendimientos del capital mobiliario/ }) })
-  if (await ahorro.count() > 0) expect(eur(await ahorro.locator('tfoot td.font-bold').innerText())).toBeCloseTo(s.totalRendimientos, 1)
+  if (await ahorro.count() > 0) expect(eur(await ahorro.locator('tfoot [data-total]').innerText())).toBeCloseTo(s.totalRendimientos, 1)
   const general = tablas.filter({ has: page.locator('caption', { hasText: /^Rendimientos de la base general/ }) })
   if (await general.count() > 0 && s.totalBaseGeneral !== undefined) {
-    expect(eur(await general.locator('tfoot td.font-bold').innerText())).toBeCloseTo(s.totalBaseGeneral, 1)
+    expect(eur(await general.locator('tfoot [data-total]').innerText())).toBeCloseTo(s.totalBaseGeneral, 1)
   }
 })
 

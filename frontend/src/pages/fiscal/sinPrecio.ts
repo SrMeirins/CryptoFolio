@@ -12,3 +12,8 @@ export function tituloSinPrecio(total: number): string {
     ? '1 operación valorada a 0 € por falta de precio'
     : `${formatNumber(total, 0)} operaciones valoradas a 0 € por falta de precio`
 }
+
+/** «2 rendimientos sin precio» (#707): no se valoran a 0 €, solo no suman. */
+export function tituloRendimientosSinPrecio(total: number): string {
+  return total === 1 ? '1 rendimiento sin precio' : `${formatNumber(total, 0)} rendimientos sin precio`
+}

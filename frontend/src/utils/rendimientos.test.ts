@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RendimientoEvent } from '../pages/fiscal/types'
-import { claveDe, conservadaDe, estadoCorto, mesesConDatos, porMes, resumenPorTipo, serieMensual } from './rendimientos'
+import { claveDe, conservadaDe, estadoCorto, mesesConDatos, porMes, resumenPorTipo, serieMensual, totalConSinPrecio } from './rendimientos'
 
 // Rendimientos de Fiscal (#544). Datos sintéticos.
 const r = (p: Partial<RendimientoEvent>): RendimientoEvent => ({
@@ -23,9 +23,14 @@ describe('resumenPorTipo y serieMensual', () => {
   ]
   it('total y número por tipo, en el orden fijo y solo los presentes', () => {
     expect(resumenPorTipo(rends)).toEqual([
-      { clave: 'staking', label: 'Staking', total: 15, n: 2 },
-      { clave: 'cashback', label: 'Cashback', total: 2, n: 1 },
+      { clave: 'staking', label: 'Staking', total: 15, n: 2, sinPrecio: 0 },
+      { clave: 'cashback', label: 'Cashback', total: 2, n: 1, sinPrecio: 0 },
     ])
+  })
+  it('total de un grupo con sin precio (#707): «-» si ninguno tiene precio y nota si falta alguno', () => {
+    expect(totalConSinPrecio(15, 3, 0)).toEqual({ cifra: 15, nota: null })
+    expect(totalConSinPrecio(15, 3, 1)).toEqual({ cifra: 15, nota: '1 sin precio' })
+    expect(totalConSinPrecio(0, 2, 2)).toEqual({ cifra: null, nota: '2 sin precio' })
   })
   it('12 meses con el valor de cada tipo; la suma cuadra con el total', () => {
     const s = serieMensual(rends)

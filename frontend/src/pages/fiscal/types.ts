@@ -21,6 +21,8 @@ export interface FiscalSummary {
   valorIncompleto: boolean
   /** Operaciones que afectan al ejercicio valoradas a 0 € por falta de precio (#706). */
   operacionesSinPrecio?: number
+  /** Rendimientos del ejercicio sin precio (#707): no suman; parte de `operacionesSinPrecio`. */
+  numRendimientosSinPrecio?: number
 }
 
 /** Operación valorada sin precio de mercado (#706), del detalle del aviso de Fiscal. */

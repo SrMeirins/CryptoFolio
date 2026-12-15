@@ -101,7 +101,8 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
     amountNet:            isFeeOp ? (amount ?? null) : amountNetFor(amount, original),
     costAsset:            f.cost_asset  ?? null,
     costAmount:           f.cost_amount ?? null,
-    pricePerUnit:         f.price_eur   ?? null,
+    // Vacío es «sin precio», no 0: en un rendimiento, 0 es un precio real (#707).
+    pricePerUnit:         f.price_eur === '' ? null : (f.price_eur ?? null),
     feeAsset:             conComision || isFeeOp ? (feeAsset ?? null) : (f.fee_asset ?? null),
     feeAmount:            conComision ? f.fee_amount : null,
     wallet_id:            f.from_wallet ?? null,
@@ -134,4 +135,26 @@ export function camposDelTipo(tipo: { fields: readonly { name: string }[] }, cam
 /** Pérdida de la pantalla final con un solo signo: el motor la guarda en negativo y alguna vez en positivo (#551). */
 export function textoPerdida(totalLossEur: number, formato: (v: number) => string): string {
   return formato(-Math.abs(totalLossEur))
+}
+
+/** Rentas en especie (#707): su precio vive en la transacción y Fiscal lo lee de ahí. */
+export const RENTAS_ESPECIE: ReadonlySet<string> = new Set(['STAKING_REWARD', 'LENDING_INTEREST', 'LENDING_INTEREST_LOCKED', 'MINING_REWARD', 'CASHBACK', 'AIRDROP'])
+
+/**
+ * Al editar un rendimiento (#707, decisión B): si se cambia la fecha (día UTC)
+ * o el activo y el precio sigue siendo el guardado, ese precio era de la fecha
+ * o del activo anteriores. Devuelve qué cambió, o null si no aplica. El
+ * formulario lo avisa y ofrece el precio de mercado; no lo cambia solo.
+ */
+export function precioDesfasado(
+  original: Pick<Transaction, 'operation_type' | 'timestamp' | 'asset' | 'price_per_unit'> | undefined,
+  campos: { timestamp?: unknown; asset?: unknown; price_eur?: unknown },
+): { fecha: boolean; activo: boolean } | null {
+  if (!original || !RENTAS_ESPECIE.has(original.operation_type) || original.price_per_unit == null) return null
+  const guardado = Number(original.price_per_unit)
+  if (campos.price_eur === undefined || campos.price_eur === '' || Number(campos.price_eur) !== guardado) return null
+  const dia = (t: unknown) => (typeof t === 'string' && t ? new Date(t).toISOString().slice(0, 10) : '')
+  const fecha = !!dia(campos.timestamp) && dia(campos.timestamp) !== dia(original.timestamp)
+  const activo = typeof campos.asset === 'string' && !!campos.asset && campos.asset.toUpperCase() !== original.asset.toUpperCase()
+  return fecha || activo ? { fecha, activo } : null
 }

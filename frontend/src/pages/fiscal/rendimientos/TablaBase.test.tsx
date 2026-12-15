@@ -20,7 +20,16 @@ describe('TablaBase con rendimientos sin precio (#707)', () => {
   it('marca «Sin precio» con enlace a Importación en lugar de 0,00 €', () => {
     const html = render([r('a', 30, false), r('b', 0, true)])
     expect(html).toMatch(/<a [^>]*href="\/import"[^>]*>Sin precio<\/a>/)
+    expect(html).toContain('del 1 abr 2024 en Importación')
+    // Total con la nota de los que no suman.
+    expect(html).toContain('(1 sin precio)')
     expect(html).toContain('30,00')
     expect(html).not.toMatch(/>0,00\s?€</)
+  })
+
+  it('si ninguno tiene precio, el total es «-», no 0,00 €', () => {
+    const html = render([r('b', 0, true)])
+    expect(html).not.toContain('0,00')
+    expect(html).toMatch(/>-<\/span>/)
   })
 })

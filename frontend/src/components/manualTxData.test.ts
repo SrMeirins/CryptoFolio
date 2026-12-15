@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { amountNetFor, buildTxData, camposDelTipo, textoPerdida, editFormType, savedOperationType } from './manualTxData'
+import { amountNetFor, buildTxData, camposDelTipo, precioDesfasado, textoPerdida, editFormType, savedOperationType } from './manualTxData'
 import type { Transaction } from '../api/portfolio'
 
 // Neto al editar (#378): editar sin cambiar la cantidad no altera el neto de
@@ -161,5 +161,29 @@ describe('txToInitialValues: cantidades como número (#551)', () => {
     expect(f.amount).toBe(123)
     expect(f.fee_amount).toBe(0.5)
     expect(f.cost_amount).toBeUndefined()
+  })
+})
+
+describe('precio de un rendimiento (#707)', () => {
+  it('un precio vacío se envía como null, no como 0; un 0 escrito se envía como 0', () => {
+    const base = { timestamp: '2024-04-01T10:00:00Z', asset: 'BBB', amount: 1, from_wallet: 'w' }
+    expect(buildTxData({ operationTypeId: 'AIRDROP', fields: { ...base, price_eur: '' } }).pricePerUnit).toBeNull()
+    expect(buildTxData({ operationTypeId: 'AIRDROP', fields: { ...base, price_eur: 0 } }).pricePerUnit).toBe(0)
+  })
+
+  const original = { operation_type: 'STAKING_REWARD', timestamp: '2024-04-01T10:00:00Z', asset: 'BBB', price_per_unit: '12.5' }
+
+  it('avisa si cambia el día o el activo y el precio sigue siendo el guardado (decisión B)', () => {
+    expect(precioDesfasado(original, { timestamp: '2024-04-02T10:00:00Z', asset: 'BBB', price_eur: 12.5 })).toEqual({ fecha: true, activo: false })
+    expect(precioDesfasado(original, { timestamp: '2024-04-01T10:00:00Z', asset: 'ccc', price_eur: 12.5 })).toEqual({ fecha: false, activo: true })
+    expect(precioDesfasado(original, { timestamp: '2024-05-01T10:00:00Z', asset: 'CCC', price_eur: 12.5 })).toEqual({ fecha: true, activo: true })
+  })
+
+  it('no avisa si solo cambia la hora del mismo día, si el precio ya se cambió o si no es un rendimiento', () => {
+    expect(precioDesfasado(original, { timestamp: '2024-04-01T18:00:00Z', asset: 'BBB', price_eur: 12.5 })).toBeNull()
+    expect(precioDesfasado(original, { timestamp: '2024-04-02T10:00:00Z', asset: 'BBB', price_eur: 13 })).toBeNull()
+    expect(precioDesfasado({ ...original, operation_type: 'BUY' }, { timestamp: '2024-04-02T10:00:00Z', price_eur: 12.5 })).toBeNull()
+    expect(precioDesfasado({ ...original, price_per_unit: null }, { timestamp: '2024-04-02T10:00:00Z', price_eur: '' })).toBeNull()
+    expect(precioDesfasado(undefined, { timestamp: '2024-04-02T10:00:00Z', price_eur: 12.5 })).toBeNull()
   })
 })

@@ -29,8 +29,9 @@ export function SeccionRendimientos({ rendimientos, year }: { rendimientos: Rend
   const ahorro = visibles.filter(r => r.base === 'ahorro')
   const general = visibles.filter(r => r.base === 'general')
   const tira: StatStripCell[] = resumen.map(t => ({
-    key: t.clave, label: t.label, value: t.total, format: formatEur,
-    sub: `${formatNumber(t.n, 0)} ${t.n === 1 ? 'rendimiento' : 'rendimientos'}${tipo === t.clave ? ' · filtrando' : ''}`,
+    // Sin precio (#707): «-» si ninguno lo tiene y la nota en el recuento si falta alguno.
+    key: t.clave, label: t.label, value: t.sinPrecio === t.n ? '-' : t.total, format: formatEur,
+    sub: `${formatNumber(t.n, 0)} ${t.n === 1 ? 'rendimiento' : 'rendimientos'}${t.sinPrecio > 0 ? ` (${formatNumber(t.sinPrecio, 0)} sin precio)` : ''}${tipo === t.clave ? ' · filtrando' : ''}`,
     onSelect: () => setTipo(tipo === t.clave ? null : t.clave), destination: 'la tabla',
   }))
 

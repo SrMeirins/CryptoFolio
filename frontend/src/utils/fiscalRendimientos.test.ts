@@ -18,4 +18,8 @@ describe('buildRendimientosCsv', () => {
     expect(line).toContain(`"'=HYPERLINK(""x"")"`)
     expect(line).toContain('"A;B"')
   })
+  it('un rendimiento sin precio deja el valor vacío, no 0.00 (#707)', () => {
+    const line = buildRendimientosCsv([r({ valorEur: 0, sinPrecio: true, precioEur: null })]).split('\n')[1]
+    expect(line.split(';')[4]).toBe('')
+  })
 })

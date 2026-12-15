@@ -255,9 +255,9 @@ Aparece como **"Staking"** con el importe recibido y el valor en euros al moment
 
 Se abre un lote nuevo con `cost_basis_eur` = valor de mercado en el momento de recepción. Este coste servirá de base para calcular la ganancia o pérdida cuando se venda en el futuro.
 
-Si la recompensa llegó sin precio, el recálculo guarda en la operación el precio de mercado con el que abre el lote, así que el rendimiento declarado y el coste del lote salen del mismo precio. Nunca pisa un precio ya registrado. Esto vale para todas las rentas en especie: staking, intereses de lending, minería, cashback y airdrops.
+Si la recompensa llegó sin precio, el recálculo guarda en la operación el precio de mercado con el que abre el lote, así que el rendimiento declarado y el coste del lote salen del mismo precio. Nunca pisa un precio ya registrado, tampoco un 0: un precio 0 es real (un airdrop sin valor) y solo el precio vacío cuenta como «sin precio». Un rendimiento cobrado en EUR guarda 1 €/ud. Esto vale para todas las rentas en especie: staking, intereses de lending, minería, cashback y airdrops.
 
-Si tampoco hay precio de mercado, el rendimiento no se suma a 0 € en silencio: Fiscal y el PDF lo listan en el aviso de operaciones sin precio, la tabla de rendimientos lo marca «Sin precio» y su precio se indica en Importación, en «Precios pendientes: rendimientos sin precio». Ese panel no bloquea la importación; al guardar se recalcula el FIFO.
+Si tampoco hay precio de mercado, el rendimiento no se suma a 0 € en silencio: Fiscal y el PDF lo listan en el aviso de operaciones sin precio, la tabla de rendimientos lo marca «Sin precio» y su precio se indica en Importación, en «Precios pendientes: rendimientos sin precio». Ese panel no bloquea la importación y acepta 0; al guardar se recalcula el FIFO. Al editar la fecha o el activo de un rendimiento, el formulario avisa de que el precio guardado era de los anteriores y ofrece el de mercado del nuevo día, sin cambiarlo solo.
 
 ### Fiscalmente (España — IRPF)
 
