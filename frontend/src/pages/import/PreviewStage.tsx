@@ -5,6 +5,7 @@ import { UnknownOperationsCard } from './UnknownOperationsCard'
 import { TransactionsTable } from './TransactionsTable'
 import type { PreviewResult, DepositReview, ResultadoExistentes, WizardResult } from './types'
 import { LlegadasTraspaso } from './LlegadasTraspaso'
+import { FilasExcluidas } from './FilasExcluidas'
 import { cardClasses, buttonClasses, Notice } from '../../components/ui'
 import { loteIlegible, nadaQueImportar, newTransactions, newWithdrawals, txKey } from './reviewSelection'
 import { EXCHANGE_LABEL, textoPendiente } from './wizard'
@@ -127,6 +128,8 @@ export function PreviewStage({
     <LoteCard archivos={archivos} repetidas={preview.repetidasEnLote ?? 0} cambiando={cambiando}
       onLeerComo={onLeerComo} onQuitar={onQuitarArchivo} />
   )
+  const excluidas = preview.excluidas ?? []
+  const excluidasCard = <FilasExcluidas filas={excluidas} />
   const zonaCard = <ZonaHorariaCard zonas={zonas} comprobando={comprobandoZona} cambiando={cambiando} onCambiar={onCambiarZona} />
 
   // Lote sin ningún archivo legible (#326): el motivo de cada uno y qué hacer.
@@ -158,6 +161,7 @@ export function PreviewStage({
         {archivos.length > 0 && (
           <p className="text-sm text-fg-muted" role="status">No hay transacciones nuevas que importar; sí puedes completar retiros que ya estaban importados.</p>
         )}
+        {excluidasCard}
         {recuentoRetiradas}
         {existentesCard}
         {loteCard}
@@ -187,9 +191,11 @@ export function PreviewStage({
           <CheckCircle2 size={36} className="mx-auto text-positive" aria-hidden="true" />
           <div className="space-y-1">
             {!esLote && <div className="flex justify-center mb-2">{chip}</div>}
-            <h2 className="text-lg font-semibold text-fg">Ya está todo importado</h2>
+            <h2 className="text-lg font-semibold text-fg">{excluidas.length > 0 && preview.duplicateCount === 0 ? 'No hay nada que importar' : 'Ya está todo importado'}</h2>
             <p className="text-sm text-fg-muted">
-              {textoNadaNuevo(preview.duplicateCount, esLote, periodoArchivo(range))}
+              {excluidas.length > 0 && preview.duplicateCount === 0
+                ? 'Ninguna fila del archivo se puede importar; abajo está el motivo de cada una.'
+                : textoNadaNuevo(preview.duplicateCount, esLote, periodoArchivo(range))}
             </p>
           </div>
           {faltan > 0 && (
@@ -205,6 +211,7 @@ export function PreviewStage({
             <button type="button" onClick={onVerHistorial} className={buttonClasses('secondary', 'sm', 'flex gap-1.5')}><History size={13} aria-hidden="true" /> Ver en Historial</button>
           </div>
         </div>
+        {excluidasCard}
         {loteCard}
       </div>
     )
@@ -244,6 +251,8 @@ export function PreviewStage({
           <Notice key={i} tipo="informacion" compact>{msg}</Notice>
         ))}
       </div>
+
+      {excluidasCard}
 
       {preview.validation.unknownOperations.length > 0 && (
         <UnknownOperationsCard

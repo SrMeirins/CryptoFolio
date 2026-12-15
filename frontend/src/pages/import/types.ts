@@ -87,12 +87,25 @@ export interface LlegadaTraspaso {
   origen: string | null
 }
 
+/** Fila del archivo que no se importa (#710). */
+export interface FilaExcluida {
+  fila: number
+  tipo: string
+  motivo: 'tipo_desconocido' | 'fecha_invalida' | 'importe_invalido' | 'sin_importe_cobrado'
+  fecha: string
+  activo: string
+  importe: number | null
+  /** Nombre del archivo, solo en un lote. */
+  archivo?: string
+}
+
 export interface PreviewResult {
   validation: ValidationResult
   transactions: PreviewTransaction[]
   duplicateCount: number
   newCount: number
   errors: string[]
+  excluidas?: FilaExcluida[]
   unknownOperationSamples: Record<string, UnknownOperationSample>
   depositReviews: DepositReview[]
   /** Depósitos que llegan de un traspaso ya registrado: sin coste que revisar (#693). */
