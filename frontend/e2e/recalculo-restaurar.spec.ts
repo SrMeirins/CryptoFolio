@@ -23,12 +23,15 @@ for (const ruta of RUTAS) {
     await conEstado(page, () => (listo ? { estado: 'ok' } : { estado: 'en-curso', fase: 'fifo', done: 40, total: 100 }))
     await page.goto(ruta)
     await expect(page.getByText(BANNER)).toBeVisible()
+    const anuncio = page.locator('[data-anuncio="recalculo"]')
+    await expect(anuncio).toHaveText('Recálculo en curso: las cifras no son definitivas.')
     await expect(page.getByRole('progressbar', { name: 'Avance del recálculo' })).toHaveAttribute('aria-valuenow', '40')
     const main = page.getByRole('main')
     await expect(main.getByText(PENDIENTE)).toBeVisible()
     await expect(main.getByText(/€|Sin activos en cartera/)).toHaveCount(0)
     listo = true
     await expect(page.getByText(BANNER)).toHaveCount(0)
+    await expect(anuncio).toHaveText('Recálculo terminado: las cifras ya son definitivas.')
     await expect(main.getByText(PENDIENTE)).toHaveCount(0)
   })
 }

@@ -35,10 +35,11 @@ export function RecalculoBanner() {
     }
   }
 
-  // La región anunciada está siempre montada: solo cambia su texto.
+  // La región anunciada está siempre montada: solo cambia su texto. Sin
+  // role="status" para no sumar un estado más a todas las páginas.
   return (
     <div ref={zona} tabIndex={-1} className="shrink-0 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-      <p className="sr-only" role="status" aria-live="polite">{anuncioRecalculo(estado, huboPendiente)}</p>
+      <p className="sr-only" aria-live="polite" aria-atomic="true" data-anuncio="recalculo">{anuncioRecalculo(estado, huboPendiente)}</p>
       {estado && estado.estado !== 'ok' && (
         <AvisoRecalculo estado={estado} recalculando={running} botonRef={boton} onRecalcular={() => void recalcular()} />
       )}
