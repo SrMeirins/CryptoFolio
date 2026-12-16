@@ -18,7 +18,7 @@ import { usePortfolioColumnas } from '../hooks/usePortfolioColumnas'
 import { navIcon } from '../constants/navigation'
 import { PieMetodologia } from '../components/metodologia'
 import { useRecalculo } from '../hooks/useRecalculo'
-import { CifrasPendientes } from '../components/recalculo/RecalculoViews'
+import { CifrasOcultas } from '../components/recalculo/RecalculoViews'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { portfolioSubtitle } from '../utils/panelSubtitles'
@@ -246,11 +246,11 @@ export function Portfolio() {
   }
 
   // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
-  if (recalculo.pendiente) {
+  if (recalculo.ocultar) {
     return (
       <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
         <PageHeader icon={navIcon('/portfolio')} title="Portfolio" />
-        <CifrasPendientes />
+        <CifrasOcultas recalculo={recalculo} />
       </div>
     )
   }

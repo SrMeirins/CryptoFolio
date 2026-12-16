@@ -1,6 +1,7 @@
 import { Response } from 'express';
+import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { bloquearMotor } from '../../modules/fifo/engine';
+import { intentarBloquearMotor } from '../../modules/fifo/engine';
 import { cambiarYRecalcular } from '../../modules/fifo/recalculo';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 import { sendInternalError } from '../../middleware/errorHandler';
@@ -24,6 +25,10 @@ export async function exclusive(res: Response, fn: () => Promise<void>): Promise
 // Errores de la copia: mensaje claro y sin detalles internos. Un valor que
 // Postgres no acepta (tipo o restricción) también es una copia que no encaja.
 export function sendBackupError(res: Response, err: unknown, context: string): void {
+  if (err instanceof RecalculoEnCurso) {
+    res.status(409).json({ error: err.message, code: 'recalculo' });
+    return;
+  }
   if (err instanceof BackupFormatError) {
     res.status(err.code === 'version' ? 409 : 400).json({ error: err.message, code: err.code });
     return;
@@ -36,13 +41,22 @@ export function sendBackupError(res: Response, err: unknown, context: string): v
   sendInternalError(res, err, context, 'No se pudo completar la operación con la copia');
 }
 
+class RecalculoEnCurso extends Error {
+  constructor() { super('Hay un recálculo en curso. Espera a que termine.'); }
+}
+
 // El bloqueo del motor va primero: así no se sustituyen los datos a mitad de un
-// recálculo. La marca queda en la misma transacción que los datos (#712).
+// recálculo. No se espera: la petición caducaría y el cambio se aplicaría después.
+async function exigirMotorLibre(client: PoolClient): Promise<void> {
+  if (!(await intentarBloquearMotor(client))) throw new RecalculoEnCurso();
+}
+
+// La marca queda en la misma transacción que los datos (#712).
 
 /** Restaura una copia ya abierta (con su estado previo); el FIFO se recalcula después, sin esperarlo. */
 export async function restoreAndRecalc(opened: OpenedBackup) {
   const { snapshotId } = await cambiarYRecalcular('tras restaurar una copia', () => db.transaction(async client => {
-    await bloquearMotor(client);
+    await exigirMotorLibre(client);
     const restored = await restoreBackup(client, opened.data, opened.schema);
     await marcarRecalculoPendiente(client);
     return restored;
@@ -53,7 +67,7 @@ export async function restoreAndRecalc(opened: OpenedBackup) {
 /** Vuelve a una copia previa y recalcula igual que al restaurar. False si no existe. */
 export async function revertAndRecalc(id: string): Promise<boolean> {
   return cambiarYRecalcular('tras volver a una copia previa', () => db.transaction(async client => {
-    await bloquearMotor(client);
+    await exigirMotorLibre(client);
     if (!(await revertSnapshot(client, id))) return false;
     await marcarRecalculoPendiente(client);
     return true;

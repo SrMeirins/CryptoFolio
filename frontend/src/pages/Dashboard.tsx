@@ -35,7 +35,7 @@ import { PageHeader, panelClasses, panelEnterStyle, QueryError } from '../compon
 import { failure } from '../utils/queryFailure'
 import { navIcon } from '../constants/navigation'
 import { useRecalculo } from '../hooks/useRecalculo'
-import { CifrasPendientes } from '../components/recalculo/RecalculoViews'
+import { CifrasOcultas } from '../components/recalculo/RecalculoViews'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { dashboardSubtitle } from '../utils/panelSubtitles'
@@ -238,11 +238,11 @@ export function Dashboard() {
   }
 
   // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
-  if (recalculo.pendiente) {
+  if (recalculo.ocultar) {
     return (
       <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
         <PageHeader icon={navIcon('/')} title="Dashboard" />
-        <CifrasPendientes />
+        <CifrasOcultas recalculo={recalculo} />
       </div>
     )
   }

@@ -61,7 +61,31 @@ describe('recálculo pendiente (#712)', () => {
     await marcar();
     await mod.cambiarYRecalcular('tras restaurar una copia', async () => true);
     await vi.waitFor(async () => expect(await mod.estadoRecalculo()).toEqual({ estado: 'fallido' }));
-    expect(log).toHaveBeenCalledWith('[ERROR] Recálculo FIFO tras restaurar una copia:', expect.objectContaining({ message: 'fallo sintético' }));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[ERROR\] Recálculo FIFO tras restaurar una copia: name=Error code=-\n\s+at /));
+    log.mockRestore();
+  });
+
+  it('el registro no vuelca el objeto ni el mensaje del error de la base de datos', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    prefetchMock.mockImplementation(() => Promise.reject(Object.assign(new Error('valor "AAA 123"'), { code: '23514', detail: 'Failing row contains (AAA, 123)' })));
+    await marcar();
+    await mod.cambiarYRecalcular('de prueba', async () => true);
+    await vi.waitFor(() => expect(log).toHaveBeenCalled());
+    expect(log.mock.calls[0]).toHaveLength(1);
+    expect(log.mock.calls[0][0]).toContain('code=23514');
+    expect(log.mock.calls[0][0]).not.toMatch(/AAA|123\)|Failing row/);
+    log.mockRestore();
+  });
+
+  it('de las operaciones con error solo registra cuántas y sus ids', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const id = '00000000-0000-4000-8000-000000000001';
+    const engine = await import('./engine');
+    const run = vi.spyOn(engine, 'runFifoEngine').mockResolvedValueOnce(
+      { errors: [`Error en tx ${id} (SELL AAA @ 2024-01-01T00:00:00.000Z): faltan 5 AAA en la wallet Sintética`] } as never);
+    await mod.cambiarYRecalcular('de prueba', async () => true);
+    await vi.waitFor(() => expect(log).toHaveBeenCalledWith(`[ERROR] Recálculo FIFO de prueba: 1 operaciones con error, ids: ${id}`));
+    run.mockRestore();
     log.mockRestore();
   });
 

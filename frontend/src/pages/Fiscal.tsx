@@ -32,7 +32,7 @@ import { EurOnlyBadge } from '../components/EurOnlyBadge'
 import { badgeClasses, cardClasses, EmptyState, QueryError, Skeleton, PageHeader, panelEnterStyle, tabId, tabPanelId, SectionNav, RefreshBar, ViewHeader, type StatStripCell } from '../components/ui'
 import { navIcon } from '../constants/navigation'
 import { useRecalculo } from '../hooks/useRecalculo'
-import { CifrasPendientes } from '../components/recalculo/RecalculoViews'
+import { CifrasOcultas } from '../components/recalculo/RecalculoViews'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { PieMetodologia, type TemaMetodo } from '../components/metodologia'
@@ -226,11 +226,11 @@ export function Fiscal() {
 
   const retryFiscal = () => { void queryClient.refetchQueries({ predicate: q => String(q.queryKey[0]).startsWith('fiscal-') }) }
   // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
-  if (recalculo.pendiente) {
+  if (recalculo.ocultar) {
     return (
       <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
         <PageHeader icon={navIcon('/fiscal')} title="Fiscal" />
-        <CifrasPendientes />
+        <CifrasOcultas recalculo={recalculo} />
       </div>
     )
   }

@@ -10,8 +10,10 @@ const BANNER = 'Recalculando tus ganancias y pérdidas, las cifras no son defini
 const PENDIENTE = 'Cifras pendientes del recálculo'
 const RUTAS = ['/', '/portfolio', '/fiscal']
 
+const soloLectura = (page: Page) => page.route('**/api/**', r => (r.request().method() === 'GET' ? r.continue() : r.abort()))
+
 async function conEstado(page: Page, estado: () => object) {
-  await page.route('**/api/**', r => (r.request().method() === 'GET' ? r.continue() : r.abort()))
+  await soloLectura(page)
   await page.route('**/api/fifo/estado', r => r.fulfill({ json: estado() }))
 }
 
@@ -36,13 +38,64 @@ for (const theme of ['dark', 'light'] as const) {
     await conEstado(page, () => ({ estado: 'fallido' }))
     await page.emulateMedia({ colorScheme: theme })
     await page.goto('/')
-    const alerta = page.getByRole('alert').filter({ hasText: 'El recálculo no ha terminado' })
-    await expect(alerta.getByRole('button', { name: 'Recalcular' })).toBeVisible()
-    await expect(page.getByRole('main').getByText(PENDIENTE)).toBeVisible()
+    const alerta = page.getByRole('alert').filter({ hasText: 'No se han podido calcular tus ganancias' })
+    await expect(alerta.getByRole('button', { name: 'Recalcular las cifras' })).toBeVisible()
+    await expect(page.getByRole('main').getByText('No se han podido calcular las cifras')).toBeVisible()
     const r = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(r.violations).toEqual([])
   })
 }
+
+for (const ruta of RUTAS) {
+  test(`${ruta} sin respuesta del estado: carga, nunca ceros ni vacíos`, async ({ page }) => {
+    await soloLectura(page)
+    await page.route('**/api/fifo/estado', () => {})
+    await page.goto(ruta)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('status', { name: 'Cargando las cifras' })).toBeAttached()
+    await expect(main.getByText(/€|Sin activos en cartera|Aún no hay/)).toHaveCount(0)
+  })
+}
+
+test('«Recalcular las cifras»: ocupado mientras corre, aviso si falla y foco al pasar a en curso', async ({ page }) => {
+  let estado: object = { estado: 'fallido' }
+  let responder: (() => void) | undefined
+  await conEstado(page, () => estado)
+  await page.route('**/api/fifo/run/stream', async r => {
+    await new Promise<void>(res => { responder = res })
+    await r.fulfill({ status: 500, json: {} })
+  })
+  await page.goto('/')
+  const boton = page.getByRole('button', { name: 'Recalcular las cifras' })
+  await boton.click()
+  await expect(boton).toBeDisabled()
+  await expect(boton).toHaveAttribute('aria-busy', 'true')
+  await expect.poll(() => responder !== undefined).toBe(true)
+  responder?.()
+  await expect(page.getByText('No se pudo recalcular', { exact: true })).toBeVisible()
+  await expect(boton).toBeEnabled()
+
+  await boton.focus()
+  await boton.press('Enter')
+  estado = { estado: 'en-curso', fase: 'precios', done: 0, total: 0 }
+  await expect(page.getByText(BANNER)).toBeVisible()
+  await expect(page.locator(':focus')).toContainText(BANNER)
+  responder?.()
+})
+
+test('en curso: restaurar y volver atrás están deshabilitados', async ({ page }) => {
+  await conEstado(page, () => ({ estado: 'en-curso', fase: 'precios', done: 0, total: 0 }))
+  await page.route('**/api/settings/backup/snapshots', r => r.fulfill({ json: [
+    { id: '00000000-0000-4000-8000-0000000000aa', created_at: '2026-01-02T03:04:05.000Z', schema: 35, counts: { transactions: 1 } },
+  ] }))
+  await page.route('**/api/settings/backup/auto', r => r.fulfill({ json: {
+    available: true, reason: null, settings: { enabled: true, frequencyHours: 24, keep: 5 }, lastFailure: null,
+    files: [{ name: 'sintetica.json', size: 1, created_at: '2026-01-02T03:04:05.000Z' }],
+  } }))
+  await page.goto('/settings?tab=datos')
+  await expect(page.getByRole('button', { name: 'Volver al estado anterior' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^Restaurar la copia del/ })).toBeDisabled()
+})
 
 test('restaurar por API una copia: responde sin esperar y acaba mostrando las cifras', async ({ page, request }) => {
   test.skip(!process.env.E2E_DESTRUCTIVO, 'Sustituye todos los datos: solo con E2E_DESTRUCTIVO=1 en una base desechable')

@@ -9,6 +9,8 @@ import { useToast } from '../../../hooks/useToast'
 import { formatBackupDate, readBackupFile } from '../../../utils/backupFile'
 import { BackupPreviewTable } from './BackupPreviewTable'
 import { useRevertSnapshot } from './useRevertSnapshot'
+import { recalculoEnCurso, useRecalculo } from '../../../hooks/useRecalculo'
+import { ESPERA_RECALCULO, MENSAJE_EN_CURSO } from './textos'
 
 // Restaurar una copia (#453): elegir el fichero, la contraseña si está
 // cifrada, revisar qué trae y confirmar. El servidor guarda antes el estado
@@ -20,6 +22,7 @@ export function BackupRestore() {
   const queryClient = useQueryClient()
   const toast = useToast()
   const { revert } = useRevertSnapshot()
+  const { enCurso } = useRecalculo()
   const inputId = useId()
   const fileRef = useRef<HTMLInputElement>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
@@ -71,10 +74,12 @@ export function BackupRestore() {
       const result = await backupApi.restore(chosen.backup, chosen.encrypted ? password : undefined)
       await queryClient.invalidateQueries({ refetchType: 'all' })
       reset()
+      // Con el recálculo en marcha no se puede volver atrás: queda «Estado anterior».
+      const enCursoAhora = recalculoEnCurso(queryClient)
       toast.addToast({
         type: 'success', title: 'Copia restaurada',
-        message: 'Recalculando tus ganancias y pérdidas.',
-        action: { label: 'Deshacer', onClick: () => void revert(result.snapshotId) },
+        message: enCursoAhora ? MENSAJE_EN_CURSO : undefined,
+        action: enCursoAhora ? undefined : { label: 'Deshacer', onClick: () => void revert(result.snapshotId) },
       })
     } catch (err) {
       explain(err)
@@ -125,6 +130,7 @@ export function BackupRestore() {
 
           {preview && <BackupPreviewTable preview={preview} />}
           {error && <p role="alert" className="text-xs text-negative-ink">{error}</p>}
+          {preview && enCurso && <p className="text-xs text-fg-subtle">{ESPERA_RECALCULO}</p>}
 
           <div className="flex justify-end gap-2">
             {!preview ? (
@@ -132,7 +138,7 @@ export function BackupRestore() {
                 {busy === 'preview' ? 'Comprobando...' : 'Revisar contenido'}
               </Button>
             ) : (
-              <Button variant="danger" onClick={() => setConfirming(true)} disabled={busy !== null} loading={busy === 'restore'} icon={<RotateCcw size={13} aria-hidden="true" />}>
+              <Button variant="danger" onClick={() => setConfirming(true)} disabled={busy !== null || enCurso} loading={busy === 'restore'} icon={<RotateCcw size={13} aria-hidden="true" />}>
                 {busy === 'restore' ? 'Restaurando...' : 'Restaurar esta copia'}
               </Button>
             )}

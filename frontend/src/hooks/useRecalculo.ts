@@ -16,12 +16,24 @@ export async function consultarRecalculo(queryClient: QueryClient): Promise<Esta
   return estado
 }
 
+/** True si la última respuesta conocida es un recálculo en marcha: restaurar y deshacer esperan. */
+export function recalculoEnCurso(queryClient: QueryClient): boolean {
+  return queryClient.getQueryData<EstadoRecalculo>([CLAVE])?.estado === 'en-curso'
+}
+
 export function useRecalculo() {
-  // consulta de fondo (#498): sin respuesta no se sabe si hay recálculo y cada página trata sus propios fallos.
-  const { data } = useQuery({
+  // consulta de fondo (#498): el aviso global no la necesita; las páginas pintan su fallo con CifrasOcultas.
+  const { data, error, isError, refetch } = useQuery({
     queryKey: [CLAVE],
     queryFn: ({ client }) => consultarRecalculo(client),
     refetchInterval: q => (q.state.data && q.state.data.estado !== 'ok' ? 1500 : 15_000),
   })
-  return { estado: data, pendiente: data !== undefined && data.estado !== 'ok' }
+  return {
+    estado: data,
+    enCurso: data?.estado === 'en-curso',
+    // Sin respuesta tampoco se sabe si las cifras valen: ni ceros ni vacíos.
+    ocultar: data?.estado !== 'ok',
+    error: data === undefined && isError ? error : null,
+    reintentar: () => void refetch(),
+  }
 }

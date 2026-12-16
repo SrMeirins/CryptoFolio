@@ -6,12 +6,15 @@ import { Button } from '../../../components/ui'
 import { formatNumber } from '../../../utils/format'
 import { formatBackupDate } from '../../../utils/backupFile'
 import { useRevertSnapshot } from './useRevertSnapshot'
+import { useRecalculo } from '../../../hooks/useRecalculo'
+import { ESPERA_RECALCULO } from './textos'
 
 // El estado guardado antes de la última restauración (#453), con la opción
 // de volver a él. Solo aparece si hay alguno.
 export function PreviousState({ snapshot }: { snapshot: BackupSnapshot }) {
   const { reverting, revert } = useRevertSnapshot()
   const [confirming, setConfirming] = useState(false)
+  const { enCurso } = useRecalculo()
   const ops = snapshot.counts.transactions ?? 0
 
   return (
@@ -19,10 +22,10 @@ export function PreviousState({ snapshot }: { snapshot: BackupSnapshot }) {
       <div>
         <p className="text-sm font-medium flex items-center gap-1.5"><History size={13} aria-hidden="true" className="text-fg-subtle" /> Estado anterior</p>
         <p className="text-xs text-fg-subtle mt-0.5">
-          Guardado el {formatBackupDate(snapshot.created_at)} antes de restaurar, con {formatNumber(ops, 0)} {ops === 1 ? 'operación' : 'operaciones'}.
+          Guardado el {formatBackupDate(snapshot.created_at)} antes de restaurar, con {formatNumber(ops, 0)} {ops === 1 ? 'operación' : 'operaciones'}.{enCurso && ` ${ESPERA_RECALCULO}`}
         </p>
       </div>
-      <Button onClick={() => setConfirming(true)} loading={reverting}>
+      <Button onClick={() => setConfirming(true)} loading={reverting} disabled={enCurso}>
         {reverting ? 'Volviendo...' : 'Volver al estado anterior'}
       </Button>
       {confirming && (

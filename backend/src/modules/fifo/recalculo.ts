@@ -58,13 +58,25 @@ export async function recalcular(onProgress?: (done: number, total: number) => v
   }
 }
 
+// El registro no lleva datos de la cartera: ni el objeto de error (pg añade la
+// fila en `detail`) ni los mensajes del motor (activo, fecha y cantidades).
+function describirError(err: unknown): string {
+  const e = (err ?? {}) as { name?: string; code?: string; stack?: string };
+  const traza = (e.stack ?? '').split('\n').filter(l => l.trimStart().startsWith('at ')).join('\n');
+  return `name=${e.name ?? typeof err} code=${e.code ?? '-'}\n${traza}`;
+}
+
+const ID_OPERACION = /\btx ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
 function recalcularEnSegundoPlano(contexto: string): void {
   recalcular().then(
     result => {
       const errores = result?.errors ?? [];
-      if (errores.length > 0) console.error(`[ERROR] Recálculo FIFO ${contexto}: ${errores.length} operaciones con error`, errores.slice(0, 5));
+      if (errores.length === 0) return;
+      const ids = errores.flatMap(m => ID_OPERACION.exec(m)?.[1] ?? []);
+      console.error(`[ERROR] Recálculo FIFO ${contexto}: ${errores.length} operaciones con error, ids: ${ids.join(', ')}`);
     },
-    (err: unknown) => console.error(`[ERROR] Recálculo FIFO ${contexto}:`, err),
+    (err: unknown) => console.error(`[ERROR] Recálculo FIFO ${contexto}: ${describirError(err)}`),
   );
 }
 

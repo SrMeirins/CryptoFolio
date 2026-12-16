@@ -11,7 +11,7 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // Copias automáticas (#454) contra una base aislada y una carpeta temporal,
 // con datos sintéticos. El FIFO se sustituye: solo importa que se lance.
 const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn(() => Promise.resolve({})) }));
-vi.mock('../../modules/fifo/engine', () => ({ runFifoEngine: runFifoEngineMock, bloquearMotor: vi.fn(() => Promise.resolve()) }));
+vi.mock('../../modules/fifo/engine', async importOriginal => ({ ...await importOriginal<object>(), runFifoEngine: runFifoEngineMock }));
 vi.mock('../../modules/prices/binance', async importOriginal => ({
   ...await importOriginal<object>(), loadAssetMetadata: vi.fn(() => Promise.resolve()), prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
 }));

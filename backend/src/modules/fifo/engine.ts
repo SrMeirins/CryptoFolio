@@ -241,6 +241,12 @@ export async function bloquearMotor(client: PoolClient): Promise<void> {
   await client.query(`SELECT pg_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY}))`);
 }
 
+/** Como `bloquearMotor`, pero sin esperar: false si hay un recálculo en curso (#712). */
+export async function intentarBloquearMotor(client: PoolClient): Promise<boolean> {
+  const { rows } = await client.query<{ libre: boolean }>(`SELECT pg_try_advisory_xact_lock(hashtext(${FIFO_ENGINE_LOCK_KEY})) AS libre`);
+  return rows[0].libre;
+}
+
 /** El recálculo de `conRecalculo` falló y se deshizo junto con el cambio (#703). */
 export class RecalculoFallido extends Error {
   constructor(readonly causa: unknown) {
