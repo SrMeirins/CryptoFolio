@@ -6,30 +6,52 @@ import { expect, test } from './base'
 // Importación; al guardarlo, la fila desaparece y Fiscal lo suma. Datos
 // sintéticos creados por API (activo inventado, sin precio en ninguna fuente)
 // y borrados al terminar.
+//
+// Cada rendimiento va seguido de su pérdida (LOST) el mismo día: así el activo
+// sin precio no está en cartera en ningún cierre diario. Si lo estuviera, la
+// preparación del P&L diario (#334) quedaría pendiente mientras exista y
+// rompería otro spec que corra en paralelo (resumen-semana).
 
 const ACTIVO = 'E2ESINPRECIO'
 const ANIO = 2024
+const WALLET = 'E2E sin precio 707'
+
+/** Pérdida de las unidades recibidas, una hora después y el mismo día. */
+async function perder(request: import('@playwright/test').APIRequestContext, walletId: string, amount: number) {
+  const r = await request.post('/api/transactions/manual', {
+    data: { operationType: 'LOST', asset: ACTIVO, wallet_id: walletId, amount, notes: 'e2e #707', timestamp: `${ANIO}-06-15T13:00:00.000Z` },
+  })
+  expect(r.ok()).toBe(true)
+}
 
 test.describe('rendimiento sin precio (#707)', () => {
   let walletId: string | undefined
 
-  test.afterEach(async ({ request }) => {
+  /** Borra las operaciones y la wallet del spec, también las que dejara una ejecución interrumpida. */
+  async function limpiar(request: import('@playwright/test').APIRequestContext) {
     const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
     if (lista.ok()) {
       for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
     }
-    if (walletId) await request.delete(`/api/wallets/${walletId}`)
-  })
+    const wallets = await request.get('/api/wallets')
+    if (wallets.ok()) {
+      for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)) await request.delete(`/api/wallets/${w.id}`)
+    }
+  }
+
+  test.beforeEach(async ({ request }) => limpiar(request))
+  test.afterEach(async ({ request }) => limpiar(request))
 
   test('se lista en Fiscal y, al indicar su precio en Importación, desaparece y Fiscal lo suma', async ({ page, request }) => {
     test.setTimeout(90_000)
-    const wallet = await request.post('/api/wallets', { data: { name: 'E2E sin precio 707', type: 'hardware' } })
+    const wallet = await request.post('/api/wallets', { data: { name: WALLET, type: 'hardware' } })
     expect(wallet.ok()).toBe(true)
     walletId = (await wallet.json() as { id: string }).id
     const alta = await request.post('/api/transactions/manual', {
       data: { operationType: 'STAKING_REWARD', asset: ACTIVO, wallet_id: walletId, amount: 4, timestamp: `${ANIO}-06-15T12:00:00.000Z` },
     })
     expect(alta.ok()).toBe(true)
+    await perder(request, walletId!, 4)
 
     // Fiscal: el aviso de operaciones sin precio lo lista.
     await page.goto(`/fiscal?anio=${ANIO}`)
@@ -71,17 +93,18 @@ test.describe('rendimiento sin precio (#707)', () => {
     expect(rendimientos.find(r => r.activo === ACTIVO)).toMatchObject({ valorEur: 10, sinPrecio: false })
   })
   test('al editar la fecha de un rendimiento, avisa de que el precio era de la fecha anterior y ofrece el de mercado (decisión B)', async ({ page, request }) => {
-    const wallet = await request.post('/api/wallets', { data: { name: 'E2E sin precio 707', type: 'hardware' } })
+    const wallet = await request.post('/api/wallets', { data: { name: WALLET, type: 'hardware' } })
     walletId = (await wallet.json() as { id: string }).id
     const alta = await request.post('/api/transactions/manual', {
       data: { operationType: 'STAKING_REWARD', asset: ACTIVO, wallet_id: walletId, amount: 4, pricePerUnit: 3, timestamp: `${ANIO}-06-15T12:00:00.000Z` },
     })
     expect(alta.ok()).toBe(true)
+    await perder(request, walletId!, 4)
     // Precio de mercado del nuevo día, sintético.
     await page.route('**/api/prices/historical**', r => r.fulfill({ json: { asset: ACTIVO, date: `${ANIO}-06-20`, price_eur: 7, source: 'binance' } }))
 
     await page.goto(`/history?buscar=${ACTIVO}`)
-    await page.getByRole('button', { name: 'Editar transacción' }).first().click()
+    await page.getByRole('row').filter({ hasText: 'Staking' }).getByRole('button', { name: 'Editar transacción' }).first().click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Editar operación' })).toBeVisible()
     await expect(dialog.locator('[data-precio-desfasado]')).toHaveCount(0)
