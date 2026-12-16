@@ -13,6 +13,8 @@ export interface UnknownOperationSample {
   asset: string;
   amount: number;
   originalLabel: string;
+  /** Cuántas filas del archivo tienen este tipo (#829). */
+  filas: number;
 }
 
 export interface DepositReview {
@@ -61,9 +63,21 @@ export async function previewCsvFile(
 
   const parseResult = await parseExchangeCsv(exchange, fileBuffer, lectura);
 
-  // Construir muestras de operaciones desconocidas (solo aplica a Binance:
-  // Bitvavo lista sus filas excluidas en `excluidas`, sin asistente)
+  // Construir muestras de operaciones desconocidas para el asistente. Las de Bitvavo salen del
+  // parser (#829); las filas de un tipo desconocido que no se pueden catalogar siguen en `excluidas`.
   const unknownOperationSamples: Record<string, UnknownOperationSample> = {};
+
+  if (exchange === 'bitvavo') {
+    for (const f of parseResult.desconocidas ?? []) {
+      const previa = unknownOperationSamples[f.etiqueta];
+      if (previa) { previa.filas++; continue; }
+      unknownOperationSamples[f.etiqueta] = { timestamp: f.timestamp.toISOString(), asset: f.activo, amount: f.importe, originalLabel: f.etiqueta, filas: 1 };
+      validation.unknownOperations.push(f.etiqueta);
+    }
+    const catalogables = new Set((parseResult.desconocidas ?? []).map(f => f.fila));
+    parseResult.excluidas = (parseResult.excluidas ?? []).filter(e => !catalogables.has(e.fila));
+    parseResult.errors = parseResult.errors.filter(e => e.fila === undefined || !catalogables.has(e.fila));
+  }
 
   if (exchange === 'binance' && validation.unknownOperations.length > 0) {
     const rawRecords: Record<string, string>[] = parse(fileBuffer, {
@@ -90,6 +104,7 @@ export async function previewCsvFile(
           asset: sample['Coin'] || sample['Moneda'] || '',
           amount: Math.abs(parseFloat(sample['Change'] || sample['Cambio'] || '0')),
           originalLabel: unknownOp,
+          filas: rawRecords.filter(r => r['Operation'] === unknownOp || r['Operación'] === unknownOp).length,
         };
       }
     }

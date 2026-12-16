@@ -30,13 +30,21 @@ describe('importar Bitvavo con venta y tipo desconocido (#710)', () => {
     if (testDb) await testDb.teardown();
   });
 
-  it('la vista previa lista la fila excluida y no la pide catalogar', async () => {
+  it('la vista previa ofrece el tipo desconocido al asistente (#829) en lugar de listarlo como excluido', async () => {
     const { previewCsvFile } = await import('./importer');
     const r = await previewCsvFile(CSV, 'bitvavo');
     expect(r.validation.valid).toBe(true);
-    expect(r.validation.unknownOperations).toEqual([]);
+    expect(r.validation.unknownOperations).toEqual(['inventado']);
+    expect(r.unknownOperationSamples['inventado']).toMatchObject({ asset: 'SINT', amount: 5 });
     expect(r.newCount).toBe(2);
-    expect(r.excluidas).toEqual([expect.objectContaining({ fila: 4, tipo: 'inventado' })]);
+    expect(r.excluidas).toEqual([]);
+  });
+
+  it('una fila de tipo desconocido sin fecha válida no se ofrece al asistente y queda excluida', async () => {
+    const { previewCsvFile } = await import('./importer');
+    const malo = Buffer.from([HEADER, 'Europe/Madrid,fecha,10:00:00,inventado,SINT,5,,,,,,,Completed,tx-x,'].join('\n'), 'utf-8');
+    const r = await previewCsvFile(malo, 'bitvavo');
+    expect(r.validation.unknownOperations).toEqual([]);
   });
 
   it('importa la compra y la venta, con su ganancia, y reporta la excluida', async () => {

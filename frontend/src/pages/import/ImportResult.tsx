@@ -31,6 +31,7 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
   const preparacion = usePreparacionHistoricos()
   const prog = preparacion.datos?.progreso
   const avisos = resumen?.avisos ?? []
+  const sinImportar = resumen?.catalogadasSinImportar ?? []
   const sinPrecio = resumen?.precios.sinPrecio ?? []
   const faltanPrecios = resumen ? resumen.precios.necesarios - resumen.precios.obtenidos : 0
   // Lote (#326): una importación por archivo, cada una con su enlace al Historial.
@@ -155,13 +156,22 @@ export function ImportResult({ resumen, duracion, log, onGoToDashboard, onReset,
       </div>
 
       {/* Avisos */}
-      {(avisos.length > 0 || faltanPrecios > 0) && (
+      {(avisos.length > 0 || faltanPrecios > 0 || sinImportar.length > 0) && (
         <Notice tipo="aviso" title="Conviene revisar" titleAs="h3">
           <ul className="space-y-2 mt-1">
             {avisos.map((a, i) => (
               <li key={i} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 text-sm">
                 <span className="flex-1">{a.mensaje}{a.veces > 1 && <span className="text-fg-subtle"> ({a.veces} veces)</span>}</span>
                 {a.activo && <Link to={`/history?buscar=${encodeURIComponent(a.activo)}`} className="text-brand-ink hover:underline shrink-0">Ver {a.activo} en Historial</Link>}
+              </li>
+            ))}
+            {sinImportar.map((a, i) => (
+              <li key={`sin-${i}`} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3 text-sm">
+                <span className="flex-1">
+                  {a.mensaje}
+                  {a.ejemplos.length > 0 && <> {a.ejemplos.map(e => `${e.activo} ${e.importe} (${formatFiscalDate(e.fecha)})`).join(', ')}{a.filas > a.ejemplos.length ? '…' : ''}.</>}
+                </span>
+                <Link to="/history" className="text-brand-ink hover:underline shrink-0">Ir a Historial</Link>
               </li>
             ))}
             {faltanPrecios > 0 && (

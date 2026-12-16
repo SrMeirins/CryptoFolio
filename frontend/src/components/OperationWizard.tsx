@@ -19,6 +19,8 @@ import { filasDe } from './nuevaOperacion/bloques'
 interface OperationWizardProps {
   unknownOperation?: {
     originalLabel: string; timestamp: string; asset: string; amount: number
+    /** Filas del archivo con este tipo (#829). */
+    filas?: number
     rawData?: Record<string, unknown>
   }
   initialValues?: { operationTypeId: string; fields: Record<string, unknown> }
@@ -70,7 +72,8 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const [fieldValues, setFieldValues]   = useState<Record<string, unknown>>(
     () => buildInitialFields(initialValues?.fields ?? {}, unknownOperation),
   )
-  const [applyToAll, setApplyToAll]     = useState(false)
+  // Al catalogar una fila de un CSV, lo normal es que valga para todas las del tipo (#829).
+  const [applyToAll, setApplyToAll]     = useState(!!unknownOperation)
   // Valores de partida (los de la operación que se edita y lo que se propone solo): no son cambios.
   const iniciales = useRef(fieldValues)
   // Resultado de la última consulta de precio, con la clave (activo y día) a la que responde.
@@ -307,7 +310,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
             preview={preview} calculando={calculando} saldo={saldo}
             estadoPrecio={precio} salidaConSaldo={!unknownOperation} conocidos={conocidos} saldos={saldos} devuelto={devuelto} errores={errores}
-            aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, valor: applyToAll, onChange: setApplyToAll } : undefined}
+            aplicarATodas={unknownOperation ? { etiqueta: unknownOperation.originalLabel, filas: unknownOperation.filas, valor: applyToAll, onChange: setApplyToAll } : undefined}
             onAhora={() => handleFieldChange('timestamp', new Date().toISOString())} />
         )}
       </div>

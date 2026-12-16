@@ -77,7 +77,9 @@ export interface OperacionPreparada {
  * mensaje de error (400) si no se puede guardar. `editId`: la operación que se
  * edita (una retirada importada puede seguir sin destino).
  */
-export async function prepararOperacion(data: TransactionFields, editId: string | null): Promise<OperacionPreparada | { error: string }> {
+export async function prepararOperacion(
+  data: TransactionFields, editId: string | null, entranEnArchivo: ReadonlySet<string> = new Set(),
+): Promise<OperacionPreparada | { error: string }> {
   const { operationType } = data;
   const { finalAsset, finalAmount } = resolveFinalAssetAmount(operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
   const isFeeOp = isFeeOperation(operationType);
@@ -88,11 +90,13 @@ export async function prepararOperacion(data: TransactionFields, editId: string 
   // Comisión sin activo (#679): el motor la ignoraría en silencio. Las filas de comisión usan su activo principal.
   if (!isFeeOp && data.feeAmount && data.feeAmount > 0 && !data.feeAsset) return { error: COMISION_SIN_ACTIVO };
 
-  if (finalAsset && requiresExistingAsset(operationType) && !(await assetExistsInPortfolio(db, finalAsset))) {
+  // `entranEnArchivo`: activos que entran con el propio archivo que se importa (una venta catalogada puede vender lo que compra).
+  const existe = async (a: string) => entranEnArchivo.has(a.toUpperCase()) || assetExistsInPortfolio(db, a);
+  if (finalAsset && requiresExistingAsset(operationType) && !(await existe(finalAsset))) {
     return { error: `El activo ${finalAsset.toUpperCase()} no existe en tu cartera` };
   }
   // En una compra con cripto sale el activo entregado: también debe existir (#551).
-  if (operationType === 'BUY_CRYPTO' && data.costAsset && !(await assetExistsInPortfolio(db, data.costAsset))) {
+  if (operationType === 'BUY_CRYPTO' && data.costAsset && !(await existe(data.costAsset))) {
     return { error: `El activo ${data.costAsset.toUpperCase()} no existe en tu cartera` };
   }
 

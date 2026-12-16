@@ -37,6 +37,8 @@ export interface ResumenImportacion {
   duplicadas: number;
   precios: { necesarios: number; obtenidos: number; sinPrecio: PrecioSinEncontrar[] };
   avisos: AvisoFifo[];
+  /** Filas de un tipo catalogado en el asistente que no se importan, para registrarlas a mano (#829). */
+  catalogadasSinImportar?: { etiqueta: string; motivo: string; filas: number; mensaje: string; ejemplos: { fecha: string; activo: string; importe: number }[] }[];
   impacto: ImpactoEjercicio[];
 }
 

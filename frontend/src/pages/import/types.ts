@@ -65,6 +65,8 @@ export interface UnknownOperationSample {
   asset: string
   amount: number
   originalLabel: string
+  /** Filas del archivo con este tipo (#829). */
+  filas: number
 }
 
 export interface DepositReview {
@@ -151,6 +153,8 @@ export interface ResumenImportacion {
   duplicadas: number
   precios: { necesarios: number; obtenidos: number; sinPrecio: { activo: string; fecha: string }[] }
   avisos: { tipo: 'sin_compras' | 'transferencia' | 'lote_sintetico' | 'comision_mayor' | 'sin_precio' | 'otro'; activo: string | null; veces: number; mensaje: string }[]
+  /** Filas de un tipo catalogado en el asistente que no se importan, para registrarlas a mano (#829). */
+  catalogadasSinImportar?: { etiqueta: string; motivo: string; filas: number; mensaje: string; ejemplos: { fecha: string; activo: string; importe: number }[] }[]
   impacto: { year: number; antes: number; despues: number }[]
 }
 
