@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, AlertTriangle, CheckCircle, ChevronLeft, RotateCw } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
 import { portfolioApi, type ManualTxPreview, type Transaction } from '../api/portfolio'
-import { useToast } from '../hooks/useToast'
 import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
 import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
@@ -27,7 +26,6 @@ type Step = 'wizard' | 'preview' | 'saving' | 'done'
 const CERRAR = iconButtonClasses('sm', false, 'min-w-8 min-h-8 max-sm:min-w-11 max-sm:min-h-11')
 
 export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModalProps) {
-  const toast = useToast()
   const queryClient = useQueryClient()
   const isEditMode = !!transaction
   const [step, setStep]             = useState<Step>('wizard')
