@@ -11,11 +11,15 @@ const { getHistoricalPriceEurMock } = vi.hoisted(() => ({
   getHistoricalPriceEurMock: vi.fn(() => Promise.resolve(100)),
 }));
 vi.mock('../../modules/prices/binance', () => ({
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
   getHistoricalPriceEur: getHistoricalPriceEurMock,
 }));
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
 let otraWallet: string;
@@ -49,6 +53,7 @@ describe('POST /api/v1/transactions/conversion-restos (#530)', () => {
   });
 
   afterAll(async () => {
+    await alDia();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
@@ -63,6 +68,7 @@ describe('POST /api/v1/transactions/conversion-restos (#530)', () => {
     const antes = (await pool.query(`SELECT COUNT(*)::int AS n FROM transactions`)).rows[0].n;
     const res = await request(app).post('/api/v1/transactions/conversion-restos/preview').send(cuerpo());
     expect(res.status).toBe(200);
+    await alDia();
     expect(res.body.recibido).toBe('SINTC');
     expect(res.body.items[0]).toMatchObject({ asset: 'SINTA', proceedsEur: 0.1 });
     // FIFO global: el lote más antiguo de SINTA (0,40 €/ud.) cubre los 0,5.
@@ -90,7 +96,9 @@ describe('POST /api/v1/transactions/conversion-restos (#530)', () => {
   it('registra una permuta por resto y, tras recalcular el FIFO, los restos desaparecen de la wallet', async () => {
     const res = await request(app).post('/api/v1/transactions/conversion-restos').send(cuerpo());
     expect(res.status).toBe(200);
+    await alDia();
     expect(res.body.success).toBe(true);
+    await alDia();
     const txs = (await pool.query(
       `SELECT operation_type::text AS op, asset, amount::float AS amount, cost_asset, cost_amount::float AS cost_amount, manually_added, notes
        FROM transactions WHERE notes LIKE 'Conversión de restos%' ORDER BY cost_asset`)).rows;

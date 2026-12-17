@@ -7,10 +7,14 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // Edición de transacciones importadas (#378): copia del original en la primera
 // edición, notas que no cuentan, vuelta al original, restauración, filtro y
 // validación del PUT. Datos sintéticos; precios simulados (sin red).
-vi.mock('../../modules/prices/binance', () => ({ getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)) }));
+vi.mock('../../modules/prices/binance', () => ({
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()), getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)) }));
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
 let otherWalletId: string;
@@ -45,6 +49,7 @@ describe('edición de importadas (#378)', () => {
   });
 
   afterAll(async () => {
+    await alDia();
     if (testDb) await testDb.teardown();
   });
 
@@ -93,6 +98,7 @@ describe('edición de importadas (#378)', () => {
   it('una manual se edita sin guardar original', async () => {
     const res = await request(app).put(`/api/transactions/${manualId}`).send(body({ operationType: 'DEPOSIT_CRYPTO', amount: 7, amountNet: 7, costAsset: null, costAmount: null, pricePerUnit: 1, feeAsset: null, feeAmount: null }));
     expect(res.status).toBe(200);
+    await alDia();
     expect((await original(manualId)).original_import).toBeNull();
   });
 
@@ -100,7 +106,9 @@ describe('edición de importadas (#378)', () => {
     await request(app).put(`/api/transactions/${importedId}`).send(body({ amount: 12, amountNet: 11.9, wallet_id: otherWalletId, notes: 'cambio' }));
     const res = await request(app).post(`/api/v1/transactions/${importedId}/restaurar`);
     expect(res.status).toBe(200);
-    expect(res.body.fifo).toBeTruthy();
+    await alDia();
+    expect(res.body).toEqual({ success: true, recalculando: true, id: importedId });
+    await alDia();
     const r = await original(importedId);
     expect(r.original_import).toBeNull();
     expect(Number(r.amount)).toBe(10);

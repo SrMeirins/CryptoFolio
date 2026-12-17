@@ -94,4 +94,46 @@ describe('recálculo pendiente (#712)', () => {
     await expect(mod.cambiarYRecalcular('de prueba', async () => { throw new Error('x'); })).rejects.toThrow('x');
     expect(prefetchMock).not.toHaveBeenCalled();
   });
+
+  describe('recálculo agrupado de las escrituras (#713)', () => {
+    it('con la marca puesta y el recálculo programado, el estado es «en curso», no «fallido»', async () => {
+      await marcar();
+      const hecha = mod.programarRecalculo('de prueba');
+      expect(await mod.estadoRecalculo()).toEqual({ estado: 'en-curso', fase: 'precios', done: 0, total: 0 });
+      await hecha;
+      expect(await mod.estadoRecalculo()).toEqual({ estado: 'ok' });
+    });
+
+    it('las escrituras que llegan durante un recálculo se agrupan en uno solo posterior', async () => {
+      const engine = await import('./engine');
+      const run = vi.spyOn(engine, 'runFifoEngine');
+      let soltar!: () => void;
+      prefetchMock.mockImplementationOnce(() => new Promise<void>(r => { soltar = r; }));
+      try {
+        const primera = mod.programarRecalculo('a');
+        await vi.waitFor(() => expect(soltar).toBeDefined());
+        // Tres escrituras mientras corre la primera: comparten la misma tanda.
+        const [b, c, d] = [mod.programarRecalculo('b'), mod.programarRecalculo('c'), mod.programarRecalculo('d')];
+        expect(b).toBe(c);
+        expect(c).toBe(d);
+        expect(b).not.toBe(primera);
+        soltar();
+        await Promise.all([primera, b]);
+        await mod.recalculosTerminados();
+        expect(run).toHaveBeenCalledTimes(2);
+      } finally {
+        run.mockRestore();
+      }
+    });
+
+    it('un recálculo programado que falla no rechaza la promesa: queda en el registro y en «fallido»', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      prefetchMock.mockImplementationOnce(() => Promise.reject(new Error('fallo sintético')));
+      await marcar();
+      await expect(mod.programarRecalculo('tras guardar')).resolves.toBeUndefined();
+      expect(await mod.estadoRecalculo()).toEqual({ estado: 'fallido' });
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/^\[ERROR\] Recálculo FIFO tras guardar: name=Error/));
+      log.mockRestore();
+    });
+  });
 });
