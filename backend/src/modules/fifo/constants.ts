@@ -34,6 +34,8 @@ export interface Transaction {
    */
   included_fee_asset?: string | null;
   included_fee_amount?: number | null;
+  /** Pérdida (LOST) justificada (#708): solo así computa; sin ella es NO_COMPUTABLE. */
+  perdida_justificada?: boolean;
   wallet_id: string;
   destination_wallet_id: string | null;
   destination_pending: boolean;
@@ -62,6 +64,8 @@ export interface FifoRunResult {
   lotsConsumed: number;
   totalGainEur: number;
   totalLossEur: number;
+  /** Pérdidas no computables (#708, art. 33.5 LIRPF): no entran en totalLossEur. */
+  totalNoComputableEur: number;
   errors: string[];
   // Avisos informativos no bloqueantes (ej. lote sintético creado) — separado
   // de `errors` (problemas reales: datos incompletos, lotes insuficientes).

@@ -42,6 +42,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     lotsConsumed: 0,
     totalGainEur: 0,
     totalLossEur: 0,
+    totalNoComputableEur: 0,
     errors: [],
     warnings: [],
     pendingWithdrawals: 0,
@@ -66,7 +67,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     `SELECT id, operation_type, timestamp, asset, amount, amount_net,
           cost_asset, cost_amount, price_per_unit,
           fee_asset, fee_amount, included_fee_asset, included_fee_amount,
-          wallet_id, destination_wallet_id, destination_pending
+          wallet_id, destination_wallet_id, destination_pending, perdida_justificada
    FROM transactions
    ORDER BY ${fifoOrderBy()}`
   );
@@ -88,6 +89,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     wallet_id: r.wallet_id as string,
     destination_wallet_id: r.destination_wallet_id as string | null,
     destination_pending: r.destination_pending as boolean,
+    perdida_justificada: r.perdida_justificada === true,
   }));
 
   // Comisiones enlazadas a su orden (#543): gasto de la compra o venta.

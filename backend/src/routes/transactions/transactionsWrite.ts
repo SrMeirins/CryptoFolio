@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import { db } from '../../db/client';
 import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
@@ -67,6 +68,36 @@ router.put('/:id', async (req: Request, res: Response) => {
     return;
   }
   await guardarOperacion(res, validation.data, idCheck.data, 'PUT /api/transactions/:id');
+});
+
+// ── PATCH /api/transactions/:id/perdida-justificada ───────────────────────
+// Marca una pérdida (LOST) como justificada (#708): solo así computa como
+// pérdida patrimonial (art. 33.5.a LIRPF). Es una anotación del usuario, no un
+// cambio del dato importado. Cambio y recálculo en la misma transacción
+// (#703): si el FIFO falla, la marca no se guarda.
+const perdidaJustificadaSchema = z.object({ justificada: z.boolean({ error: 'justificada debe ser true o false' }) }).strict();
+
+router.patch('/:id/perdida-justificada', async (req: Request, res: Response) => {
+  const idCheck = transactionIdSchema.safeParse(req.params.id);
+  if (!idCheck.success) { sendZodError(res, idCheck.error); return; }
+  const body = perdidaJustificadaSchema.safeParse(req.body);
+  if (!body.success) { sendZodError(res, body.error); return; }
+
+  const tx = await db.query('SELECT operation_type FROM transactions WHERE id = $1', [idCheck.data]);
+  if (tx.rows.length === 0) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+  if (tx.rows[0].operation_type !== 'LOST') {
+    res.status(400).json({ error: 'Solo una pérdida se puede marcar como justificada' });
+    return;
+  }
+  try {
+    const { fifo } = await conRecalculo(client => client.query(
+      'UPDATE transactions SET perdida_justificada = $2, updated_at = NOW() WHERE id = $1', [idCheck.data, body.data.justificada]));
+    res.json({ success: true, fifo });
+  } catch (err) {
+    if (!(err instanceof RecalculoFallido)) throw err;
+    registrarFalloFifo('PATCH /api/transactions/:id/perdida-justificada', err);
+    res.json({ success: false, fifo: null, fifoError: 'No se ha guardado: el FIFO no se pudo recalcular. Inténtalo de nuevo o ejecuta el FIFO en Ajustes, Datos, Mantenimiento.' });
+  }
 });
 
 // ── DELETE /api/transactions/:id ──────────────────────────────────────────

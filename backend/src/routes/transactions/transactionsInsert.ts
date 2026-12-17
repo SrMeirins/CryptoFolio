@@ -164,6 +164,8 @@ async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Pr
        cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
        wallet_id = $11, destination_wallet_id = $12, notes = $13,
        destination_pending = $15::boolean,
+       -- «Pérdida justificada» (#708) solo vale en una pérdida: si deja de serlo, se quita.
+       perdida_justificada = perdida_justificada AND $1::operation_type = 'LOST',
        tx_hash = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
        updated_at = NOW()
      WHERE id = $14`,
