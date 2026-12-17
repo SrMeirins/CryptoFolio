@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
+import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { longText, sendZodError, shortText, walletIdParamSchema, WALLET_KINDS } from './shared';
 import { diagnosticar } from '../../modules/walletSync/diagnostico';
 
@@ -222,7 +223,11 @@ router.delete('/:id', async (req: Request, res: Response) => {
     // 23503: otra referencia lo impide (lotes sin recalcular, o una operación
     // creada entre el recuento y el borrado).
     if ((e as { code?: string }).code !== '23503') throw e;
-    res.status(409).json({ error: 'La wallet tiene datos asociados: ejecuta el FIFO en Ajustes, Datos, Mantenimiento y vuelve a intentarlo' });
+    // Tras borrar sus operaciones, los lotes se rehacen en segundo plano (#713).
+    const enCurso = (await estadoRecalculo()).estado === 'en-curso';
+    res.status(409).json({ error: enCurso
+      ? 'Se están recalculando las cifras tras borrar sus operaciones: vuelve a intentarlo cuando termine'
+      : 'La wallet tiene datos asociados: ejecuta el FIFO en Ajustes, Datos, Mantenimiento y vuelve a intentarlo' });
     return;
   }
   res.status(204).end();

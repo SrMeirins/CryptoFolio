@@ -297,6 +297,25 @@ describe('routes/transactions — escritura', () => {
     expect(await recalculo.estadoRecalculo()).toEqual({ estado: 'ok' });
   });
 
+  it('DELETE /:id espera a un recálculo en marcha en lugar de chocar con los lotes que crea (#713)', async () => {
+    const alta = await request(app).post('/api/transactions/manual').send({
+      operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 0.015625, wallet_id: walletId, timestamp: '2024-01-11T00:00:00.000Z',
+    });
+    await alDia();
+    // Otro recálculo tiene el motor: el borrado no puede quitar la operación aún.
+    const otro = await pool.connect();
+    await otro.query('BEGIN');
+    await otro.query(`SELECT pg_advisory_xact_lock(hashtext('cryptotracker:fifo_engine'))`);
+    let terminado = false;
+    const borrado = request(app).delete(`/api/transactions/${alta.body.id}`).then(r => { terminado = true; return r; });
+    await new Promise(r => setTimeout(r, 200));
+    expect(terminado).toBe(false);
+    await otro.query('COMMIT');
+    otro.release();
+    expect((await borrado).status).toBe(200);
+    await alDia();
+  });
+
   it('DELETE /:id borra una transacción manual y recalcula FIFO', async () => {
     const tx = await pool.query(`SELECT id FROM transactions WHERE asset = 'BTC' LIMIT 1`);
     const res = await request(app).delete(`/api/transactions/${tx.rows[0].id}`);
