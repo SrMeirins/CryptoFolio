@@ -95,12 +95,14 @@ describe('routes/settings — mantenimiento', () => {
     });
 
     it('con { confirm: true }, borra transacciones/lotes/imports/caché', async () => {
+      await pool.query(`INSERT INTO app_config (key, value) VALUES ('fifo_recalculo_pendiente', 'true')`);
       const res = await request(app).delete('/api/settings/data/transactions').send({ confirm: true });
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
 
       const check = await pool.query('SELECT COUNT(*) FROM transactions');
       expect(Number(check.rows[0].count)).toBe(0);
+      expect((await pool.query(`SELECT 1 FROM app_config WHERE key = 'fifo_recalculo_pendiente'`)).rowCount).toBe(0);
     });
   });
 

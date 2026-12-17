@@ -11,7 +11,10 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // Copias automáticas (#454) contra una base aislada y una carpeta temporal,
 // con datos sintéticos. El FIFO se sustituye: solo importa que se lance.
 const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn(() => Promise.resolve({})) }));
-vi.mock('../../modules/fifo/engine', () => ({ runFifoEngine: runFifoEngineMock }));
+vi.mock('../../modules/fifo/engine', async importOriginal => ({ ...await importOriginal<object>(), runFifoEngine: runFifoEngineMock }));
+vi.mock('../../modules/prices/binance', async importOriginal => ({
+  ...await importOriginal<object>(), loadAssetMetadata: vi.fn(() => Promise.resolve()), prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
+}));
 
 let testDb: TestDatabase;
 let pool: Pool;
@@ -132,7 +135,7 @@ describe('routes/settings — copias automáticas (#454)', () => {
     const res = await request(app).post(`/api/settings/backup/auto/${name}/restore`).send({ confirm: true });
     expect(res.status).toBe(200);
     expect(res.body.snapshotId).toBeTruthy();
-    expect(runFifoEngineMock).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(runFifoEngineMock).toHaveBeenCalledOnce());
     expect(Number((await pool.query('SELECT COUNT(*) FROM backup_snapshots')).rows[0].count)).toBe(1);
   });
 

@@ -8,6 +8,8 @@ import { useToast } from '../../../hooks/useToast'
 import { formatBackupDate, formatBytes } from '../../../utils/backupFile'
 import { AutoBackupDownload } from './AutoBackupDownload'
 import { useRevertSnapshot } from './useRevertSnapshot'
+import { recalculoEnCurso, useRecalculo } from '../../../hooks/useRecalculo'
+import { ESPERA_RECALCULO, MENSAJE_EN_CURSO } from './textos'
 
 // Lista de copias automáticas (#454), de la más reciente a la más antigua:
 // descargar (recifrada con contraseña) o restaurar tras confirmar.
@@ -15,6 +17,7 @@ export function AutoBackupList({ files }: { files: readonly AutoBackupFile[] }) 
   const queryClient = useQueryClient()
   const toast = useToast()
   const { revert } = useRevertSnapshot()
+  const { enCurso } = useRecalculo()
   const [downloading, setDownloading] = useState<AutoBackupFile | null>(null)
   const [restoring, setRestoring] = useState<AutoBackupFile | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -25,10 +28,11 @@ export function AutoBackupList({ files }: { files: readonly AutoBackupFile[] }) 
     try {
       const result = await backupApi.autoRestore(file.name)
       await queryClient.invalidateQueries({ refetchType: 'all' })
+      const enCursoAhora = recalculoEnCurso(queryClient)
       toast.addToast({
         type: 'success', title: 'Copia restaurada',
-        message: result.fifo ? 'Lotes FIFO recalculados.' : 'Ejecuta el cálculo FIFO en Ajustes, Datos, Mantenimiento.',
-        action: { label: 'Deshacer', onClick: () => void revert(result.snapshotId) },
+        message: enCursoAhora ? MENSAJE_EN_CURSO : undefined,
+        action: enCursoAhora ? undefined : { label: 'Deshacer', onClick: () => void revert(result.snapshotId) },
       })
     } catch (err) {
       toast.fail('No se pudo restaurar', err)
@@ -41,6 +45,7 @@ export function AutoBackupList({ files }: { files: readonly AutoBackupFile[] }) 
 
   return (
     <>
+      {enCurso && <p className="text-xs text-fg-subtle">{ESPERA_RECALCULO}</p>}
       <ul aria-label="Copias automáticas" className="divide-y divide-border/50 rounded-xl border border-border">
         {files.map((f, i) => (
           <li key={f.name} data-copia={f.name} className="flex items-center justify-between gap-3 px-3 py-2">
@@ -56,7 +61,7 @@ export function AutoBackupList({ files }: { files: readonly AutoBackupFile[] }) 
                 aria-label={`Descargar la copia del ${formatBackupDate(f.created_at)}`} className={iconButtonClasses('md')}>
                 <Download size={14} aria-hidden="true" />
               </button>
-              <button type="button" onClick={() => setRestoring(f)} disabled={busy !== null} aria-busy={busy === f.name || undefined}
+              <button type="button" onClick={() => setRestoring(f)} disabled={busy !== null || enCurso} aria-busy={busy === f.name || undefined}
                 aria-label={`Restaurar la copia del ${formatBackupDate(f.created_at)}`} className={iconButtonClasses('md', false, '', 'danger')}>
                 {busy === f.name ? <Loader2 size={14} aria-hidden="true" className="animate-spin" /> : <RotateCcw size={14} aria-hidden="true" />}
               </button>

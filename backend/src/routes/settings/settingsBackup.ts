@@ -1,12 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
-import { runFifoEngine } from '../../modules/fifo/engine';
 import { buildBackup, openBackup, validatePassword } from '../../modules/backup/backupEnvelope';
 import { countRows, readBackupData } from '../../modules/backup/backupTables';
 import { machineKey } from '../../modules/backup/backupCrypto';
-import { listSnapshots, revertSnapshot } from '../../modules/backup/backupRestore';
-import { exclusive, restoreAndRecalc, sendBackupError } from './backupShared';
+import { listSnapshots } from '../../modules/backup/backupRestore';
+import { exclusive, restoreAndRecalc, revertAndRecalc, sendBackupError } from './backupShared';
 import { requireConfirm, sendZodError } from './settingsShared';
 
 // Copias de seguridad (#453): exportar (en claro o cifrada), ver qué trae una
@@ -76,10 +75,8 @@ router.post('/backup/snapshots/:id/revert', async (req: Request, res: Response) 
   if (!id.success) { res.status(400).json({ error: 'Identificador de copia inválido' }); return; }
   await exclusive(res, async () => {
     try {
-      const found = await db.transaction(client => revertSnapshot(client, id.data));
-      if (!found) { res.status(404).json({ error: 'Esa copia previa ya no existe' }); return; }
-      const fifo = await runFifoEngine().catch(() => null);
-      res.json({ reverted: true, fifo: fifo !== null });
+      if (!(await revertAndRecalc(id.data))) { res.status(404).json({ error: 'Esa copia previa ya no existe' }); return; }
+      res.json({ reverted: true });
     } catch (err) {
       sendBackupError(res, err, '/backup/snapshots/revert');
     }

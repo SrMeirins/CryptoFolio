@@ -202,6 +202,10 @@ describe('routes/settings — config y stats', () => {
     it('los tipos IRPF ya no se escriben aquí, sino por ejercicio (#452)', async () => {
       expect((await put('irpf_tramos_tipos', '[19,21,23,27,30]')).status).toBe(400);
     });
+
+    it('la marca de recálculo pendiente no se escribe desde fuera (#712)', async () => {
+      expect((await put('fifo_recalculo_pendiente', 'true')).status).toBe(400);
+    });
   });
 
   describe('GET /stats', () => {

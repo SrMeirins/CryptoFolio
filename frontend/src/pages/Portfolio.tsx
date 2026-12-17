@@ -17,6 +17,8 @@ import { ColumnasSelector } from '../components/ColumnasSelector'
 import { usePortfolioColumnas } from '../hooks/usePortfolioColumnas'
 import { navIcon } from '../constants/navigation'
 import { PieMetodologia } from '../components/metodologia'
+import { useRecalculo } from '../hooks/useRecalculo'
+import { CifrasOcultas } from '../components/recalculo/RecalculoViews'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { portfolioSubtitle } from '../utils/panelSubtitles'
@@ -53,6 +55,7 @@ const DENSITY_OPTIONS = [
 ]
 
 export function Portfolio() {
+  const recalculo = useRecalculo()
   const firstUse = useHasTransactions()
   const lotsQ = useQuery({
     queryKey: ['fifo-lots'],
@@ -240,6 +243,16 @@ export function Portfolio() {
     const next = !dustOpen
     setDustChoice(next)
     saveDustOpen(next)
+  }
+
+  // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
+  if (recalculo.ocultar) {
+    return (
+      <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
+        <PageHeader icon={navIcon('/portfolio')} title="Portfolio" />
+        <CifrasOcultas recalculo={recalculo} />
+      </div>
+    )
   }
 
   // Sin ninguna operación (#496): un único vacío de primer uso.

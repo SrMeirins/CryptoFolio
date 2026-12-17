@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import { db } from '../../db/client';
 import { sendInternalError } from '../../middleware/errorHandler';
-import { runFifoEngine } from '../../modules/fifo/engine';
-import { loadAssetMetadata, prefetchHistoricalPrices } from '../../modules/prices/binance';
+import { estadoRecalculo, recalcular } from '../../modules/fifo/recalculo';
 import { fifoSummary, summaryDiff } from '../../modules/fifo/fifoSummary';
 
 const router = Router();
@@ -12,30 +11,18 @@ const router = Router();
 // pg_advisory_xact_lock() dentro de su propia transacción (confirmado en
 // fifo/engine.ts, preexistente) — no hay condición de carrera real que
 // corregir aquí pese a la ausencia de lock explícito en este endpoint.
-// Precios históricos que necesita el motor, precargados antes de ejecutarlo
-// (respeta el límite de peticiones automáticamente).
-async function prefetchRequiredPrices(): Promise<void> {
-  await loadAssetMetadata();
-  const txRes = await db.query(
-    `SELECT DISTINCT cost_asset AS symbol, DATE(timestamp) AS date
-     FROM transactions
-     WHERE cost_asset IS NOT NULL
-       AND cost_asset NOT IN ('EUR')
-       AND operation_type IN ('BUY', 'SELL')
-     UNION
-     SELECT DISTINCT fee_asset AS symbol, DATE(timestamp) AS date
-     FROM transactions
-     WHERE fee_asset IS NOT NULL
-       AND fee_asset NOT IN ('EUR')
-     ORDER BY date`
-  );
-  await prefetchHistoricalPrices(txRes.rows.map((r: { symbol: string; date: string }) => ({ symbol: r.symbol, date: new Date(r.date) })));
-}
+// GET /api/fifo/estado (#712): si las cifras están pendientes de recálculo.
+router.get('/estado', async (_req, res) => {
+  try {
+    res.json(await estadoRecalculo());
+  } catch (e) {
+    sendInternalError(res, e, 'GET /api/fifo/estado');
+  }
+});
 
 router.post('/run', async (_req, res) => {
   try {
-    await prefetchRequiredPrices();
-    const result = await runFifoEngine();
+    const result = await recalcular();
     res.json({ success: true, ...result });
   } catch (e) {
     sendInternalError(res, e, 'POST /api/fifo/run');
@@ -61,10 +48,9 @@ router.post('/run/stream', async (_req, res) => {
   try {
     const before = await fifoSummary(db);
     send({ phase: 'precios' });
-    await prefetchRequiredPrices();
     // Como mucho un evento por cada 1 % del total, para no saturar el stream.
     let last = -1;
-    const result = await runFifoEngine((done, total) => {
+    const result = await recalcular((done, total) => {
       const pct = total ? Math.floor((done / total) * 100) : 100;
       if (pct !== last || done === total) { last = pct; send({ phase: 'fifo', done, total }); }
     });

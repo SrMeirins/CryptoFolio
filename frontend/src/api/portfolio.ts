@@ -920,6 +920,11 @@ export interface NotificationWithState extends Notification {
   dismissed: boolean
 }
 
+export type EstadoRecalculo =
+  | { estado: 'ok' }
+  | { estado: 'en-curso'; fase: 'precios' | 'fifo'; done: number; total: number }
+  | { estado: 'fallido' }
+
 export const portfolioApi = {
   getLots: () => api.get<FifoLot[]>('/fifo/lots'),
   getLockedAmounts: () => api.get<LockedAmount[]>('/fifo/locked'),
@@ -1048,6 +1053,8 @@ export const portfolioApi = {
     /** Salud (#454): tamaño en disco y fechas ISO de lo último hecho, o null. */
     dbSizeBytes: number; lastImportAt: string | null; lastFifoAt: string | null; lastBackupAt: string | null
   }>('/settings/stats'),
+  /** Si las cifras están pendientes de recálculo tras sustituir los datos (#712). */
+  getRecalculo: () => api.get<EstadoRecalculo>('/fifo/estado'),
   // El backend exige { confirm: true } en estos dos borrados destructivos de
   // alcance amplio (ver routes/settings/settingsShared.ts, requireConfirm) —
   // la UI ya pide confirmación al usuario antes de llamar a estas funciones

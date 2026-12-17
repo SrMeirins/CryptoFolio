@@ -12,6 +12,7 @@ import { DISMISSED_KEY } from '../../modules/notifications/preferences';
 import { DEFAULT_TIMEZONE, TIMEZONE_CONFIG_KEY, getTimezoneInfo, invalidateTimezoneCache, isValidTimeZone } from '../../modules/time/appTimezone';
 import { COMISION_RED_CRITERIOS, COMISION_RED_KEY } from '../../modules/fifo/constants';
 import { COMISION_PLAN_KEY } from '../../modules/fiscal/planRepo';
+import { RECALCULO_PENDIENTE_KEY } from '../../modules/fifo/recalculoPendiente';
 import { EXPORT_PREFS_KEY, FORMATOS_EXPORT, SECCIONES } from '../../modules/fiscal/export/datosExport';
 
 const router = Router();
@@ -21,7 +22,7 @@ const router = Router();
 export const MAX_CONFIG_VALUE = 2000;
 // Claves con API propia: no se escriben con el PUT genérico.
 // irpf_tramos_tipos (#452): los tipos IRPF van por ejercicio en /fiscal/escalas.
-const PROTECTED_KEYS = new Set([VIEWS_KEY, DISMISSED_KEY, 'irpf_tramos_tipos']);
+const PROTECTED_KEYS = new Set([VIEWS_KEY, DISMISSED_KEY, 'irpf_tramos_tipos', RECALCULO_PENDIENTE_KEY]);
 
 const configSchema = z.object({
   key:   z.string().min(1, 'key es requerido').max(MAX_LENGTH_SHORT, `key no puede superar ${MAX_LENGTH_SHORT} caracteres`)

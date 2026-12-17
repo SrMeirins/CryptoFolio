@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import { runFifoEngine } from '../../modules/fifo/engine';
+import { RECALCULO_PENDIENTE_KEY } from '../../modules/fifo/recalculoPendiente';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requireConfirm, sendZodError } from './settingsShared';
 import { sendInternalError } from '../../middleware/errorHandler';
@@ -202,6 +203,8 @@ router.delete('/data/transactions', async (req: Request, res: Response) => {
     await client.query('DELETE FROM transactions');
     await client.query('DELETE FROM csv_imports');
     await client.query('DELETE FROM price_cache');
+    // Sin operaciones no queda nada por recalcular (#712).
+    await client.query('DELETE FROM app_config WHERE key = $1', [RECALCULO_PENDIENTE_KEY]);
   });
   res.json({ success: true });
 });
