@@ -45,13 +45,15 @@ router.get('/overview', async (_req: Request, res: Response) => {
   const data = await Promise.all(years.map(async (year) => {
     const gpRes = await db.query(`
       SELECT
-        COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS total_ganancias,
-        COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS total_perdidas,
-        COALESCE(SUM(flc.gain_loss_eur), 0) AS neto,
-        COUNT(*) AS num_operaciones
+        COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'GAIN'), 0) AS total_ganancias,
+        COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'LOSS'), 0) AS total_perdidas,
+        COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS neto,
+        COUNT(*) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE') AS num_operaciones,
+        -- Pérdidas no computables (#708): aparte, fuera del neto y de la cuota.
+        COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'NO_COMPUTABLE'), 0) AS no_computable
       FROM fifo_lot_consumptions flc
       WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
-        AND flc.fiscal_event_type != 'NONE'
+        AND flc.fiscal_event_type <> 'NONE'
     `, [year, tz]);
 
     const rendRes = await db.query(`
@@ -68,6 +70,7 @@ router.get('/overview', async (_req: Request, res: Response) => {
       totalPerdidas:   parseFloat(gpRes.rows[0]?.total_perdidas ?? '0'),
       netoPatrimonial: parseFloat(gpRes.rows[0]?.neto ?? '0'),
       numOperaciones:  parseInt(gpRes.rows[0]?.num_operaciones ?? '0'),
+      totalNoComputable: parseFloat(gpRes.rows[0]?.no_computable ?? '0'),
       totalRendimientos: parseFloat(rendRes.rows[0]?.total_rendimientos ?? '0'),
     };
   }));

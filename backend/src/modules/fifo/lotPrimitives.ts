@@ -52,6 +52,12 @@ export async function openLot(
   );
 }
 
+/** Tipo fiscal del consumo de un lote (#708): la pérdida no computable va aparte. */
+export function tipoFiscal(gainLoss: number, perdidaNoComputable: boolean): 'GAIN' | 'LOSS' | 'NO_COMPUTABLE' {
+  if (gainLoss >= 0) return 'GAIN';
+  return perdidaNoComputable ? 'NO_COMPUTABLE' : 'LOSS';
+}
+
 /**
  * Disposición con efecto fiscal (#476): FIFO global por activo. Se consumen los
  * lotes abiertos más antiguos del activo en todas las wallets, por su fecha de
@@ -67,6 +73,10 @@ export async function openLot(
  * Solo se dispone de lo que la wallet tiene: si los datos dicen que vende más,
  * el exceso es un hueco de datos de esa wallet (déficit, como antes) y no se
  * cubre con unidades de otras wallets, que las siguen teniendo.
+ *
+ * Con `perdidaNoComputable` (#708, art. 33.5 LIRPF), la pérdida de cada lote se
+ * marca NO_COMPUTABLE: una donación o una pérdida sin justificar. La ganancia
+ * sí computa. Se decide por lote, como GAIN y LOSS.
  */
 export async function consumeLots(
   txId: string,
@@ -76,7 +86,8 @@ export async function consumeLots(
   totalProceedsEur: number,
   timestamp: Date,
   result: FifoRunResult,
-  client: PoolClient
+  client: PoolClient,
+  perdidaNoComputable = false,
 ): Promise<void> {
   const inWallet = (await getOpenLots(asset, walletId, client)).reduce((sum, l) => sum + l.quantityRemaining, 0);
 
@@ -123,7 +134,7 @@ export async function consumeLots(
       [
         lot.id, txId, consumed, costConsumed,
         proceedsConsumed, gainLoss,
-        gainLoss >= 0 ? 'GAIN' : 'LOSS',
+        tipoFiscal(gainLoss, perdidaNoComputable),
         timestamp,
       ]
     );
@@ -131,6 +142,7 @@ export async function consumeLots(
     await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - costConsumed);
 
     if (gainLoss >= 0) result.totalGainEur += gainLoss;
+    else if (perdidaNoComputable) result.totalNoComputableEur += gainLoss;
     else result.totalLossEur += gainLoss;
 
     if (lot.walletId !== walletId) relocations.set(lot.walletId, (relocations.get(lot.walletId) ?? 0) + consumed);

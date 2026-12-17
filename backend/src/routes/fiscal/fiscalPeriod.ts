@@ -35,7 +35,7 @@ router.get('/:year/neto-hasta', async (req: Request, res: Response) => {
     FROM fifo_lot_consumptions flc
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $3) = $1
       AND (flc.consumed_at AT TIME ZONE $3)::date <= $2::date
-      AND flc.fiscal_event_type != 'NONE'
+      AND flc.fiscal_event_type IN ('GAIN', 'LOSS')
   `, [year, hasta, tz]);
 
   res.json({

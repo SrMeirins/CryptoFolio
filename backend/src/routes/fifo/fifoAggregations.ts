@@ -23,7 +23,7 @@ router.get('/summary', async (_req, res) => {
            SUM(CASE WHEN gain_loss_eur < 0 THEN gain_loss_eur ELSE 0 END) AS total_losses_eur,
            COUNT(*) AS num_operations
     FROM fifo_lot_consumptions
-    WHERE fiscal_event_type != 'NONE'
+    WHERE fiscal_event_type IN ('GAIN', 'LOSS')
     GROUP BY fiscal_year
     ORDER BY fiscal_year`, [tz]);
   res.json(result.rows);

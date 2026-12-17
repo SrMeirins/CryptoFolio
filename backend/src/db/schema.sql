@@ -35,10 +35,13 @@ CREATE TYPE operation_type AS ENUM (
   'IGNORED'
 );
 
+-- NO_COMPUTABLE (#708): pérdida que no computa (art. 33.5 LIRPF): la de una
+-- donación o la de una pérdida (LOST) sin «pérdida justificada».
 CREATE TYPE fiscal_event_type AS ENUM (
   'GAIN',
   'LOSS',
-  'NONE'
+  'NONE',
+  'NO_COMPUTABLE'
 );
 
 CREATE TYPE wallet_kind AS ENUM (
@@ -330,6 +333,8 @@ CREATE TABLE transactions (
   -- Comisión ya incluida en el coste por el exchange (#415); solo informativa.
   included_fee_asset      TEXT,
   included_fee_amount     NUMERIC(38, 18),
+  -- Pérdida (LOST) justificada (#708): solo así computa como pérdida patrimonial.
+  perdida_justificada     BOOLEAN NOT NULL DEFAULT FALSE,
   created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -629,7 +634,7 @@ SELECT
   SUM(CASE WHEN gain_loss_eur < 0 THEN gain_loss_eur ELSE 0 END) AS total_losses_eur,
   COUNT(*) AS num_operations
 FROM fifo_lot_consumptions
-WHERE fiscal_event_type != 'NONE'
+WHERE fiscal_event_type IN ('GAIN', 'LOSS')
 GROUP BY fiscal_year
 ORDER BY fiscal_year;
 
