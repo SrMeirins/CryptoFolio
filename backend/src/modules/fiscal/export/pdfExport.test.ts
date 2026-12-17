@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import PDFDocument from 'pdfkit';
 import { inflateSync } from 'zlib';
-import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaPagoComision, pdfBuffer } from './pdfExport';
+import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
 import { csvGeneral } from './csvExport';
 import type { EventoFiscal, Rendimiento } from '../eventosAnio';
@@ -12,7 +12,7 @@ const ev = (i: number): EventoFiscal => ({
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 0, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 50,
   wallet: 'Uno', txId: `t${i}`, fechaAdquisicion: '2024-01-01', eventId: `e${i}`, comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, posiblePerdidaDiferida: false,
 });
 /** Texto de cada página: se descomprimen sus contenidos y se leen las cadenas hexadecimales de pdfkit. */
 function textoPaginas(pdf: Buffer): string[] {
@@ -102,5 +102,13 @@ describe('pdfExport', () => {
     expect(texto).toContain('Sin precio');
     const filaZzz = csvGeneral(d).split('\r\n').find(l => l.includes(';ZZZ;'));
     expect(filaZzz?.endsWith(';')).toBe(true);
+  });
+});
+
+describe('notaNoComputable (#708)', () => {
+  it('explica las pérdidas no computables con su total y no sale si no hay', () => {
+    const r = { noComputable: -40 } as Parameters<typeof notaNoComputable>[0]['resumen'];
+    expect(notaNoComputable({ resumen: r })).toContain(`Pérdidas no computables: ${eur(-40)}`);
+    expect(notaNoComputable({ resumen: { ...r, noComputable: 0 } })).toBeNull();
   });
 });

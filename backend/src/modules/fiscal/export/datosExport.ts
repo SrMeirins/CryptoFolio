@@ -49,7 +49,10 @@ export interface OperacionExport {
   gastosTransmision: number;
   valorAdquisicion: number;
   gastosAdquisicion: number;
+  /** Resultado que computa: sin la pérdida no computable (#708). */
   resultado: number;
+  /** Pérdida no computable de la operación (#708, art. 33.5 LIRPF): negativa o 0; no suma en los totales. */
+  noComputable: number;
   lotes: number;
 }
 
@@ -65,13 +68,17 @@ export interface LoteExport {
   gastosTransmision: number;
   valorAdquisicion: number;
   gastosAdquisicion: number;
+  /** Resultado que computa: 0 si la pérdida del lote no computa (#708). */
   resultado: number;
+  /** Pérdida no computable del lote (#708): negativa o 0. */
+  noComputable: number;
 }
 
 /** `sinPrecio` (#707): sin precio registrado; `valor` es 0 y no suma, y la exportación lo marca en lugar de mostrar 0 €. */
 export interface RendimientoExport { fecha: string; tipo: string; base: 'Ahorro' | 'General'; activo: string; cantidad: number; wallet: string; valor: number; sinPrecio: boolean }
 
-export interface ActivoExport { activo: string; operaciones: number; ganancias: number; perdidas: number; neto: number }
+/** `noComputable` (#708): pérdidas que no computan, fuera de `perdidas` y `neto`. */
+export interface ActivoExport { activo: string; operaciones: number; ganancias: number; perdidas: number; neto: number; noComputable: number }
 
 export interface CompensacionExport {
   anio: number;
@@ -87,6 +94,8 @@ export interface ResumenExport {
   ganancias: number;
   perdidas: number;
   neto: number;
+  /** Pérdidas no computables del ejercicio (#708): negativo o 0; no restan del neto. */
+  noComputable: number;
   rendimientosAhorro: number;
   rendimientosGeneral: number;
   compensado: number;
@@ -116,6 +125,10 @@ export function construirExport(e: {
   anios: readonly AnioFiscal[];
   tipos: readonly number[] | Escala;
 }): DatosExport {
+  // Pérdida no computable (#708): el lote conserva sus valores, pero su
+  // resultado no suma; va aparte en «No computable».
+  const computa = (ev: EventoFiscal) => ev.noComputable ? 0 : ev.gananciaPerdidaEur;
+  const noComputa = (ev: EventoFiscal) => ev.noComputable ? ev.gananciaPerdidaEur : 0;
   // Operaciones: una fila por transacción y activo, sumando sus lotes.
   const porTxActivo = new Map<string, OperacionExport>();
   for (const ev of e.eventos) {
@@ -127,7 +140,8 @@ export function construirExport(e: {
       op.gastosTransmision += ev.gastosTransmisionEur;
       op.valorAdquisicion += ev.valorAdquisicionEur;
       op.gastosAdquisicion += ev.gastosAdquisicionEur;
-      op.resultado += ev.gananciaPerdidaEur;
+      op.resultado += computa(ev);
+      op.noComputable += noComputa(ev);
       op.lotes += 1;
       op.revisar ||= ev.contrapartidaRevisar;
     } else {
@@ -137,7 +151,7 @@ export function construirExport(e: {
         revisar: ev.contrapartidaRevisar,
         valorTransmision: ev.valorTransmisionEur, gastosTransmision: ev.gastosTransmisionEur,
         valorAdquisicion: ev.valorAdquisicionEur, gastosAdquisicion: ev.gastosAdquisicionEur,
-        resultado: ev.gananciaPerdidaEur, lotes: 1,
+        resultado: computa(ev), noComputable: noComputa(ev), lotes: 1,
       });
     }
   }
@@ -145,12 +159,14 @@ export function construirExport(e: {
     ...o,
     valorTransmision: round2(o.valorTransmision), gastosTransmision: round2(o.gastosTransmision),
     valorAdquisicion: round2(o.valorAdquisicion), gastosAdquisicion: round2(o.gastosAdquisicion), resultado: round2(o.resultado),
+    noComputable: round2(o.noComputable),
   }));
 
   const lotes: LoteExport[] = e.eventos.map(ev => ({
     fecha: ev.fecha, activo: ev.activoTransmitido, clave: ev.contrapartidaClave, descripcion: ev.contrapartidaDescripcion, cantidad: ev.cantidadTransmitida, fechaAdquisicion: ev.fechaAdquisicion, wallet: ev.wallet,
     valorTransmision: round2(ev.valorTransmisionEur), gastosTransmision: round2(ev.gastosTransmisionEur),
-    valorAdquisicion: round2(ev.valorAdquisicionEur), gastosAdquisicion: round2(ev.gastosAdquisicionEur), resultado: round2(ev.gananciaPerdidaEur),
+    valorAdquisicion: round2(ev.valorAdquisicionEur), gastosAdquisicion: round2(ev.gastosAdquisicionEur),
+    resultado: round2(computa(ev)), noComputable: round2(noComputa(ev)),
   }));
 
   const rendimientos: RendimientoExport[] = e.rendimientos.map(r => ({
@@ -162,17 +178,18 @@ export function construirExport(e: {
   // la pantalla: una venta con lotes en ganancia y en pérdida suma a los dos.
   const porActivo = new Map<string, ActivoExport>();
   for (const o of operaciones) {
-    const a = porActivo.get(o.activo) ?? { activo: o.activo, operaciones: 0, ganancias: 0, perdidas: 0, neto: 0 };
+    const a = porActivo.get(o.activo) ?? { activo: o.activo, operaciones: 0, ganancias: 0, perdidas: 0, neto: 0, noComputable: 0 };
     a.operaciones += 1;
     porActivo.set(o.activo, a);
   }
   for (const l of e.eventos) {
     const a = porActivo.get(l.activoTransmitido)!;
+    if (l.noComputable) { a.noComputable += l.gananciaPerdidaEur; continue; }
     if (l.gananciaPerdidaEur >= 0) a.ganancias += l.gananciaPerdidaEur; else a.perdidas += l.gananciaPerdidaEur;
     a.neto += l.gananciaPerdidaEur;
   }
   const activos = [...porActivo.values()]
-    .map(a => ({ ...a, ganancias: round2(a.ganancias), perdidas: round2(a.perdidas), neto: round2(a.neto) }))
+    .map(a => ({ ...a, ganancias: round2(a.ganancias), perdidas: round2(a.perdidas), neto: round2(a.neto), noComputable: round2(a.noComputable) }))
     .sort((x, y) => Math.abs(y.neto) - Math.abs(x.neto) || x.activo.localeCompare(y.activo));
 
   // Compensación y cuota del ejercicio, con el mismo cálculo que la pantalla.
@@ -187,10 +204,11 @@ export function construirExport(e: {
     })
     .filter(c => c.aplicadaEnEjercicio > 0.005 || c.pendiente > 0.005);
 
-  const ganancias = round2(e.eventos.reduce((s, l) => s + Math.max(0, l.gananciaPerdidaEur), 0));
-  const perdidas = round2(e.eventos.reduce((s, l) => s + Math.min(0, l.gananciaPerdidaEur), 0));
+  const ganancias = round2(e.eventos.reduce((s, l) => s + Math.max(0, computa(l)), 0));
+  const perdidas = round2(e.eventos.reduce((s, l) => s + Math.min(0, computa(l)), 0));
   const resumen: ResumenExport = {
     ganancias, perdidas, neto: round2(ganancias + perdidas),
+    noComputable: round2(e.eventos.reduce((s, l) => s + noComputa(l), 0)),
     rendimientosAhorro: round2(rendimientos.filter(r => r.base === 'Ahorro').reduce((s, r) => s + r.valor, 0)),
     rendimientosGeneral: round2(rendimientos.filter(r => r.base === 'General').reduce((s, r) => s + r.valor, 0)),
     compensado: round2(compensacion.reduce((s, c) => s + c.aplicadaEnEjercicio, 0)),

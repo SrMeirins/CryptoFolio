@@ -87,7 +87,14 @@ export interface EventoFiscal {
    */
   pagoComision: FeePaymentEffect | null;
   permutaWrapStaking: boolean;
-  lostSinMotivo: boolean;
+  /**
+   * Pérdida que no computa (#708, art. 33.5 LIRPF): la de una donación o la de
+   * una pérdida (LOST) sin «pérdida justificada». Se lista con su resultado,
+   * pero no suma en el neto, la compensación ni la cuota.
+   */
+  noComputable: boolean;
+  /** Pérdida (LOST) marcada como justificada (#708): computa. */
+  perdidaJustificada: boolean;
   posiblePerdidaDiferida: boolean;
 }
 
@@ -138,6 +145,8 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       fl.quantity_original        AS cantidad_lote,
       flc.cost_basis_consumed_eur AS valor_adquisicion,
       flc.gain_loss_eur,
+      flc.fiscal_event_type,
+      t.perdida_justificada,
       flc.valoracion,
       flc.valor_entregado_eur,
       flc.valor_recibido_eur,
@@ -309,11 +318,11 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         // Aviso, no bloqueo: el wrap ETH↔BETH de staking se trata como permuta
         // imponible (criterio conservador; sin doctrina DGT específica).
         permutaWrapStaking:       String(row.tx_notes ?? '').startsWith('ETH 2.0 Staking'),
-        // Aviso, no bloqueo: un LOST sin motivo anotado se computa 100% deducible,
-        // pero la deducibilidad real depende del motivo (estafa, insolvencia, clave perdida...).
-        lostSinMotivo:            opType === 'LOST' && !String(row.tx_notes ?? '').trim(),
+        noComputable:             row.fiscal_event_type === 'NO_COMPUTABLE',
+        perdidaJustificada:       opType === 'LOST' && row.perdida_justificada === true,
         // Aviso, no bloqueo: pérdida con recompra del mismo activo en ±2 meses.
-        posiblePerdidaDiferida:   parseFloat(row.gain_loss_eur as string) < 0 &&
+        // Una pérdida que no computa no se difiere.
+        posiblePerdidaDiferida:   row.fiscal_event_type === 'LOSS' && parseFloat(row.gain_loss_eur as string) < 0 &&
           hayRecompra(asset, new Date(row.fecha as string), row.lot_id as string, adquisiciones),
       };
     })

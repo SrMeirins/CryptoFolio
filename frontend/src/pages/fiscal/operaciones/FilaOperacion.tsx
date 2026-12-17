@@ -9,6 +9,7 @@ import { ClaveCell, FechaCell, ParCell, Resultado, TypeBadge } from '../FiscalEv
 import { columnasExtra, PADDING, type ColumnaOpcional, type Densidad } from './preferencias'
 import { ChipCanal, ChipComision, IconoNota } from './NotaComision'
 import { textoNota, textoValoracion } from './textoComision'
+import { PerdidaNoComputable } from './PerdidaNoComputable'
 
 // Una operación de la tabla (#543): una fila con sus totales y, desplegable,
 // los lotes FIFO que consumió, con su fecha de compra, coste y resultado.
@@ -100,7 +101,10 @@ export function FilaOperacion({ op, columnas, densidad }: {
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{l.gastosTransmisionEur > 0.005 ? formatEur(l.gastosTransmisionEur) : ''}</td>
                     <td className="px-3 py-1.5 text-right mono">{formatEur(l.valorAdquisicionEur)}</td>
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{l.gastosAdquisicionEur > 0.005 ? formatEur(l.gastosAdquisicionEur) : ''}</td>
-                    <td className="px-3 py-1.5 text-right mono font-medium"><Resultado gp={l.gananciaPerdidaEur ?? 0} /></td>
+                    <td className="px-3 py-1.5 text-right mono font-medium">
+                      {l.noComputable && <span className="mr-1.5 font-sans text-[10.5px] font-normal text-fg-subtle">no computa</span>}
+                      <Resultado gp={l.gananciaPerdidaEur ?? 0} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -108,6 +112,7 @@ export function FilaOperacion({ op, columnas, densidad }: {
             <p className="mt-1.5 text-[11px] text-fg-subtle">{op.wallet} · clave {op.contrapartidaClave || 'por revisar'}: {op.contrapartidaDescripcion}</p>
             {textoNota(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoNota(op)}</p>}
             {textoValoracion(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoValoracion(op)}</p>}
+            <div className="mt-1"><PerdidaNoComputable op={op} /></div>
           </td>
         </tr>
       )}

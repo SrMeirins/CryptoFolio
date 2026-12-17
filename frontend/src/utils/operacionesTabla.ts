@@ -44,7 +44,8 @@ export function agruparOperaciones(events: readonly FiscalEvent[]): Operacion[] 
       comisionCompraEur: suma('comisionCompraEur'),
       contrapartidaRevisar: lotes.some(e => e.contrapartidaRevisar),
       posiblePerdidaDiferida: lotes.some(e => e.posiblePerdidaDiferida),
-      lostSinMotivo: lotes.some(e => e.lostSinMotivo),
+      noComputable: lotes.some(e => e.noComputable),
+      perdidaJustificada: lotes.some(e => e.perdidaJustificada),
       permutaWrapStaking: lotes.some(e => e.permutaWrapStaking),
       lotes: [...lotes].sort((a, b) => (a.fechaAdquisicion ?? '').localeCompare(b.fechaAdquisicion ?? '')),
     }
@@ -117,14 +118,19 @@ export function hayGastos(ops: readonly Operacion[]): { gastosTransmision: boole
   return { gastosTransmision: ops.some(o => o.gastosTransmisionEur > EPS), gastosAdquisicion: ops.some(o => o.gastosAdquisicionEur > EPS) }
 }
 
-/** Tira de la tabla: ganancias, pérdidas y pérdidas diferidas por recompra de lo que se ve. */
-export function resumenTabla(ops: readonly Operacion[]): { ganancias: number; perdidas: number; neto: number; diferidas: number; nDiferidas: number } {
-  let ganancias = 0, perdidas = 0, diferidas = 0, nDiferidas = 0
+/**
+ * Tira de la tabla: ganancias, pérdidas y pérdidas diferidas por recompra de lo
+ * que se ve. La pérdida no computable (#708) va aparte y no entra en el neto.
+ */
+export function resumenTabla(ops: readonly Operacion[]): { ganancias: number; perdidas: number; neto: number; diferidas: number; nDiferidas: number; noComputable: number } {
+  let ganancias = 0, perdidas = 0, diferidas = 0, nDiferidas = 0, noComputable = 0
   for (const o of ops) {
-    const gp = o.gananciaPerdidaEur ?? 0
+    const nc = o.lotes.reduce((t, l) => t + (l.noComputable ? l.gananciaPerdidaEur ?? 0 : 0), 0)
+    noComputable += nc
+    const gp = (o.gananciaPerdidaEur ?? 0) - nc
     if (gp > 0) ganancias += gp
     else perdidas += gp
     if (o.posiblePerdidaDiferida && gp < 0) { diferidas += gp; nDiferidas++ }
   }
-  return { ganancias, perdidas, neto: ganancias + perdidas, diferidas, nDiferidas }
+  return { ganancias, perdidas, neto: ganancias + perdidas, diferidas, nDiferidas, noComputable }
 }

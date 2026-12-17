@@ -982,6 +982,9 @@ export const portfolioApi = {
     api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>('/transactions/manual', data),
   updateManualTx: (id: string, data: Record<string, unknown>) =>
     api.put<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>(`/transactions/${id}`, data),
+  /** Marca o desmarca una pérdida (LOST) como justificada (#708): solo así computa. */
+  setPerdidaJustificada: (id: string, justificada: boolean) =>
+    api.patch<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${encodeURIComponent(id)}/perdida-justificada`, { justificada }),
   deleteManualTx: (id: string) =>
     api.delete<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${id}`),
   /** Saldo corrido de un activo (#380) para las filas `ids` de la página. */

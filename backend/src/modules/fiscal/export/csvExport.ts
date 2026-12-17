@@ -15,6 +15,8 @@ const cantidad = (n: number) => String(Math.round(n * 1e8) / 1e8).replace('.', '
 export const CABECERA_CSV = [
   'Fecha', 'Tipo', 'Base', 'Activo', 'Cantidad', 'Wallet', 'Canal', 'Clave contraprestación', 'Descripción contraprestación',
   'Valor transmisión EUR', 'Gastos transmisión EUR', 'Valor adquisición EUR', 'Gastos adquisición EUR', 'Resultado EUR',
+  // Pérdida que no computa (#708, art. 33.5 LIRPF): fuera del resultado.
+  'Pérdida no computable EUR',
 ];
 
 export function csvGeneral(d: DatosExport): string {
@@ -24,13 +26,14 @@ export function csvGeneral(d: DatosExport): string {
       fechaEs(o.fecha), sanitizeCsvField(o.tipo), 'Ahorro', sanitizeCsvField(o.activo), cantidad(o.cantidad), sanitizeCsvField(o.wallet),
       o.canal, o.clave, sanitizeCsvField(o.descripcion),
       num(o.valorTransmision), num(o.gastosTransmision), num(o.valorAdquisicion), num(o.gastosAdquisicion), num(o.resultado),
+      o.noComputable ? num(o.noComputable) : '',
     ].join(';'));
   }
   for (const r of d.rendimientos) {
     lineas.push([
       fechaEs(r.fecha), sanitizeCsvField(r.tipo), r.base, sanitizeCsvField(r.activo), cantidad(r.cantidad), sanitizeCsvField(r.wallet),
       // Sin precio (#707): celda vacía, no un 0 que parezca un valor.
-      '', '', '', '', '', '', '', r.sinPrecio ? '' : num(r.valor),
+      '', '', '', '', '', '', '', r.sinPrecio ? '' : num(r.valor), '',
     ].join(';'));
   }
   return '﻿' + lineas.join('\r\n');

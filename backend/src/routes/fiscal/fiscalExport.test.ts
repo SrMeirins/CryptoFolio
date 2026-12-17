@@ -98,9 +98,9 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-disposition']).toContain('fiscal_2023.csv');
     const lineas = res.text.replace(/^\uFEFF/, '').split('\r\n');
-    expect(lineas[0]).toBe('Fecha;Tipo;Base;Activo;Cantidad;Wallet;Canal;Clave contraprestación;Descripción contraprestación;Valor transmisión EUR;Gastos transmisión EUR;Valor adquisición EUR;Gastos adquisición EUR;Resultado EUR');
+    expect(lineas[0]).toBe('Fecha;Tipo;Base;Activo;Cantidad;Wallet;Canal;Clave contraprestación;Descripción contraprestación;Valor transmisión EUR;Gastos transmisión EUR;Valor adquisición EUR;Gastos adquisición EUR;Resultado EUR;Pérdida no computable EUR');
     expect(lineas[1]).toMatch(/^01\/06\/2023;[^;]*;Ahorro;BTC;1;Wallet export test;/);
-    expect(lineas[1].endsWith(';50,00')).toBe(true);
+    expect(lineas[1].endsWith(';50,00;')).toBe(true);
   });
 
   it('exceljs genera identificadores con uuid (versión forzada por overrides, #204)', async () => {

@@ -5,6 +5,7 @@ import { EventWarnings } from '../EventWarnings'
 import { ClaveCell, FechaCell, ParCell, Resultado, TypeBadge } from '../FiscalEventRow'
 import { RentaCell } from './FilaOperacion'
 import { textoNota, textoValoracion } from './textoComision'
+import { PerdidaNoComputable } from './PerdidaNoComputable'
 
 // Operación o grupo de microoperaciones como tarjeta, en pantallas estrechas (#299, #543).
 export function TarjetaOperacion({ fila }: { fila: FilaTabla }) {
@@ -41,6 +42,7 @@ export function TarjetaOperacion({ fila }: { fila: FilaTabla }) {
         {textoNota(o) && <p className="col-span-2 text-[11px] text-fg-muted">{textoNota(o)}</p>}
         {textoValoracion(o) && <p className="col-span-2 text-[11px] text-fg-muted">{textoValoracion(o)}</p>}
       </dl>
+      <PerdidaNoComputable op={o} />
     </li>
   )
 }

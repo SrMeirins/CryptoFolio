@@ -322,6 +322,9 @@ export function Fiscal() {
         onSelect: () => openOperaciones({ resultado: 'ganancia' }), destination: 'Operaciones' },
       { key: 'perdidas', label: 'Pérdidas', value: summary.totalPerdidas, format: formatEur, tone: tono(summary.totalPerdidas),
         onSelect: () => openOperaciones({ resultado: 'perdida' }), destination: 'Operaciones' },
+      // Pérdidas que no restan (#708): solo si las hay; abre las operaciones con aviso.
+      ...((summary.totalNoComputable ?? 0) < -0.005 ? [{ key: 'noComputable', label: 'No computable', value: summary.totalNoComputable ?? 0, format: formatEur,
+        onSelect: () => openOperaciones({ avisos: '1' }), destination: 'Operaciones' }] : []),
       { key: 'rendimientos', label: 'Rendimientos', value: summary.totalRendimientos, format: formatEur,
         onSelect: () => openOperaciones({ seccion: 'rendimientos' }), destination: 'Operaciones' },
       { key: 'ops', label: 'Operaciones', value: summary.numOperacionesPatrimoniales + summary.numRendimientos, format: v => formatNumber(v, 0),
