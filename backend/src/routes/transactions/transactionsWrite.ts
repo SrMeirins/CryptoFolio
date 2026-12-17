@@ -5,6 +5,7 @@ import {
   responderRecalculando, transactionIdSchema, type TransactionFields,
 } from './transactionsShared';
 import { programarRecalculo } from '../../modules/fifo/recalculo';
+import { bloquearMotor } from '../../modules/fifo/engine';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 import { CABECERA_IDEMPOTENCIA, claveValida, conIdempotencia, huellaDe, type Respuesta } from './idempotencia';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
@@ -104,6 +105,10 @@ router.delete('/:id', async (req: Request, res: Response) => {
   // el recálculo va en segundo plano (#713). Si falla, el estado queda en
   // «fallido» con el botón de recalcular, nunca con cifras a medias (#703).
   await db.transaction(async (client) => {
+    // Un recálculo en marcha que ya leyó esta operación crearía lotes que la
+    // referencian y el borrado chocaría con ellos: se espera a que confirme, y
+    // el siguiente no empieza hasta que este borrado termine.
+    await bloquearMotor(client);
     await client.query(
       `DELETE FROM fifo_lot_consumptions
        WHERE consuming_transaction_id = $1
