@@ -920,6 +920,17 @@ export interface NotificationWithState extends Notification {
   dismissed: boolean
 }
 
+/**
+ * Respuesta de una escritura manual (#713): se guardó y el FIFO se recalcula en
+ * segundo plano; el avance se sigue en GET /fifo/estado. `id`, la operación
+ * guardada (alta, edición, restauración), para pedir sus avisos al terminar.
+ */
+export interface RespuestaEscritura {
+  success: boolean
+  recalculando: boolean
+  id?: string
+}
+
 export type EstadoRecalculo =
   | { estado: 'ok' }
   | { estado: 'en-curso'; fase: 'precios' | 'fifo'; done: number; total: number }
@@ -970,20 +981,21 @@ export const portfolioApi = {
   searchCoinGecko: (symbol: string) => api.get<{ found: boolean; coingecko_id?: string; price_eur?: number }>(`/settings/coingecko/search?symbol=${encodeURIComponent(symbol)}`),
   previewManualTx: (data: Record<string, unknown>) =>
     api.post<ManualTxPreview>('/transactions/manual/preview', data),
-  // Escrituras con recálculo FIFO: `fifo` siempre viene, `null` si el recálculo
-  // falla; entonces `success` es false y `fifoError` trae el aviso (#703). En
-  // alta, edición y restauración la operación ya se guardó; en el borrado no.
+  // Escrituras manuales (#713): responden al guardar, sin esperar al FIFO.
   previewConversionRestos: (data: ConversionRestos) =>
     api.post<ConversionRestosPreview>('/v1/transactions/conversion-restos/preview', data),
   createConversionRestos: (data: ConversionRestos) =>
-    api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>('/v1/transactions/conversion-restos', data),
-  // `avisos` (#704): textos sobre la operación guardada, como una comisión mayor que lo cobrado.
-  createManualTx: (data: Record<string, unknown>) =>
-    api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>('/transactions/manual', data),
+    api.post<RespuestaEscritura>('/v1/transactions/conversion-restos', data),
+  // `claveIdempotencia` (#713): la misma en cada reintento del mismo alta, para no duplicarla.
+  createManualTx: (data: Record<string, unknown>, claveIdempotencia?: string) =>
+    api.post<RespuestaEscritura>('/transactions/manual', data, claveIdempotencia ? { 'Idempotency-Key': claveIdempotencia } : undefined),
   updateManualTx: (id: string, data: Record<string, unknown>) =>
-    api.put<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string; avisos?: string[] }>(`/transactions/${id}`, data),
+    api.put<RespuestaEscritura>(`/transactions/${id}`, data),
   deleteManualTx: (id: string) =>
-    api.delete<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${id}`),
+    api.delete<RespuestaEscritura>(`/transactions/${id}`),
+  /** Avisos de una operación guardada en el último recálculo (#704, #706, #713). */
+  getAvisosOperacion: (id: string) =>
+    api.get<{ avisos: string[] }>(`/fifo/avisos/${encodeURIComponent(id)}`),
   /** Saldo corrido de un activo (#380) para las filas `ids` de la página. */
   getRunningBalance: (params: { asset: string; wallet_id?: string; ids: string[]; group_fees: boolean }) => {
     const qs = new URLSearchParams({ asset: params.asset, ids: params.ids.join(','), group_fees: String(params.group_fees) })
@@ -992,7 +1004,7 @@ export const portfolioApi = {
   },
   /** Devuelve una importada editada a sus valores importados (#378). */
   restoreTransaction: (id: string) =>
-    api.post<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/v1/transactions/${encodeURIComponent(id)}/restaurar`, {}),
+    api.post<RespuestaEscritura>(`/v1/transactions/${encodeURIComponent(id)}/restaurar`, {}),
   getTransactions: (params?: Record<string, string | undefined>, currency: Currency = 'EUR') => {
     const filtered = params
       ? Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][])

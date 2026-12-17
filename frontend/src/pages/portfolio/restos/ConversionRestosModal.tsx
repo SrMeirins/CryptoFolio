@@ -6,6 +6,7 @@ import { CryptoIcon } from '../../../components/CryptoIcon'
 import { InfoTooltip } from '../../../components/InfoTooltip'
 import { Button, Modal, ModalBody, ModalFooter, ModalHeader, Notice } from '../../../components/ui'
 import { useToast } from '../../../hooks/useToast'
+import { recalculoProgramado } from '../../../hooks/useRecalculo'
 import { getAppTimezone } from '../../../constants/timezone'
 import { formatAmount, formatEur, pnlColor } from '../../../utils/format'
 import { formatNumeroLocal, parseNumeroLocal } from '../../../utils/numeroLocal'
@@ -71,10 +72,11 @@ export function ConversionRestosModal({ fichas, sugerencias, onClose, onDone }: 
     setCargando(true)
     setError(null)
     try {
-      const r = await portfolioApi.createConversionRestos(datos())
+      await portfolioApi.createConversionRestos(datos())
       await queryClient.invalidateQueries()
-      if (r.fifoError) toast.warning('Conversión registrada, pero el FIFO no se recalculó', r.fifoError)
-      else toast.success(`Conversión de ${fichas.length} ${fichas.length === 1 ? 'resto' : 'restos'} a ${simbolo} registrada`)
+      // El FIFO se recalcula en segundo plano (#713): el aviso global sigue el avance.
+      recalculoProgramado(queryClient)
+      toast.success(`Conversión de ${fichas.length} ${fichas.length === 1 ? 'resto' : 'restos'} a ${simbolo} registrada`)
       onDone()
     } catch (e) {
       setError((e as Error).message)

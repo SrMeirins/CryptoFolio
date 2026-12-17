@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../api/client'
-import { avisoTrasGuardar, avisosDeGuardado, errorGuardado } from './errores'
+import { errorGuardado } from './errores'
 
 // Error al guardar en «Nueva operación» (#551): mensaje propio que dice si se guardó y qué hacer.
 describe('errorGuardado (#551)', () => {
@@ -11,31 +11,13 @@ describe('errorGuardado (#551)', () => {
   it('un fallo del servidor (500) se puede reintentar', () => {
     expect(errorGuardado(new ApiError(500, 'Internal Server Error', {}), true)).toMatchObject({ reintentable: true, titulo: 'No se han guardado los cambios' })
   })
-  it('sin conexión no se sabe si se guardó: se pide revisar Historial y no se ofrece reintentar (podría duplicarla)', () => {
+  it('sin conexión no se sabe si se guardó, pero se puede reintentar sin duplicarla (#713)', () => {
     const r = errorGuardado(new TypeError('Failed to fetch'), false)
-    expect(r.reintentable).toBe(false)
-    expect(r.detalle).toContain('Revisa Historial')
+    expect(r.reintentable).toBe(true)
+    expect(r.detalle).toBe('No se sabe si se guardó la operación. Puedes reintentarlo: no se duplicará.')
+    expect(errorGuardado(new Error('Tiempo de espera agotado (30s)'), true).detalle).toContain('no se aplicarán dos veces')
   })
   it('al editar una que ya no existe lo dice', () => {
     expect(errorGuardado(new ApiError(404, 'Transacción no encontrada', {}), true).detalle).toContain('ya no existe')
-  })
-})
-
-describe('avisos al guardar (#703, #704)', () => {
-  const aviso = 'DUST, 1 feb 2024: la comisión supera lo cobrado en 4,50 €. La operación queda sin valor de transmisión y ese exceso aumenta su pérdida.'
-
-  it('la comisión mayor que lo cobrado va a la pantalla final, sin aviso flotante', () => {
-    expect(avisosDeGuardado({ avisos: [aviso] })).toEqual([aviso])
-    expect(avisoTrasGuardar({ avisos: [aviso] } as { fifoError?: string }, false)).toBeNull()
-  })
-
-  it('sin nada que avisar, ni flotante ni avisos', () => {
-    expect(avisoTrasGuardar({}, false)).toBeNull()
-    expect(avisosDeGuardado({})).toEqual([])
-  })
-
-  it('sin recálculo, aviso flotante de recalcular y ningún aviso de la operación', () => {
-    expect(avisoTrasGuardar({ fifoError: 'x' }, true)).toEqual({ titulo: 'Operación actualizada', detalle: expect.stringContaining('Ajustes, Datos, Mantenimiento') })
-    expect(avisosDeGuardado({ fifoError: 'x', avisos: [aviso] })).toEqual([])
   })
 })
