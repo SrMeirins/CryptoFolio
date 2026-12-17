@@ -235,6 +235,13 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
     const g = efecto.gananciaPerdidaEur ?? preview.estimatedGainLoss
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Se calculará al guardar.' }
+    // Pérdida no computable (#708, art. 33.5 LIRPF): se ve, pero no resta en Fiscal.
+    if (efecto.consumos.some(x => x.tipoFiscal === 'NO_COMPUTABLE')) {
+      const detalle = t.id === 'GIFT_SENT'
+        ? 'La pérdida de una donación no computa: no restará del neto ni de la cuota. Calculado igual que al guardar.'
+        : 'Una pérdida no computa salvo que la marques como justificada en Fiscal, Operaciones. Calculado igual que al guardar.'
+      return { titulo, valor: conSigno(g), tono: 'neutro', detalle }
+    }
     return { titulo, valor: conSigno(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado igual que al guardar, con tus lotes en esa fecha.' }
   }
   if (t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE') {

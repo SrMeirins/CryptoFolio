@@ -80,6 +80,16 @@ describe('gastos y resumen', () => {
   })
   it('ganancias, pérdidas y diferidas por recompra', () => {
     const r = resumenTabla(agruparOperaciones([ev({ gananciaPerdidaEur: 30 }), ev({ gananciaPerdidaEur: -10, posiblePerdidaDiferida: true }), ev({ gananciaPerdidaEur: -5 })]))
-    expect(r).toEqual({ ganancias: 30, perdidas: -15, neto: 15, diferidas: -10, nDiferidas: 1 })
+    expect(r).toEqual({ ganancias: 30, perdidas: -15, neto: 15, diferidas: -10, nDiferidas: 1, noComputable: 0 })
+  })
+  it('la pérdida no computable va aparte y no entra en el neto, también en una donación con lotes mixtos (#708)', () => {
+    const r = resumenTabla(agruparOperaciones([
+      ev({ txId: 'd', tipo: 'GIFT_SENT', gananciaPerdidaEur: -40, noComputable: true }),
+      ev({ txId: 'd', tipo: 'GIFT_SENT', gananciaPerdidaEur: 10 }),
+      ev({ gananciaPerdidaEur: -5 }),
+    ]))
+    expect(r).toEqual({ ganancias: 10, perdidas: -5, neto: 5, diferidas: 0, nDiferidas: 0, noComputable: -40 })
+    const [d] = agruparOperaciones([ev({ txId: 'x', tipo: 'LOST', gananciaPerdidaEur: -1, perdidaJustificada: true })])
+    expect(d).toMatchObject({ noComputable: false, perdidaJustificada: true })
   })
 })

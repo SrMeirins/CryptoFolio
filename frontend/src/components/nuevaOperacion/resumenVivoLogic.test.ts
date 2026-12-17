@@ -51,6 +51,16 @@ describe('construirResumen: efecto en la cartera', () => {
 })
 
 describe('construirResumen: efecto fiscal', () => {
+  it('una pérdida no computable (#708) se ve sin el tono de pérdida y explica por qué no resta', () => {
+    const consumos = [{ loteAbiertoEn: '2024-01-01T00:00:00Z', cantidad: 1, costeEur: 100, ingresosEur: 50, gananciaPerdidaEur: -50, tipoFiscal: 'NO_COMPUTABLE' }]
+    const efecto = { gananciaPerdidaEur: -50, ingresosEur: 50, costeEur: 100, consumos, lotesNuevos: [], faltantes: [], errores: [] }
+    const donar = construirResumen({ tipo: tipo('GIFT_SENT', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: preview({ efecto }), calculando: false, saldo: null })
+    expect(donar.fiscal.tono).toBe('neutro')
+    expect(donar.fiscal.detalle).toContain('La pérdida de una donación no computa')
+    const perder = construirResumen({ tipo: tipo('LOST', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: preview({ efecto }), calculando: false, saldo: null })
+    expect(perder.fiscal.detalle).toContain('justificada')
+  })
+
   it('toma la ganancia del motor y no la aproximación del preview', () => {
     const p = preview({ estimatedGainLoss: 111, efecto: { gananciaPerdidaEur: 3000, ingresosEur: 8000, costeEur: 5000, consumos: [], lotesNuevos: [], faltantes: [], errores: [] } })
     const r = construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null })
