@@ -467,19 +467,30 @@ for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 8
     await page.goto('/history')
     const medir = (l: Locator) => l.evaluate(e => {
       const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); const svg = e.querySelector('svg')!.getBoundingClientRect()
-      // Al píxel: bajo carga el navegador da diferencias de milésimas (156,0034 frente a 156) que no son un fallo (#744).
-      const px = (n: number) => Math.round(n)
-      return { w: px(r.width), h: px(r.height), radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: px(svg.width), arriba: px(r.top) }
+      return { w: r.width, h: r.height, radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: svg.width, arriba: r.top }
     })
+    type Medida = Awaited<ReturnType<typeof medir>>
+    // Bajo carga el navegador da diferencias de milésimas de píxel (156,0034 frente a 156) que no son un fallo (#744):
+    // las medidas numéricas se comparan con menos de medio píxel de diferencia; el radio, el borde y la letra, exactas.
+    const NUMERICAS = ['w', 'h', 'icono', 'arriba'] as const
+    const igual = (a: Medida, b: Medida, claves: readonly (keyof Medida)[], etiqueta: string) => {
+      for (const k of claves) {
+        if ((NUMERICAS as readonly string[]).includes(k)) expect(a[k] as number, `${etiqueta}: ${k}`).toBeCloseTo(b[k] as number, 0)
+        else expect(a[k], `${etiqueta}: ${k}`).toBe(b[k])
+      }
+    }
     const icono = await medir(page.getByRole('button', { name: 'Nueva operación' }).first())
-    expect([icono.w, icono.h, icono.radio, icono.borde, icono.icono]).toEqual([32, 32, '8px', '1px', 16])
+    for (const [k, v] of [['w', 32], ['h', 32], ['icono', 16]] as const) expect(icono[k], k).toBeCloseTo(v, 0)
+    expect([icono.radio, icono.borde]).toEqual(['8px', '1px'])
     const estado = await page.getByRole('button', { name: /Pulsa para refrescar los precios$/ }).evaluate(e => e.getBoundingClientRect())
-    expect([icono.h, icono.arriba]).toEqual([Math.round(estado.height), Math.round(estado.top)])
+    expect(icono.h, 'alto frente al estado').toBeCloseTo(estado.height, 0)
+    expect(icono.arriba, 'posición frente al estado').toBeCloseTo(estado.top, 0)
     const vecinos = ['Ocultar importes', /^Avisos del sistema/, ...(vista === 'móvil' ? ['Abrir el menú', 'Vista: moneda y tema'] : ['Atajos de teclado'])]
-    for (const nombre of vecinos) expect(await medir(page.getByRole('button', { name: nombre })), String(nombre)).toEqual(icono)
+    const todas = ['w', 'h', 'radio', 'borde', 'letra', 'icono', 'arriba'] as const
+    for (const nombre of vecinos) igual(await medir(page.getByRole('button', { name: nombre })), icono, todas, String(nombre))
     const cabecera = page.getByRole('main')
     const completo = await medir(cabecera.getByRole('button', { name: 'Nueva operación' }))
     const masMenu = await medir(cabecera.getByRole('button', { name: 'Más', exact: true }))
-    for (const k of ['h', 'radio', 'borde', 'letra', 'icono', 'arriba'] as const) expect(completo[k], k).toBe(masMenu[k])
+    igual(completo, masMenu, ['h', 'radio', 'borde', 'letra', 'icono', 'arriba'], 'cabecera')
   })
 }
