@@ -467,12 +467,14 @@ for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 8
     await page.goto('/history')
     const medir = (l: Locator) => l.evaluate(e => {
       const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); const svg = e.querySelector('svg')!.getBoundingClientRect()
-      return { w: r.width, h: r.height, radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: svg.width, arriba: r.top }
+      // Al píxel: bajo carga el navegador da diferencias de milésimas (156,0034 frente a 156) que no son un fallo (#744).
+      const px = (n: number) => Math.round(n)
+      return { w: px(r.width), h: px(r.height), radio: cs.borderRadius, borde: cs.borderTopWidth, letra: cs.fontSize, icono: px(svg.width), arriba: px(r.top) }
     })
     const icono = await medir(page.getByRole('button', { name: 'Nueva operación' }).first())
     expect([icono.w, icono.h, icono.radio, icono.borde, icono.icono]).toEqual([32, 32, '8px', '1px', 16])
     const estado = await page.getByRole('button', { name: /Pulsa para refrescar los precios$/ }).evaluate(e => e.getBoundingClientRect())
-    expect([icono.h, icono.arriba]).toEqual([estado.height, estado.top])
+    expect([icono.h, icono.arriba]).toEqual([Math.round(estado.height), Math.round(estado.top)])
     const vecinos = ['Ocultar importes', /^Avisos del sistema/, ...(vista === 'móvil' ? ['Abrir el menú', 'Vista: moneda y tema'] : ['Atajos de teclado'])]
     for (const nombre of vecinos) expect(await medir(page.getByRole('button', { name: nombre })), String(nombre)).toEqual(icono)
     const cabecera = page.getByRole('main')
