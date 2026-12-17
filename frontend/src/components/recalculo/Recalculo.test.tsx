@@ -70,20 +70,24 @@ describe('aviso de recálculo (#712)', () => {
     expect(recalculoEnCurso(client)).toBe(true)
   })
 
-  it('al pasar a ok se recargan todas las consultas antes de dar el estado', async () => {
+  it('al pasar a ok se reinician las demás consultas y no se espera a que terminen', async () => {
     const client = new QueryClient()
     client.setQueryData(['fifo-estado'], { estado: 'en-curso', fase: 'fifo', done: 1, total: 2 })
     client.setQueryData(['fifo-lots'], [])
-    const espia = vi.spyOn(client, 'invalidateQueries')
+    // Una consulta activa que no acaba nunca: no debe retener el estado.
+    const lenta = client.getQueryCache().build(client, { queryKey: ['fiscal-modelo721'], queryFn: () => new Promise(() => {}) })
+    lenta.setData('viejo')
     const get = vi.spyOn(portfolioApi, 'getRecalculo').mockResolvedValue({ estado: 'ok' })
     expect(await consultarRecalculo(client)).toEqual({ estado: 'ok' })
-    expect(espia).toHaveBeenCalledOnce()
-    expect(client.getQueryState(['fifo-lots'])?.isInvalidated).toBe(true)
-    expect(client.getQueryState(['fifo-estado'])?.isInvalidated).toBe(false)
+    expect(client.getQueryData(['fifo-lots'])).toBeUndefined()
+    expect(client.getQueryData(['fiscal-modelo721'])).toBeUndefined()
+    expect(client.getQueryData(['fifo-estado'])).toEqual({ estado: 'en-curso', fase: 'fifo', done: 1, total: 2 })
 
+    // Si ya estaba en ok no se reinicia nada.
     client.setQueryData(['fifo-estado'], { estado: 'ok' })
+    client.setQueryData(['fifo-lots'], ['dato'])
     await consultarRecalculo(client)
-    expect(espia).toHaveBeenCalledOnce()
+    expect(client.getQueryData(['fifo-lots'])).toEqual(['dato'])
     get.mockRestore()
   })
 })

@@ -21,6 +21,8 @@ for (const ruta of RUTAS) {
   test(`${ruta} recalculando: aviso con avance, sin cifras; al terminar, desaparece`, async ({ page }) => {
     let listo = false
     await conEstado(page, () => (listo ? { estado: 'ok' } : { estado: 'en-curso', fase: 'fifo', done: 40, total: 100 }))
+    // Una consulta de la página que no responde (en CI, /fiscal tarda) no debe retener el aviso.
+    await page.route('**/api/fiscal/*/modelo721', () => {})
     await page.goto(ruta)
     await expect(page.getByText(BANNER)).toBeVisible()
     const anuncio = page.locator('[data-anuncio="recalculo"]')
@@ -30,7 +32,8 @@ for (const ruta of RUTAS) {
     await expect(main.getByText(PENDIENTE)).toBeVisible()
     await expect(main.getByText(/€|Sin activos en cartera/)).toHaveCount(0)
     listo = true
-    await expect(page.getByText(BANNER)).toHaveCount(0)
+    // El sondeo del estado es de 1,5 s: margen de varios ciclos, sin depender de las demás consultas.
+    await expect(page.getByText(BANNER)).toHaveCount(0, { timeout: 15_000 })
     await expect(anuncio).toHaveText('Recálculo terminado: las cifras ya son definitivas.')
     await expect(main.getByText(PENDIENTE)).toHaveCount(0)
   })

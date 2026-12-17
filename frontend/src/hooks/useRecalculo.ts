@@ -4,14 +4,15 @@ import { portfolioApi, type EstadoRecalculo } from '../api/portfolio'
 const CLAVE = 'fifo-estado'
 
 /**
- * Estado del recálculo (#712). Al dejar de estar pendiente recarga todo antes de
- * darlo por bueno, para que las páginas no pinten los datos vacíos anteriores.
+ * Estado del recálculo (#712). Al dejar de estar pendiente reinicia el resto de
+ * consultas: las páginas pasan a cargar en lugar de pintar los datos vacíos
+ * anteriores. No espera a que terminen: una consulta lenta no retiene el aviso.
  */
 export async function consultarRecalculo(queryClient: QueryClient): Promise<EstadoRecalculo> {
   const antes = queryClient.getQueryData<EstadoRecalculo>([CLAVE])
   const estado = await portfolioApi.getRecalculo()
   if (estado.estado === 'ok' && antes && antes.estado !== 'ok') {
-    await queryClient.invalidateQueries({ predicate: q => q.queryKey[0] !== CLAVE, refetchType: 'all' })
+    void queryClient.resetQueries({ predicate: q => q.queryKey[0] !== CLAVE })
   }
   return estado
 }
