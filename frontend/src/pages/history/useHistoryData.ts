@@ -4,7 +4,6 @@ import { portfolioApi } from '../../api/portfolio'
 import { useToast } from '../../hooks/useToast'
 import { recalculoProgramado } from '../../hooks/useRecalculo'
 import { invalidateTransactionQueries } from '../../utils/queryInvalidation'
-import { exigirExito } from '../../utils/exigirExito'
 import { PAGE_SIZE } from './useHistoryFilters'
 import { failure } from '../../utils/queryFailure'
 
