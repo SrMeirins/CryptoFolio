@@ -96,7 +96,11 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        # Réplica oficial de AWS (ECR Public) en vez de Docker Hub: mismo digest
+        # y sin el límite de descargas anónimas que daba 429 en los runners.
+        # Al cambiar de versión, etiqueta y digest juntos, en los dos servicios:
+        # docker buildx imagetools inspect public.ecr.aws/docker/library/postgres:<etiqueta>.
+        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
         env:
           POSTGRES_USER: cryptotracker
           POSTGRES_PASSWORD: ci_test_password
@@ -166,11 +170,15 @@ jobs:
     # coincidir con @playwright/test (lo comprueba el primer paso).
     runs-on: ubuntu-latest
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      # Fijada por etiqueta y digest: la etiqueta puede moverse; el digest no.
+      # Al subir @playwright/test, cambia los dos juntos; el digest se saca con
+      # docker buildx imagetools inspect mcr.microsoft.com/playwright:v<versión>-noble.
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
       options: --user 1001
     services:
       postgres:
-        image: postgres:16-alpine
+        # Misma referencia que el servicio de Postgres de los tests de backend.
+        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
         env:
           POSTGRES_USER: cryptotracker
           POSTGRES_PASSWORD: ci_test_password

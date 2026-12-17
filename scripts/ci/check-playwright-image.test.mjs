@@ -34,3 +34,9 @@ test('varias imágenes: todas deben coincidir', () => {
   assert.deepEqual(versionesDeImagen(wf('1.63.0') + wf('1.63.0')), ['1.63.0'])
   assert.equal(comprobar(wf('1.63.0') + wf('1.61.1'), pkg('1.63.0')).ok, false)
 })
+
+test('imagen fijada por digest: se lee la versión de la etiqueta', () => {
+  const conDigest = `jobs:\n  smoke:\n    container:\n      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:${'a'.repeat(64)}\n`
+  assert.deepEqual(versionesDeImagen(conDigest), ['1.63.0'])
+  assert.equal(comprobar(conDigest, pkg('1.63.0')).ok, true)
+})
