@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { db } from '../../db/client';
 import { sendInternalError } from '../../middleware/errorHandler';
-import { estadoRecalculo, recalcular } from '../../modules/fifo/recalculo';
+import { z } from 'zod';
+import { avisosDeOperacion, estadoRecalculo, recalcular } from '../../modules/fifo/recalculo';
+import { sendZodError } from '../../modules/validation/zodErrors';
 import { fifoSummary, summaryDiff } from '../../modules/fifo/fifoSummary';
 
 const router = Router();
@@ -18,6 +20,15 @@ router.get('/estado', async (_req, res) => {
   } catch (e) {
     sendInternalError(res, e, 'GET /api/fifo/estado');
   }
+});
+
+// GET /api/fifo/avisos/:txId (#713): avisos de una operación guardada (comisión
+// mayor que lo cobrado, #704; sin precio, #706) en el último recálculo. Se pide
+// cuando el estado vuelve a «ok» tras guardarla.
+router.get('/avisos/:txId', (req, res) => {
+  const id = z.uuid('id de transacción no válido').safeParse(req.params.txId);
+  if (!id.success) { sendZodError(res, id.error); return; }
+  res.json({ avisos: avisosDeOperacion(id.data) });
 });
 
 router.post('/run', async (_req, res) => {

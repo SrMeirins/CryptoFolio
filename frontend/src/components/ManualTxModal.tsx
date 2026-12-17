@@ -3,14 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { X, AlertTriangle, CheckCircle, ChevronLeft, RotateCw } from 'lucide-react'
 import { OperationWizard, type WizardResult } from './OperationWizard'
 import { portfolioApi, type ManualTxPreview, type Transaction } from '../api/portfolio'
-import { useToast } from '../hooks/useToast'
 import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
 import { ManualTxDoneScreen } from './ManualTxDoneScreen'
 import { ImportEditNotice } from './ImportEditNotice'
 import { buildTxData, txToInitialValues } from './manualTxData'
 import { recordar } from './nuevaOperacion/recordar'
 import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
-import { avisoTrasGuardar, avisosDeGuardado, errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
+import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
+import { recalculoProgramado } from '../hooks/useRecalculo'
+import { nuevaClaveIdempotencia } from '../utils/claveIdempotencia'
 import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
@@ -25,7 +26,6 @@ type Step = 'wizard' | 'preview' | 'saving' | 'done'
 const CERRAR = iconButtonClasses('sm', false, 'min-w-8 min-h-8 max-sm:min-w-11 max-sm:min-h-11')
 
 export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModalProps) {
-  const toast = useToast()
   const queryClient = useQueryClient()
   const isEditMode = !!transaction
   const [step, setStep]             = useState<Step>('wizard')
@@ -34,9 +34,10 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   const [previewLoading, setPreviewLoading] = useState(false)
   const [error, setError]           = useState<ErrorGuardado | null>(null)
   const [errorPreview, setErrorPreview] = useState<string | null>(null)
-  const [fifoFallo, setFifoFallo]   = useState(false)
-  // Avisos de la operación guardada (#704), dentro de la pantalla final.
-  const [avisosGuardado, setAvisosGuardado] = useState<string[]>([])
+  // Operación guardada: la pantalla final pide sus avisos cuando acaba el recálculo (#713).
+  const [guardadaId, setGuardadaId] = useState<string | null>(null)
+  // Clave de idempotencia del alta (#713): una por datos confirmados, la misma en cada reintento.
+  const claveAlta = useRef<string | null>(null)
   // Descarte (#551): Escape, clic fuera, la X o Cancelar piden confirmación si hay algo escrito.
   const [cambios, setCambios]       = useState(false)
   const [confirmando, setConfirmando] = useState(false)
@@ -64,6 +65,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   useEffect(() => { contenido.current?.toggleAttribute('inert', confirmando) }, [confirmando])
 
   async function handleWizardComplete(result: WizardResult) {
+    claveAlta.current = nuevaClaveIdempotencia()
     setWizardResult(result)
     setStep('preview')
     setPreviewLoading(true)
@@ -91,20 +93,17 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       const data = buildTxData(wizardResult, transaction)
       const result = isEditMode && transaction
         ? await portfolioApi.updateManualTx(transaction.id, data)
-        : await portfolioApi.createManualTx(data)
+        : await portfolioApi.createManualTx(data, claveAlta.current ?? undefined)
 
-      setFifoFallo(!!result.fifoError)
-      setAvisosGuardado(avisosDeGuardado(result))
+      setGuardadaId(result.id ?? null)
+      // El FIFO se recalcula en segundo plano: el aviso global lo muestra hasta que acaba.
+      recalculoProgramado(queryClient)
       // Operación nueva guardada: sus wallets y su comisión se proponen la próxima vez (#551).
       if (!isEditMode) recordar(wizardResult.operationTypeId, wizardResult.fields)
       // Las simulaciones guardadas ya no valen: el historial cambió.
       queryClient.removeQueries({ queryKey: ['nueva-operacion-simulacion'] })
       setStep('done')
       onSuccess()
-
-      // Sin recálculo (#703): aviso flotante además de la pantalla final.
-      const aviso = avisoTrasGuardar(result, isEditMode)
-      if (aviso) toast.warning(aviso.titulo, aviso.detalle)
     } catch (e) {
       setError(errorGuardado(e, isEditMode))
       setStep('preview')
@@ -191,15 +190,13 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
             preview={preview}
             wizardResult={wizardResult}
             tipo={tipoElegido}
-            fifoFallo={fifoFallo}
-            avisos={avisosGuardado}
+            txId={guardadaId}
             onClose={onClose}
             onAddAnother={isEditMode ? undefined : () => {
               setStep('wizard')
               setPreview(null)
               setWizardResult(null)
-              setFifoFallo(false)
-              setAvisosGuardado([])
+              setGuardadaId(null)
               setCambios(false)
             }}
           />

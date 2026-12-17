@@ -3,12 +3,11 @@ import { Response } from 'express';
 import { SQL_ACTIVO_EN_CARTERA } from './busquedaActivoSql';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { OPS_RENTA_ESPECIE } from '../../modules/fiscal/clasificacionRentas';
-import { runFifoEngine, RecalculoFallido } from '../../modules/fifo/engine';
+import { RecalculoFallido } from '../../modules/fifo/engine';
+import { programarRecalculo } from '../../modules/fifo/recalculo';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
 import { activoCatalogoSchema } from '../../modules/prices/catalogoCoinGecko';
-import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
-import { textoSinPrecio } from '../../modules/fifo/sinPrecio';
 
 // Errores de validación comunes (#385): una sola implementación.
 export { zodErrorMessage, sendZodError } from '../../modules/validation/zodErrors';
@@ -137,33 +136,14 @@ export function resolveFinalCostAmount(
   return null;
 }
 
-// Tras escribir una transacción manual (alta, edición, restauración), el
-// motor FIFO se recalcula de forma síncrona para devolver el resultado al
-// cliente. La escritura ya se confirmó: si el recálculo se deshace (#703), la
-// respuesta es success:false con un aviso de que la operación se guardó pero
-// falta recalcular, sin el mensaje crudo del motor (puede incluir detalles
-// internos). Sigue siendo un 200: la escritura no falló y no se debe repetir.
-export const AVISO_GUARDADA_SIN_FIFO = 'La operación se guardó, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.';
-
-/**
- * `txId`: la operación que se acaba de guardar. Si su comisión supera lo cobrado
- * (#704) o se valoró sin precio (#706), `avisos` trae el texto para mostrarlo al guardar.
- */
-export async function respondWithFifoRecalc(res: Response, context: string, txId?: string): Promise<void> {
-  try {
-    const fifoResult = await runFifoEngine();
-    const avisos = txId
-      ? [
-        ...(fifoResult.comisionesMayores ?? []).filter(c => c.txId === txId).map(textoComisionMayor),
-        // Valorada sin precio de mercado (#706).
-        ...(fifoResult.operacionesSinPrecio ?? []).filter(o => o.txId === txId).map(textoSinPrecio),
-      ]
-      : [];
-    res.json({ success: true, fifo: fifoResult, avisos });
-  } catch (err) {
-    registrarFalloFifo(context, err);
-    res.json({ success: false, fifo: null, fifoError: AVISO_GUARDADA_SIN_FIFO });
-  }
+// Tras escribir una transacción manual (alta, edición, borrado, restauración,
+// conversión de restos), la respuesta no espera al FIFO (#713): la escritura
+// deja la marca de pendiente en su misma transacción y el recálculo se programa
+// en segundo plano, agrupado con las escrituras seguidas. El cliente sigue el
+// estado en GET /api/fifo/estado y, al terminar, pide los avisos de `id`.
+export function responderRecalculando(res: Response, contexto: string, id?: string): void {
+  void programarRecalculo(contexto);
+  res.json({ success: true, recalculando: true, ...(id ? { id } : {}) });
 }
 
 /** El detalle del fallo del motor va al registro, nunca a la respuesta. */

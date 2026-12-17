@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { portfolioApi } from '../../api/portfolio'
 import { useToast } from '../../hooks/useToast'
+import { recalculoProgramado } from '../../hooks/useRecalculo'
 import { invalidateTransactionQueries } from '../../utils/queryInvalidation'
-import { exigirExito } from '../../utils/exigirExito'
 import { PAGE_SIZE } from './useHistoryFilters'
 import { failure } from '../../utils/queryFailure'
 
@@ -50,11 +50,11 @@ export function useHistoryData(queryParams: Record<string, string>, offset: numb
   async function deleteTx(id: string): Promise<boolean> {
     setDeletingId(id)
     try {
-      const result = await portfolioApi.deleteManualTx(id)
+      await portfolioApi.deleteManualTx(id)
       invalidateTransactionQueries(queryClient)
-      // Si el FIFO no se recalcula, el borrado se deshace entero (#703).
-      exigirExito(result, 'La operación no se ha borrado. Vuelve a intentarlo.')
-      toast.success('Operación borrada', 'FIFO recalculado.')
+      // El FIFO se recalcula en segundo plano (#713): el aviso global sigue el avance.
+      recalculoProgramado(queryClient)
+      toast.success('Operación borrada', 'Recalculando las cifras.')
       return true
     } catch (e) {
       toast.fail('No se pudo borrar la operación', e)
@@ -68,10 +68,10 @@ export function useHistoryData(queryParams: Record<string, string>, offset: numb
   async function restoreTx(id: string): Promise<boolean> {
     setRestoringId(id)
     try {
-      const result = await portfolioApi.restoreTransaction(id)
+      await portfolioApi.restoreTransaction(id)
       invalidateTransactionQueries(queryClient)
-      if (result.fifoError) toast.warning('Valores importados restaurados', 'Restaurados, pero no se pudo recalcular el FIFO. Ejecútalo en Ajustes, Datos, Mantenimiento.')
-      else toast.success('Valores importados restaurados', 'FIFO recalculado.')
+      recalculoProgramado(queryClient)
+      toast.success('Valores importados restaurados', 'Recalculando las cifras.')
       return true
     } catch (e) {
       toast.fail('No se pudieron restaurar los valores importados', e)

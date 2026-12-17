@@ -7,7 +7,8 @@ import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 import { cargarContextoVenta } from '../../modules/fiscal/simulacionVenta';
 import { consumirFifo } from '../../modules/fiscal/simularVenta';
-import { respondWithFifoRecalc } from './transactionsShared';
+import { responderRecalculando } from './transactionsShared';
+import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 
 // Conversión de restos (#530): varios saldos residuales de una misma wallet se
 // convierten en otro activo (p. ej. «Convertir a BNB» de Binance). Se
@@ -106,9 +107,10 @@ router.post('/conversion-restos', async (req: Request, res: Response) => {
             `Conversión de restos: ${i.asset} a ${recibido}`],
         );
       }
+      await marcarRecalculoPendiente(client);
     });
     requestLivePriceResync();
-    await respondWithFifoRecalc(res, 'POST /api/v1/transactions/conversion-restos');
+    responderRecalculando(res, 'POST /api/v1/transactions/conversion-restos');
   } catch (e) {
     sendInternalError(res, e, 'POST /api/v1/transactions/conversion-restos');
   }
