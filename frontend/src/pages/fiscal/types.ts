@@ -7,6 +7,12 @@ export interface FiscalSummary {
   totalPerdidas: number
   netoPatrimonial: number
   numOperacionesPatrimoniales: number
+  /**
+   * Pérdidas que no computan (#708, art. 33.5 LIRPF): donaciones y pérdidas sin
+   * justificar. Negativo o 0; fuera de las pérdidas, el neto y la cuota.
+   */
+  totalNoComputable?: number
+  numNoComputables?: number
   /** Rendimientos del capital mobiliario de la base del ahorro (staking, lending). */
   totalRendimientos: number
   numRendimientos: number
@@ -78,8 +84,13 @@ export interface FiscalEvent {
   pagoComision?: FeePaymentEffect | null
   /** Recompra en ±2 meses de la venta con pérdida — art. 33.5 LIRPF, aplicación a cripto no pacífica. */
   posiblePerdidaDiferida?: boolean
-  /** Pérdida 100% deducible computada sin motivo anotado (estafa, exchange insolvente...) — deducibilidad real por validar. */
-  lostSinMotivo?: boolean
+  /**
+   * Pérdida que no computa (#708, art. 33.5 LIRPF): la de una donación o la de
+   * una pérdida sin justificar. Se lista con su resultado, pero no suma.
+   */
+  noComputable?: boolean
+  /** Pérdida (LOST) marcada como justificada (#708): computa. */
+  perdidaJustificada?: boolean
   /** Wrap/unwrap ETH↔BETH tratado como permuta imponible — criterio conservador, sin doctrina DGT específica. */
   permutaWrapStaking?: boolean
 }

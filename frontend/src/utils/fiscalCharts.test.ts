@@ -110,3 +110,10 @@ describe('dominiosAlineados', () => {
     expect(dominiosAlineados([0], [0]).a.domain).toEqual([0, 4])
   })
 })
+
+describe('filtersFromUrl: avisos (#708)', () => {
+  it('avisos=1 deja solo las operaciones con aviso', () => {
+    expect(filtersFromUrl(new URLSearchParams('avisos=1')).onlyWarnings).toBe(true)
+    expect(filtersFromUrl(new URLSearchParams('avisos=0')).onlyWarnings).toBeUndefined()
+  })
+})

@@ -101,6 +101,8 @@ export function filtersFromUrl(params: URLSearchParams): Partial<EventFilters> {
   else if (resultado === 'perdida') out.result = 'loss'
   // Desde el paso «Datos completos» (#542): solo las de clave por revisar.
   if (params.get('revisar') === '1') out.onlyRevisar = true
+  // Desde la cifra «No computable» del resumen (#708): solo las que tienen aviso.
+  if (params.get('avisos') === '1') out.onlyWarnings = true
   return out
 }
 
