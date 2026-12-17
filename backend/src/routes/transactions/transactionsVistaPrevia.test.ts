@@ -10,6 +10,8 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
 
@@ -35,9 +37,11 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
       wallet_id: walletId, timestamp: '2024-01-10T12:00:00.000Z',
     });
     expect(compra.status).toBe(200);
+    await alDia();
   });
 
   afterAll(async () => {
+    await alDia();
     vi.unstubAllGlobals();
     await pool.end();
     if (testDb) await testDb.teardown();
@@ -49,6 +53,7 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
       operationType: 'BUY_FIAT', asset: 'ZZDESCONOCIDO', amount: 1, wallet_id: walletId, timestamp: '2024-02-01T12:00:00.000Z',
     });
     expect(res.status).toBe(200);
+    await alDia();
     expect(res.body.priceEur).toBeNull();
     expect(await huella()).toEqual(antes);
   });
@@ -59,6 +64,7 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
       operationType: 'SELL_FIAT', asset: 'BTC', amount: 1, wallet_id: walletId, timestamp: '2024-03-01T12:00:00.000Z',
     });
     expect(res.status).toBe(200);
+    await alDia();
     expect(await huella()).toEqual(antes);
   });
 
@@ -69,6 +75,7 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
       wallet_id: walletId, destinationWalletId: destino, timestamp: '2024-03-01T12:00:00.000Z',
     });
     expect(res.status).toBe(200);
+    await alDia();
     expect(res.body.efecto).toBeFalsy();
     expect(res.body.motivoSinEfecto).toBe('Falta el activo de la comisión de red: elígelo o deja la comisión a cero');
   });
@@ -80,6 +87,7 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
       wallet_id: walletId, timestamp: '2024-04-01T12:00:00.000Z',
     });
     expect(crea.status).toBe(200);
+    await alDia();
     const fila = (await pool.query(`SELECT id, tx_hash FROM transactions WHERE operation_type = 'DEPOSIT_CRYPTO'`)).rows[0];
     expect(fila.tx_hash).toBe(hash);
 
@@ -108,6 +116,7 @@ describe('vista previa sin efectos y hash de la operación (#551)', () => {
   it('GET /api/v1/saldos-wallet devuelve el saldo por activo y wallet', async () => {
     const res = await request(app).get('/api/v1/saldos-wallet');
     expect(res.status).toBe(200);
+    await alDia();
     const btc = (res.body as { asset: string; wallet_id: string; saldo: number }[]).find(s => s.asset === 'BTC' && s.wallet_id === walletId);
     // 2 de la compra más 0,5 del depósito de la prueba anterior.
     expect(btc?.saldo).toBeCloseTo(2.5, 6);

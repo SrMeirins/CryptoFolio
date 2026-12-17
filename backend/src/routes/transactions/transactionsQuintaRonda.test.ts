@@ -11,6 +11,8 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 const { precio, porSimbolo } = vi.hoisted(() => ({ precio: { valor: 100 }, porSimbolo: [] as string[] }));
 vi.mock('../../modules/prices/binance', async (original) => ({
   ...(await original<typeof import('../../modules/prices/binance')>()),
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
   getHistoricalPriceEur: vi.fn((asset: string) => { porSimbolo.push(asset); return Promise.resolve(precio.valor); }),
   lookupHistoricalPriceEur: vi.fn(() => Promise.resolve(precio.valor)),
 }));
@@ -19,6 +21,8 @@ vi.mock('../../modules/prices/momento', () => ({ getPrecioMomentoEur: vi.fn(() =
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let origen: string;
 let destino: string;
@@ -43,9 +47,11 @@ describe('Nueva operación: quinta ronda (#551)', () => {
       wallet_id: origen, timestamp: '2024-01-01T12:00:00.000Z',
     });
     expect(compra.status).toBe(200);
+    await alDia();
   });
 
   afterAll(async () => {
+    await alDia();
     vi.unstubAllEnvs();
     await pool.end();
     if (testDb) await testDb.teardown();
@@ -70,6 +76,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
 
     const put = await request(app).put(`/api/transactions/${id}`).send(edicion);
     expect(put.status).toBe(200);
+    await alDia();
     const real = await pool.query(
       `SELECT SUM(gain_loss_eur)::float8 AS g, COUNT(*)::int AS n FROM fifo_lot_consumptions WHERE consuming_transaction_id = $1`, [id]);
     expect(real.rows[0].g).toBeCloseTo(prev.body.efecto.gananciaPerdidaEur, 6);
@@ -88,6 +95,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
         wallet_id: origen, timestamp: '2024-04-01T12:00:00.000Z', notes: 'precio deducido',
       });
       expect(alta.status).toBe(200);
+      await alDia();
       const { id } = (await pool.query(`SELECT id FROM transactions WHERE notes = 'precio deducido'`)).rows[0];
       expect((await pool.query('SELECT price_per_unit::float8 AS p FROM transactions WHERE id = $1', [id])).rows[0].p).toBeCloseTo(150, 9);
       const put = await request(app).put(`/api/transactions/${id}`).send({
@@ -95,6 +103,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
         wallet_id: origen, timestamp: '2024-04-01T12:00:00.000Z', notes: 'precio deducido',
       });
       expect(put.status).toBe(200);
+      await alDia();
       expect((await pool.query('SELECT price_per_unit::float8 AS p FROM transactions WHERE id = $1', [id])).rows[0].p).toBeCloseTo(100, 9);
     } finally {
       precio.valor = 100;
@@ -141,6 +150,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
       timestamp: '2024-05-01T12:00:00.000Z', activoCatalogo: { id: 'sin-id-real', name: 'Sin Id Real' },
     });
     expect(res.status).toBe(200);
+    await alDia();
     const m = await pool.query(`SELECT coingecko_id, name FROM asset_metadata WHERE symbol = 'SINID'`);
     expect(m.rows[0]).toEqual({ coingecko_id: 'sin-id-real', name: 'Sin id' });
   });
@@ -152,6 +162,7 @@ describe('Nueva operación: quinta ronda (#551)', () => {
       timestamp: '2024-05-01T12:00:00.000Z', activoCatalogo: { id: 'cat-nuevo-bueno', name: 'Cat Nuevo' },
     });
     expect(res.status).toBe(200);
+    await alDia();
     expect(porSimbolo).not.toContain('CATNUEVO');
     expect((await pool.query(`SELECT coingecko_id FROM asset_metadata WHERE symbol = 'CATNUEVO'`)).rows[0].coingecko_id).toBe('cat-nuevo-bueno');
     // Sin precio del catálogo (proveedor fuera de los tests), el precio sale del importe.

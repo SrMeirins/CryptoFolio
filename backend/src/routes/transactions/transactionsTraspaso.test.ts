@@ -10,6 +10,8 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 
 vi.mock('../../modules/prices/binance', async (original) => ({
   ...(await original<typeof import('../../modules/prices/binance')>()),
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
   getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
   lookupHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
 }));
@@ -18,6 +20,8 @@ vi.mock('../../modules/prices/momento', () => ({ getPrecioMomentoEur: vi.fn(() =
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let origen: string;
 let destino: string;
@@ -70,9 +74,11 @@ describe('Traspaso entre wallets propias (#676)', () => {
       wallet_id: origen, timestamp: '2024-01-01T12:00:00.000Z',
     });
     expect(compra.status).toBe(200);
+    await alDia();
   });
 
   afterAll(async () => {
+    await alDia();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
@@ -80,6 +86,7 @@ describe('Traspaso entre wallets propias (#676)', () => {
   it('un traspaso manual queda igual en la base de datos y en el FIFO que el mismo traspaso importado', async () => {
     const manual = await request(app).post('/api/transactions/manual').send(traspaso());
     expect(manual.status).toBe(200);
+    await alDia();
     const deManual = await foto();
     expect(deManual.tx).toHaveLength(1);
 
@@ -115,6 +122,7 @@ describe('Traspaso entre wallets propias (#676)', () => {
 
     const guardado = await request(app).post('/api/transactions/manual').send(traspaso());
     expect(guardado.status).toBe(200);
+    await alDia();
     const real = await pool.query(
       `SELECT SUM(c.gain_loss_eur)::float8 AS g FROM fifo_lot_consumptions c
        JOIN transactions t ON t.id = c.consuming_transaction_id WHERE t.operation_type = 'WITHDRAW'`);
@@ -138,6 +146,7 @@ describe('Traspaso entre wallets propias (#676)', () => {
   it('una retirada a una wallet externa se guarda con la wallet de sistema «Wallets externas»', async () => {
     const res = await request(app).post('/api/transactions/manual').send(traspaso({ destinationWalletId: null, destinoExterno: true, amount: 0.01, amountNet: 0.01, feeAmount: null, feeAsset: null }));
     expect(res.status).toBe(200);
+    await alDia();
     const fila = await pool.query(
       `SELECT w.name, w.is_system FROM transactions t JOIN wallets w ON w.id = t.destination_wallet_id
        WHERE t.operation_type = 'WITHDRAW' AND t.amount = 0.01`);

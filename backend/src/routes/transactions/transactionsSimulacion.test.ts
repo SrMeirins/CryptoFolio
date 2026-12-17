@@ -8,11 +8,15 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // rechaza cantidades no positivas, fechas inválidas y activos que no existen.
 
 vi.mock('../../modules/prices/binance', () => ({
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
   getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
 }));
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
 
@@ -34,9 +38,11 @@ describe('Nueva operación: simulación y validación (#551)', () => {
       wallet_id: walletId, timestamp: '2023-01-01T12:00:00.000Z',
     });
     expect(compra.status).toBe(200);
+    await alDia();
   });
 
   afterAll(async () => {
+    await alDia();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
@@ -48,6 +54,7 @@ describe('Nueva operación: simulación y validación (#551)', () => {
 
     const guardada = await request(app).post('/api/transactions/manual').send(venta());
     expect(guardada.status).toBe(200);
+    await alDia();
     const real = await pool.query(
       `SELECT SUM(c.gain_loss_eur) AS g FROM fifo_lot_consumptions c
        JOIN transactions t ON t.id = c.consuming_transaction_id WHERE t.operation_type = 'SELL'`);
@@ -70,6 +77,7 @@ describe('Nueva operación: simulación y validación (#551)', () => {
   it('con datos a medias el preview responde sin efecto (no 500)', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send({ operationType: 'SELL', timestamp: '2024-01-01T00:00:00.000Z' });
     expect(res.status).toBe(200);
+    await alDia();
     expect(res.body.efecto).toBeNull();
   });
 
@@ -96,6 +104,7 @@ describe('Nueva operación: simulación y validación (#551)', () => {
       wallet_id: walletId, timestamp: '2024-02-01T12:00:00.000Z',
     });
     expect(res.status).toBe(200);
+    await alDia();
   });
 
   // Comisión mayor que lo cobrado (#704): 0,01 BTC de comisión (1 €) en una venta que cobra 0,01 €.
@@ -104,17 +113,25 @@ describe('Nueva operación: simulación y validación (#551)', () => {
   it('la vista previa avisa de la comisión mayor que lo cobrado, con activo y fecha', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send(ventaDePolvo());
     expect(res.status).toBe(200);
+    await alDia();
     const aviso = (res.body.warnings as string[]).find(w => w.includes('la comisión supera lo cobrado'));
     expect(aviso).toBeDefined();
     expect(aviso).toContain('BTC, 1 mar 2024');
     expect(res.body.efecto.comisionesMayores).toHaveLength(1);
   });
 
-  it('al guardar, la respuesta trae el aviso de esa operación', async () => {
+  it('al terminar el recálculo, los avisos de esa operación se piden por su id (#713)', async () => {
     const res = await request(app).post('/api/transactions/manual').send(ventaDePolvo());
     expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.avisos).toHaveLength(1);
-    expect(res.body.avisos[0]).toContain('BTC, 1 mar 2024: la comisión supera lo cobrado');
+    expect(res.body.recalculando).toBe(true);
+    await alDia();
+    const avisos = await request(app).get(`/api/fifo/avisos/${res.body.id}`);
+    expect(avisos.status).toBe(200);
+    expect(avisos.body.avisos).toHaveLength(1);
+    expect(avisos.body.avisos[0]).toContain('BTC, 1 mar 2024: la comisión supera lo cobrado');
+    // Otra operación no trae los suyos; un id no válido es un 400.
+    const otra = await request(app).get('/api/fifo/avisos/00000000-0000-4000-8000-000000000000');
+    expect(otra.body).toEqual({ avisos: [] });
+    expect((await request(app).get('/api/fifo/avisos/no-es-un-id')).status).toBe(400);
   });
 });
