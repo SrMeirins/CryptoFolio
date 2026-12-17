@@ -8,6 +8,7 @@ import { PreviewStage } from './import/PreviewStage'
 import { ProgressStage } from './import/ProgressStage'
 import { ImportsList } from './import/ImportsList'
 import { PendingDepositsPanel } from './import/PendingDepositsPanel'
+import { RendimientosSinPrecioPanel } from './import/RendimientosSinPrecioPanel'
 import { AdvancedSection } from './import/AdvancedSection'
 import { resueltasParaEnviar } from './import/resueltas'
 import type { PreviewResult, ProgressEvent, ResultadoExistentes, WizardResult } from './import/types'
@@ -81,6 +82,12 @@ export function ImportPage() {
   })
   const { data: pendingDeposits = [] } = pendingQ
   const hasPendingDeposits = pendingDeposits.length > 0
+  // Rendimientos sin precio (#707): no bloquean la importación.
+  const sinPrecioQ = useQuery({
+    queryKey: ['rendimientos-sin-precio'],
+    queryFn: portfolioApi.getRendimientosSinPrecio,
+  })
+  const rendimientosSinPrecio = sinPrecioQ.data ?? []
 
   // Analiza la selección (uno o varios archivos, #326). Sin exchange forzado, el backend lo detecta.
   async function analizar(sel: ArchivoSel[]) {
@@ -335,7 +342,7 @@ export function ImportPage() {
     }
   }
 
-  const falloImport = failure(importsQ, pendingQ)
+  const falloImport = failure(importsQ, pendingQ, sinPrecioQ)
   return (
     <div className="p-6 space-y-6 max-w-4xl mx-auto">
       <PageHeader
@@ -355,11 +362,15 @@ export function ImportPage() {
       <ImportStepper actual={pasoDeStage(stage)} onIr={irAPaso} />
 
       {/* Importaciones previas y depósitos pendientes (#498). */}
-      {falloImport && <QueryError what="tus importaciones y depósitos pendientes" error={falloImport.error} onRetry={falloImport.retry}
+      {falloImport && <QueryError what="tus importaciones y precios pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
 
       {stage === 'upload' && hasPendingDeposits && (
         <PendingDepositsPanel deposits={pendingDeposits} />
+      )}
+
+      {stage === 'upload' && rendimientosSinPrecio.length > 0 && (
+        <RendimientosSinPrecioPanel rendimientos={rendimientosSinPrecio} />
       )}
 
       {stage === 'upload' && (

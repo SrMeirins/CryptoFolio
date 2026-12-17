@@ -68,7 +68,8 @@ export interface LoteExport {
   resultado: number;
 }
 
-export interface RendimientoExport { fecha: string; tipo: string; base: 'Ahorro' | 'General'; activo: string; cantidad: number; wallet: string; valor: number }
+/** `sinPrecio` (#707): sin precio registrado; `valor` es 0 y no suma, y la exportación lo marca en lugar de mostrar 0 €. */
+export interface RendimientoExport { fecha: string; tipo: string; base: 'Ahorro' | 'General'; activo: string; cantidad: number; wallet: string; valor: number; sinPrecio: boolean }
 
 export interface ActivoExport { activo: string; operaciones: number; ganancias: number; perdidas: number; neto: number }
 
@@ -154,6 +155,7 @@ export function construirExport(e: {
 
   const rendimientos: RendimientoExport[] = e.rendimientos.map(r => ({
     fecha: r.fecha, tipo: r.tipo, base: r.base === 'general' ? 'General' : 'Ahorro', activo: r.activo, cantidad: r.cantidad, wallet: r.wallet, valor: round2(r.valorEur),
+    sinPrecio: r.sinPrecio,
   }));
 
   // Ganancias y pérdidas por lote consumido, como el resumen y el desglose de

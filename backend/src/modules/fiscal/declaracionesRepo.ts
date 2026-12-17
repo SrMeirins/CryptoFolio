@@ -24,7 +24,7 @@ export async function cifrasRenta(year: number): Promise<CifrasRenta> {
     FROM fifo_lot_consumptions
     WHERE EXTRACT(YEAR FROM consumed_at AT TIME ZONE $2) = $1 AND fiscal_event_type != 'NONE'`, [year, tz])).rows[0];
   const rend = (await db.query(`
-    SELECT COALESCE(SUM(amount_net * COALESCE(price_per_unit, 0)), 0) AS total, COUNT(*) AS n
+    SELECT COALESCE(SUM(amount_net * price_per_unit) FILTER (WHERE price_per_unit IS NOT NULL), 0) AS total, COUNT(*) AS n
     FROM transactions
     WHERE EXTRACT(YEAR FROM timestamp AT TIME ZONE $2) = $1 AND operation_type = ANY($3)`, [year, tz, OPS_RCM_AHORRO])).rows[0];
   // Escala del ejercicio declarado (#452).

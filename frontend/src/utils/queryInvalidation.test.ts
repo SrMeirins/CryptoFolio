@@ -27,6 +27,12 @@ describe('invalidateTransactionQueries', () => {
     expect(invalidated()).toEqual(expect.arrayContaining(['fiscal-summary-detail', 'fiscal-sin-precio']))
   })
 
+  it('invalida los precios pendientes de Importación: rendimientos sin precio y depósitos sin coste (#707)', () => {
+    const { client, invalidated } = fakeClient()
+    invalidateTransactionQueries(client)
+    expect(invalidated()).toEqual(expect.arrayContaining(['rendimientos-sin-precio', 'pending-deposits']))
+  })
+
   it('includeImports añade la lista de importaciones', () => {
     const { client, invalidated } = fakeClient()
     invalidateTransactionQueries(client, { includeImports: true })

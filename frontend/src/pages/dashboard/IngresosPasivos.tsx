@@ -27,7 +27,7 @@ import { FISCAL_STALE_TIME } from '../fiscal/constants'
 // barra repartida por tipo; cada fila abre el Historial con esos ingresos.
 
 const OPERACIONES = 'STAKING_REWARD,LENDING_INTEREST,LENDING_INTEREST_LOCKED,MINING_REWARD,AIRDROP,CASHBACK'
-const cobros = (n: number) => `${n} ${n === 1 ? 'cobro' : 'cobros'}`
+const cobros = (n: number, sinPrecio = 0) => `${n} ${n === 1 ? 'cobro' : 'cobros'}${sinPrecio > 0 ? ` (${sinPrecio} sin precio)` : ''}`
 
 export function IngresosPasivos() {
   const c = useChartColors()
@@ -71,9 +71,10 @@ export function IngresosPasivos() {
   const fallo = actualQ.isError ? actualQ : anteriorQ.isError ? anteriorQ : null
 
   const tira: StatStripCell[] = [
-    { key: 'anio', label: `Año ${anio}`, value: totales.anio, format: formatEur, sub: cobros(totales.nAnio),
+    // Sin precio (#707): «-» si ningún cobro tiene precio y la nota si falta alguno.
+    { key: 'anio', label: `Año ${anio}`, value: totales.nAnio > 0 && totales.sinPrecioAnio === totales.nAnio ? '-' : totales.anio, format: formatEur, sub: cobros(totales.nAnio, totales.sinPrecioAnio),
       to: `/fiscal?anio=${anio}&vista=operaciones&seccion=rendimientos`, destination: 'Rendimientos de Fiscal' },
-    { key: 'doce', label: 'Últimos 12 meses', value: totales.doceMeses, format: formatEur, sub: cobros(totales.nDoce),
+    { key: 'doce', label: 'Últimos 12 meses', value: totales.nDoce > 0 && totales.sinPrecioDoce === totales.nDoce ? '-' : totales.doceMeses, format: formatEur, sub: cobros(totales.nDoce, totales.sinPrecioDoce),
       to: `/history?tipo=${OPERACIONES}&desde=${desde}`, destination: 'el Historial' },
   ]
 

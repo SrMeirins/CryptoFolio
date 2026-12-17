@@ -29,7 +29,8 @@ export function csvGeneral(d: DatosExport): string {
   for (const r of d.rendimientos) {
     lineas.push([
       fechaEs(r.fecha), sanitizeCsvField(r.tipo), r.base, sanitizeCsvField(r.activo), cantidad(r.cantidad), sanitizeCsvField(r.wallet),
-      '', '', '', '', '', '', '', num(r.valor),
+      // Sin precio (#707): celda vacía, no un 0 que parezca un valor.
+      '', '', '', '', '', '', '', r.sinPrecio ? '' : num(r.valor),
     ].join(';'));
   }
   return '﻿' + lineas.join('\r\n');

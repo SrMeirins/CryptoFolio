@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
 import {
-  type TransactionFields, resolveFinalAssetAmount, resolveFinalPricePerUnit,
+  type TransactionFields, resolveFinalAssetAmount, resolveFinalPricePerUnit, precioExplicito,
   resolveCostAsset, resolveFinalCostAmount, isFeeOperation,
   assetExistsInPortfolio, requiresExistingAsset, resolverDestino,
 } from './transactionsShared';
@@ -43,7 +43,7 @@ export async function resolverFilaManual(data: TransactionFields, walletId: stri
   // Activo elegido en el catálogo (#677): su precio se busca por su id de CoinGecko y sin efectos
   // secundarios. Buscarlo por símbolo daría de alta el símbolo con otra moneda antes de registrarlo.
   const idCatalogo = data.activoCatalogo && finalAsset ? data.activoCatalogo.id : null;
-  let pricePerUnit = idCatalogo && data.operationType !== 'FORK' && !data.pricePerUnit
+  let pricePerUnit = idCatalogo && data.operationType !== 'FORK' && !precioExplicito(data.operationType, data.pricePerUnit)
     ? await precioDelCatalogo(idCatalogo, new Date(data.timestamp).toISOString().slice(0, 10))
     : await resolveFinalPricePerUnit(data.operationType, data.pricePerUnit, finalAsset, data.timestamp);
   // Sin precio de mercado, una compra o venta con EUR lo deduce del importe (#677: activo nuevo sin cotización).

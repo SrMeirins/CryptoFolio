@@ -16,6 +16,8 @@ const TRANSACTION_AFFECTED_KEYS = [
   'wallet-summary',
   // Resumen de Fiscal por ejercicio y su aviso de operaciones sin precio (#706).
   'fiscal-summary-detail', 'fiscal-sin-precio',
+  // Precios pendientes de Importación: rendimientos sin precio (#707) y depósitos sin coste.
+  'rendimientos-sin-precio', 'pending-deposits',
 ] as const
 
 // Lo que cambia al recalcular el FIFO sin tocar transacciones (#706): antes los

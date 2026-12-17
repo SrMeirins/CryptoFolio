@@ -4,6 +4,7 @@ import { Transaction, FifoRunResult } from '../constants';
 import { openLot, consumeLots, getOpenLots } from '../lotPrimitives';
 import { valorComisionesEnlazadas } from '../comisionesEnlazadas';
 import { precioOCero } from '../sinPrecio';
+import { anotarPrecioRendimiento, tienePrecioPropio } from '../precioRendimiento';
 import { marcarValoracion, precioTransmision, valorarPermutaEnMomento, type Valoracion } from '../valoracion';
 
 // ── BUY ───────────────────────────────────────────────────────────────────
@@ -122,16 +123,22 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
 
 // ── INCOME ────────────────────────────────────────────────────────────────
 export async function processIncome(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
-  if (tx.asset === 'EUR') return;
+  if (tx.asset === 'EUR') {
+    // Un rendimiento cobrado en EUR vale 1 €/ud. (#707): sin lote, pero con precio para Fiscal.
+    anotarPrecioRendimiento(result, tx, 1);
+    return;
+  }
   const quantity = tx.amount_net;
   if (quantity <= 0) return;
 
   let pricePerUnitEur: number;
-  if (tx.price_per_unit != null && tx.price_per_unit > 0) {
-    pricePerUnitEur = tx.price_per_unit;
+  if (tienePrecioPropio(tx)) {
+    pricePerUnitEur = tx.price_per_unit as number;
   } else {
     // Sin precio (#706), el lote entra a coste 0 y la operación queda anotada.
     pricePerUnitEur = precioOCero(await getHistoricalPriceEur(tx.asset, tx.timestamp), result, tx, tx.asset);
+    // Un rendimiento guarda el precio con el que entra su lote (#707): Fiscal lo lee de la transacción.
+    anotarPrecioRendimiento(result, tx, pricePerUnitEur);
   }
 
   const costBasisEur = quantity * pricePerUnitEur;

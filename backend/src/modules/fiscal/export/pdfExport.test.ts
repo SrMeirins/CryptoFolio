@@ -3,7 +3,8 @@ import PDFDocument from 'pdfkit';
 import { inflateSync } from 'zlib';
 import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
-import type { EventoFiscal } from '../eventosAnio';
+import { csvGeneral } from './csvExport';
+import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 
 // PDF imprimible (#547): formato de importes y paginación de un ejercicio largo. Datos sintéticos.
 const ev = (i: number): EventoFiscal => ({
@@ -86,5 +87,20 @@ describe('pdfExport', () => {
 
     const sin = textoPaginas(await pdfBuffer(d, ['resumen', 'operaciones'], '13/11/2026'));
     expect(sin.some(t => t.includes('valorado a 0'))).toBe(false);
+  });
+  it('un rendimiento sin precio sale como «Sin precio», no a 0 €, y no suma (#707)', async () => {
+    const rend = (p: Partial<Rendimiento>): Rendimiento => ({
+      fecha: '2025-05-01', fechaHora: '2025-05-01T00:00:00Z', tipo: 'Staking', activo: 'BBB', cantidad: 2, valorEur: 30, wallet: 'Uno',
+      base: 'ahorro', txId: 'r1', operacion: 'STAKING_REWARD', precioEur: 15, sinPrecio: false, estado: null, ...p,
+    } as Rendimiento);
+    const d = construirExport({
+      year: 2025, eventos: [], tipos: [19, 21, 23, 27, 30], anios: [{ year: 2025, netoGP: 0, rendimientos: 30 }],
+      rendimientos: [rend({}), rend({ txId: 'r2', activo: 'ZZZ', valorEur: 0, precioEur: null, sinPrecio: true })],
+    });
+    expect(d.resumen.rendimientosAhorro).toBe(30);
+    const texto = textoPaginas(await pdfBuffer(d, ['rendimientos'], '15/12/2026')).join(' ');
+    expect(texto).toContain('Sin precio');
+    const filaZzz = csvGeneral(d).split('\r\n').find(l => l.includes(';ZZZ;'));
+    expect(filaZzz?.endsWith(';')).toBe(true);
   });
 });

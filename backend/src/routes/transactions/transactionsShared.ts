@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Response } from 'express';
 import { SQL_ACTIVO_EN_CARTERA } from './busquedaActivoSql';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
+import { OPS_RENTA_ESPECIE } from '../../modules/fiscal/clasificacionRentas';
 import { runFifoEngine, RecalculoFallido } from '../../modules/fifo/engine';
 import { MAX_LENGTH_LONG, MAX_LENGTH_SHORT } from '../../modules/validation/textLength';
 import { DB_OPERATION_TYPES } from '../../modules/history/operationGroups';
@@ -86,6 +87,15 @@ export function resolveFinalAssetAmount(
   };
 }
 
+/**
+ * Si el precio indicado se respeta tal cual. En un rendimiento, 0 es un precio
+ * real (airdrop sin valor, #707); en el resto, 0 equivale a no indicarlo.
+ */
+export function precioExplicito(operationType: string, pricePerUnit: number | null | undefined): boolean {
+  if (pricePerUnit == null) return false;
+  return pricePerUnit > 0 || (pricePerUnit === 0 && OPS_RENTA_ESPECIE.includes(operationType));
+}
+
 // Precio histórico por unidad: FORK = 0 por ley AEAT; si no viene explícito,
 // se resuelve contra el histórico de Binance/CoinGecko (sin bloquear si falla).
 export async function resolveFinalPricePerUnit(
@@ -95,7 +105,7 @@ export async function resolveFinalPricePerUnit(
   timestamp: string,
 ): Promise<number | null> {
   if (operationType === 'FORK') return 0;
-  if (pricePerUnit) return pricePerUnit;
+  if (precioExplicito(operationType, pricePerUnit)) return pricePerUnit as number;
   if (!finalAsset) return null;
   try {
     // 0 es «sin precio» en las fuentes: se guarda null, no un precio cero (#677).

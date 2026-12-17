@@ -46,20 +46,35 @@ export function claveDe(r: Pick<RendimientoEvent, 'operacion' | 'tipo'>): ClaveT
 
 export const metaDe = (clave: ClaveTipo): MetaTipo => TIPOS.find(t => t.clave === clave)!
 
-export interface ResumenTipo { clave: ClaveTipo; label: string; total: number; n: number }
+/** `sinPrecio` (#707): cuántos no tienen precio; no suman en `total`. */
+export interface ResumenTipo { clave: ClaveTipo; label: string; total: number; n: number; sinPrecio: number }
+
+/** Rendimientos sin precio de la lista (#707). */
+export const cuentaSinPrecio = (rends: readonly RendimientoEvent[]) => rends.filter(r => r.sinPrecio).length
+
+/**
+ * Total de un grupo con rendimientos sin precio (#707): «-» si ninguno tiene
+ * precio (un 0 € sería falso) y, si hay alguno, la nota «N sin precio».
+ */
+export function totalConSinPrecio(total: number, n: number, sinPrecio: number): { cifra: number | null; nota: string | null } {
+  return {
+    cifra: n > 0 && sinPrecio === n ? null : total,
+    nota: sinPrecio > 0 ? `${sinPrecio.toLocaleString('es-ES')} sin precio` : null,
+  }
+}
 
 /** Total y número de rendimientos de cada tipo presente, en el orden de TIPOS. */
 export function resumenPorTipo(rends: readonly RendimientoEvent[]): ResumenTipo[] {
   return TIPOS.flatMap(t => {
     const de = rends.filter(r => claveDe(r) === t.clave)
-    return de.length === 0 ? [] : [{ clave: t.clave, label: t.label, total: de.reduce((s, r) => s + r.valorEur, 0), n: de.length }]
+    return de.length === 0 ? [] : [{ clave: t.clave, label: t.label, total: de.reduce((s, r) => s + r.valorEur, 0), n: de.length, sinPrecio: cuentaSinPrecio(de) }]
   })
 }
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 export const nombreMes = (mes: number) => MESES[mes - 1]
 
-export interface GrupoMes { mes: number; label: string; items: RendimientoEvent[]; total: number }
+export interface GrupoMes { mes: number; label: string; items: RendimientoEvent[]; total: number; sinPrecio: number }
 
 /** Rendimientos agrupados por mes (por su fecha local), en orden y con subtotal. */
 export function porMes(rends: readonly RendimientoEvent[]): GrupoMes[] {
@@ -69,7 +84,7 @@ export function porMes(rends: readonly RendimientoEvent[]): GrupoMes[] {
     grupos.set(mes, [...(grupos.get(mes) ?? []), r])
   }
   return [...grupos].sort((a, b) => a[0] - b[0]).map(([mes, items]) => ({
-    mes, label: nombreMes(mes), items, total: items.reduce((s, r) => s + r.valorEur, 0),
+    mes, label: nombreMes(mes), items, total: items.reduce((s, r) => s + r.valorEur, 0), sinPrecio: cuentaSinPrecio(items),
   }))
 }
 

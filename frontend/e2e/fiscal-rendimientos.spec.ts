@@ -6,6 +6,11 @@ import { axeEstable } from './axe'
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const eur = (t: string) => Number(t.replace(/[^\d,-]/g, '').replace(',', '.'))
+/**
+ * Total de una tabla de rendimientos (#707): «-» cuando todos están sin precio
+ * (en el CI no hay precios), que no suman: el resumen da 0 y los cuenta aparte.
+ */
+const totalTabla = (t: string) => (t.trim() === '-' ? 0 : eur(t))
 
 /** Ejercicio con rendimientos, según la API. */
 async function anioConRendimientos(page: Page): Promise<number | null> {
@@ -33,13 +38,20 @@ async function abrir(page: Page) {
 
 test('los totales de cada base cuadran con el resumen del ejercicio', async ({ page }) => {
   const { seccion, anio } = await abrir(page)
-  const s = await (await page.request.get(`/api/fiscal/${anio}/summary`)).json() as { totalRendimientos: number; totalBaseGeneral?: number }
+  const s = await (await page.request.get(`/api/fiscal/${anio}/summary`)).json() as { totalRendimientos: number; totalBaseGeneral?: number; numRendimientosSinPrecio?: number }
   const tablas = seccion.getByRole('table')
   const ahorro = tablas.filter({ has: page.locator('caption', { hasText: /^Rendimientos del capital mobiliario/ }) })
-  if (await ahorro.count() > 0) expect(eur(await ahorro.locator('tfoot td.font-bold').innerText())).toBeCloseTo(s.totalRendimientos, 1)
+  const sinPrecioSiGuion = async (t: string) => { if (t.trim() === '-') expect(s.numRendimientosSinPrecio ?? 0).toBeGreaterThan(0) }
+  if (await ahorro.count() > 0) {
+    const t = await ahorro.locator('tfoot [data-total]').innerText()
+    expect(totalTabla(t)).toBeCloseTo(s.totalRendimientos, 1)
+    await sinPrecioSiGuion(t)
+  }
   const general = tablas.filter({ has: page.locator('caption', { hasText: /^Rendimientos de la base general/ }) })
   if (await general.count() > 0 && s.totalBaseGeneral !== undefined) {
-    expect(eur(await general.locator('tfoot td.font-bold').innerText())).toBeCloseTo(s.totalBaseGeneral, 1)
+    const t = await general.locator('tfoot [data-total]').innerText()
+    expect(totalTabla(t)).toBeCloseTo(s.totalBaseGeneral, 1)
+    await sinPrecioSiGuion(t)
   }
 })
 

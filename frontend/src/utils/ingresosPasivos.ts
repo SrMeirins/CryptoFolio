@@ -32,7 +32,9 @@ export function totalesIngresos(rends: readonly RendimientoEvent[], today: strin
   const delAnio = rends.filter(r => r.fecha.startsWith(anio) && r.fecha <= today)
   const doce = ultimosDoceMeses(rends, today)
   const suma = (xs: readonly RendimientoEvent[]) => Math.round(xs.reduce((s, r) => s + r.valorEur, 0) * 100) / 100
-  return { anio: suma(delAnio), nAnio: delAnio.length, doceMeses: suma(doce), nDoce: doce.length }
+  // Sin precio (#707): no suman; se cuentan para avisarlo junto al total.
+  const sin = (xs: readonly RendimientoEvent[]) => xs.filter(r => r.sinPrecio).length
+  return { anio: suma(delAnio), nAnio: delAnio.length, sinPrecioAnio: sin(delAnio), doceMeses: suma(doce), nDoce: doce.length, sinPrecioDoce: sin(doce) }
 }
 
 /** Serie de los 12 meses hasta el actual, por tipo (meses sin cobros a 0). */

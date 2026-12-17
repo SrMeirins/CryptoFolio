@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, ChevronLeft, CheckCircle, X } from 'lucide-react'
 import { portfolioApi, type OperationType, type CatalogData, type Transaction } from '../api/portfolio'
 import { buildInitialFields } from '../utils/operationWizardFields'
-import { buttonClasses, iconButtonClasses, Skeleton, SkeletonGroup, QueryError } from './ui'
+import { buttonClasses, iconButtonClasses, Skeleton, SkeletonGroup, QueryError, Notice } from './ui'
 import { TypeStep } from './nuevaOperacion/TypeStep'
 import { FieldsStep } from './nuevaOperacion/FieldsStep'
 import { useSimulacion } from './nuevaOperacion/useSimulacion'
 import { guardarReciente, campoDeSalida, FIAT_CON_IMPORTE } from './nuevaOperacion/tiposOperacion'
 import { camposRecordados } from './nuevaOperacion/recordar'
-import { camposDelTipo, DESTINO_EXTERNO, type ActivoDelCatalogo } from './manualTxData'
+import { camposDelTipo, DESTINO_EXTERNO, precioDesfasado, RENTAS_ESPECIE, type ActivoDelCatalogo } from './manualTxData'
+import { formatPrice } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
 import { devueltoDe, hashValido } from './nuevaOperacion/activos'
 import { diaUtc, nombreFuente, type EstadoPrecio } from './nuevaOperacion/precio'
@@ -108,7 +109,10 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const aMano = fieldValues.price_eur !== undefined && fieldValues.price_eur !== ''
   const diaPrecio = marca ? diaUtc(marca) : ''
   const clavePrecio = `${activoElegido}|${diaPrecio}|${idCatalogo ?? ''}`
-  const consultar = conPrecioAuto && !aMano && !!activoElegido && !!diaPrecio
+  // Rendimiento editado con el precio guardado de otra fecha u otro activo (#707, decisión B):
+  // se consulta el de mercado del nuevo día para ofrecerlo, sin pisar el guardado.
+  const desfase = precioDesfasado(original, fieldValues)
+  const consultar = conPrecioAuto && (!aMano || !!desfase) && !!activoElegido && !!diaPrecio
   useEffect(() => {
     if (!consultar) return
     let vigente = true
@@ -124,6 +128,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
     }, 500)
     return () => { vigente = false; clearTimeout(espera) }
   }, [consultar, activoElegido, diaPrecio, clavePrecio, idCatalogo])
+  const mercadoNuevo: EstadoPrecio | null = desfase ? (consulta?.clave === clavePrecio ? consulta.estado : { tipo: 'consultando' }) : null
   const precio: EstadoPrecio = aMano ? { tipo: 'a_mano' }
     : !consultar ? { tipo: 'pendiente' }
       : consulta?.clave === clavePrecio ? consulta.estado : { tipo: 'consultando' }
@@ -131,7 +136,9 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   function handleFieldChange(name: string, value: unknown) {
     // Al cambiar de activo se descarta el precio del anterior, también el escrito a mano.
     // El activo se elige antes que la wallet (#551): una wallet sin saldo de él no lo borra, se avisa junto al campo.
-    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset ? { price_eur: '' } : {}) }))
+    // Salvo al editar un rendimiento (#707, decisión B): se conserva y se avisa, la persona decide.
+    const conservarPrecio = !!original && RENTAS_ESPECIE.has(original.operation_type)
+    setFieldValues(prev => ({ ...prev, [name]: value, ...(name === 'asset' && value !== prev.asset && !conservarPrecio ? { price_eur: '' } : {}) }))
     // Se avisa en el mismo evento (el efecto llega un render después): un clic fuera inmediato también pide confirmar.
     if (value !== undefined && value !== '' && value !== null) onCambios?.(true)
   }
@@ -306,6 +313,10 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       {/* Contenido */}
       <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
         {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
+        {step === 'fields' && selectedType && desfase && original && (
+          <AvisoPrecioDesfasado desfase={desfase} guardado={Number(original.price_per_unit)} mercado={mercadoNuevo}
+            onUsar={p => handleFieldChange('price_eur', p)} />
+        )}
         {step === 'fields' && selectedType && (
           <FieldsStep tipo={selectedType} valores={fieldValues} onChange={handleFieldChange}
             preview={preview} calculando={calculando} saldo={saldo}
@@ -339,6 +350,33 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** Aviso al editar un rendimiento (#707, decisión B): el precio guardado era de la fecha o del activo anteriores. */
+function AvisoPrecioDesfasado({ desfase, guardado, mercado, onUsar }: {
+  desfase: { fecha: boolean; activo: boolean }
+  guardado: number
+  mercado: EstadoPrecio | null
+  onUsar: (precio: number) => void
+}) {
+  const de = desfase.fecha && desfase.activo ? 'de la fecha y del activo anteriores' : desfase.fecha ? 'de la fecha anterior' : 'del activo anterior'
+  return (
+    <div className="px-5 pt-4" data-precio-desfasado>
+      <Notice tipo="aviso" title={`El precio guardado (${formatPrice(guardado)}) era ${de}`} role="status"
+        action={mercado?.tipo === 'obtenido' ? (
+          <button type="button" onClick={() => onUsar(mercado.precio)}
+            className="text-warning-ink hover:underline font-medium rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+            Usar {formatPrice(mercado.precio)} (mercado)
+          </button>
+        ) : undefined}>
+        <p>
+          {mercado?.tipo === 'obtenido' ? 'Puedes usar el precio de mercado del nuevo día o mantener el guardado.'
+            : mercado?.tipo === 'consultando' ? 'Consultando el precio de mercado del nuevo día...'
+              : 'No hay precio de mercado del nuevo día: revisa el precio antes de guardar.'}
+        </p>
+      </Notice>
     </div>
   )
 }

@@ -180,7 +180,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
       tabla([
         { titulo: 'Fecha', ancho: 0.8 }, { titulo: 'Tipo', ancho: 1.2 }, { titulo: 'Base', ancho: 0.7 }, { titulo: 'Activo', ancho: 0.8 },
         { titulo: 'Cantidad', ancho: 1.1, alin: 'right' }, { titulo: 'Wallet', ancho: 1.4 }, { titulo: 'Valor', ancho: 1, alin: 'right' },
-      ], d.rendimientos.map(x => [{ texto: fechaEs(x.fecha) }, { texto: x.tipo }, { texto: x.base }, { texto: x.activo }, { texto: cant(x.cantidad) }, { texto: x.wallet }, { texto: eur(x.valor) }]),
+      ], d.rendimientos.map(x => [{ texto: fechaEs(x.fecha) }, { texto: x.tipo }, { texto: x.base }, { texto: x.activo }, { texto: cant(x.cantidad) }, { texto: x.wallet }, { texto: x.sinPrecio ? 'Sin precio' : eur(x.valor) }]),
       [{ texto: 'Total' }, ...Array(5).fill({ texto: '' }), { texto: eur(r.rendimientosAhorro + r.rendimientosGeneral) }]);
     } else {
       tabla([

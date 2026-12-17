@@ -369,7 +369,7 @@ export function Fiscal() {
         {falloSecundario && <QueryError what="parte de los datos fiscales" error={falloSecundario.error} onRetry={falloSecundario.retry}
           className="rounded-xl border border-border" />}
         {/* Operaciones valoradas a 0 € por falta de precio (#706): sin bloquear, con el detalle a petición. */}
-        {vista !== 'planificar' && summary && <AvisoSinPrecio year={activeYear} total={summary.operacionesSinPrecio ?? 0} />}
+        {vista !== 'planificar' && summary && <AvisoSinPrecio year={activeYear} total={summary.operacionesSinPrecio ?? 0} rendimientos={summary.numRendimientosSinPrecio ?? 0} />}
         {/* Planificar trabaja siempre con el año en curso, sea cual sea el seleccionado (#307) */}
         {vista === 'planificar' ? (
           <Block i={0}>

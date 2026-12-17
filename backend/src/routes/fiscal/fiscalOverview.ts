@@ -55,7 +55,7 @@ router.get('/overview', async (_req: Request, res: Response) => {
     `, [year, tz]);
 
     const rendRes = await db.query(`
-      SELECT COALESCE(SUM(t.amount_net * COALESCE(t.price_per_unit, 0)), 0) AS total_rendimientos
+      SELECT COALESCE(SUM(t.amount_net * t.price_per_unit) FILTER (WHERE t.price_per_unit IS NOT NULL), 0) AS total_rendimientos
       FROM transactions t
       WHERE EXTRACT(YEAR FROM t.timestamp AT TIME ZONE $2) = $1
         AND t.operation_type = ANY($3)

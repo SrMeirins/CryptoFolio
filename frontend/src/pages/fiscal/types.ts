@@ -21,6 +21,8 @@ export interface FiscalSummary {
   valorIncompleto: boolean
   /** Operaciones que afectan al ejercicio valoradas a 0 € por falta de precio (#706). */
   operacionesSinPrecio?: number
+  /** Rendimientos del ejercicio sin precio (#707): no suman; parte de `operacionesSinPrecio`. */
+  numRendimientosSinPrecio?: number
 }
 
 /** Operación valorada sin precio de mercado (#706), del detalle del aviso de Fiscal. */
@@ -97,7 +99,9 @@ export interface RendimientoEvent {
   /** Tipo de operación (STAKING_REWARD, AIRDROP…) (#544). */
   operacion?: string
   /** Precio por unidad al recibir (#544): de él salen el valor y el coste FIFO. */
-  precioEur?: number
+  precioEur?: number | null
+  /** Sin precio registrado (#707): no suma en los totales y se indica en Importación. */
+  sinPrecio?: boolean
   /** Cuánto de lo recibido se ha transmitido ya y con qué resultado (#544); null sin lote (cobrado en EUR). */
   estado?: EstadoUnidades | null
 }

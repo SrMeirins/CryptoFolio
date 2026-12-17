@@ -252,6 +252,11 @@ export interface FiscalPlanner {
 }
 
 // Plan de ventas de fin de año (#546).
+export interface RendimientoSinPrecio {
+  id: string; timestamp: string; operation_type: string; asset: string; amount: string;
+  wallet_name: string; historicalPrice: number | null;
+}
+
 export interface VentaPlanGuardada { asset: string; walletId: string; walletNombre: string; cantidad: number; precioEur: number | null }
 export interface PlanGuardado { ejercicio: number; comisionPct: number; ventas: VentaPlanGuardada[]; archivados: { ejercicio: number; ventas: number }[] }
 export interface VentaPlanSimular { asset: string; walletId: string; cantidad: number; precioEur: number }
@@ -1109,6 +1114,8 @@ export const portfolioApi = {
     id: string; timestamp: string; asset: string; amount: string;
     wallet_name: string; historicalPrice: number | null;
   }>>('/settings/pending-deposits'),
+  // Rendimientos sin precio en la transacción (#707), con el precio de mercado sugerido si existe.
+  getRendimientosSinPrecio: () => api.get<RendimientoSinPrecio[]>('/settings/rendimientos-sin-precio'),
   bulkSetCosts: (updates: { id: string; pricePerUnit: number }[]) =>
     api.post<{ success: boolean; updated: number; fifo: unknown }>('/settings/bulk-set-costs', { updates }),
   simulateSale: (asset: string, quantity: number, priceEur: number, walletId?: string, feePct?: number) =>
