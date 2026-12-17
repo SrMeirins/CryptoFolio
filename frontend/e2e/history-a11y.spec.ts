@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './base'
 import { axeEstable } from './axe'
 import { abrirMasFiltros } from './historyHelpers'
+import { esperarRecalculo } from './recalculo'
 
 // Teclado en Historial (#351): foco visible, panel de detalle (#373) y borrado
 // cancelable.
@@ -260,6 +261,7 @@ test.describe('foco visible (#715)', () => {
     if (lista.ok()) {
       for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
     }
+    await esperarRecalculo(request)
     if (walletId) await request.delete(`/api/wallets/${walletId}`)
     const vistas = await request.get('/api/v1/historial/vistas')
     if (vistas.ok()) {
