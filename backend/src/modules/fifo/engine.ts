@@ -10,7 +10,7 @@ import { guardarPreciosRendimiento } from './precioRendimiento';
 import { getAppTimezone } from '../time/appTimezone';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
-import { RECALCULO_PENDIENTE_KEY } from './recalculoPendiente';
+import { leerMarca, quitarMarca } from './recalculoPendiente';
 
 export type { FifoRunResult } from './constants';
 export { FIFO_DUST_EPSILON } from './constants';
@@ -63,8 +63,10 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   await client.query('DELETE FROM fifo_sin_precio');
   await client.query('DELETE FROM fifo_lot_consumptions');
   await client.query('DELETE FROM fifo_lots');
-  // Con los lotes rehechos en esta transacción, deja de estar pendiente (#712).
-  await client.query('DELETE FROM app_config WHERE key = $1', [RECALCULO_PENDIENTE_KEY]);
+  // La marca de pendiente (#712) se lee antes que las operaciones y se quita al
+  // final solo si nadie la ha vuelto a poner (#713): sin bloquear su fila
+  // durante el recálculo, que haría esperar a las escrituras.
+  const marca = await leerMarca(client);
 
   const txRes = await client.query(
     `SELECT id, operation_type, timestamp, asset, amount, amount_net,
@@ -204,6 +206,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   await guardarSinPrecio(result.operacionesSinPrecio, client);
   // Precio de mercado de los rendimientos que llegaron sin él (#707).
   await guardarPreciosRendimiento(result, client);
+  await quitarMarca(client, marca);
 
   return result;
 }

@@ -64,6 +64,23 @@ describe('POST /api/v1/transactions/conversion-restos (#530)', () => {
     ...over,
   });
 
+  it('con un recálculo pendiente, ni vista previa ni alta: 409 sin escribir nada (#713)', async () => {
+    const { marcarRecalculoPendiente } = await import('../../modules/fifo/recalculoPendiente');
+    const contar = async () => (await pool.query(`SELECT COUNT(*)::int AS n FROM transactions`)).rows[0].n;
+    const antes = await contar();
+    await marcarRecalculoPendiente(pool);
+    try {
+      for (const ruta of ['conversion-restos/preview', 'conversion-restos']) {
+        const res = await request(app).post(`/api/v1/transactions/${ruta}`).send(cuerpo());
+        expect(res.status).toBe(409);
+        expect(res.body.error).toContain('Se están recalculando las cifras');
+      }
+      expect(await contar()).toBe(antes);
+    } finally {
+      await pool.query(`DELETE FROM app_config WHERE key = 'fifo_recalculo_pendiente'`);
+    }
+  });
+
   it('vista previa: valor de lo recibido a la fecha y coste FIFO de cada resto, sin escribir nada', async () => {
     const antes = (await pool.query(`SELECT COUNT(*)::int AS n FROM transactions`)).rows[0].n;
     const res = await request(app).post('/api/v1/transactions/conversion-restos/preview').send(cuerpo());

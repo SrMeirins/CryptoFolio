@@ -95,6 +95,22 @@ describe('recálculo pendiente (#712)', () => {
     expect(prefetchMock).not.toHaveBeenCalled();
   });
 
+  describe('al arrancar (#713)', () => {
+    it('con la marca puesta programa un recálculo y queda «ok»', async () => {
+      await marcar();
+      await mod.reanudarRecalculoPendiente();
+      expect(await mod.estadoRecalculo()).toMatchObject({ estado: 'en-curso' });
+      await mod.recalculosTerminados();
+      expect(await mod.estadoRecalculo()).toEqual({ estado: 'ok' });
+    });
+
+    it('sin marca no recalcula', async () => {
+      await mod.reanudarRecalculoPendiente();
+      await mod.recalculosTerminados();
+      expect(prefetchMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe('recálculo agrupado de las escrituras (#713)', () => {
     it('con la marca puesta y el recálculo programado, el estado es «en curso», no «fallido»', async () => {
       await marcar();

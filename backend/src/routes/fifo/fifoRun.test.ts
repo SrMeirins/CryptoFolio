@@ -86,6 +86,12 @@ describe('POST /api/fifo/run', () => {
     expect((await request(app).get('/api/fifo/estado')).body).toEqual({ estado: 'ok' });
   });
 
+  it('GET /avisos/:txId con un id mal formado nombra el parámetro de la ruta (#713)', async () => {
+    const res = await request(app).get('/api/fifo/avisos/no-es-un-id');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('Datos inválidos: txId: id de transacción no válido');
+  });
+
   describe('POST /run/stream (#454)', () => {
     function events(text: string): Array<Record<string, unknown>> {
       return text.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)));

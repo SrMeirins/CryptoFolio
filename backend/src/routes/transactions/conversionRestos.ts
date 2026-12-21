@@ -8,6 +8,7 @@ import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 import { cargarContextoVenta } from '../../modules/fiscal/simulacionVenta';
 import { consumirFifo } from '../../modules/fiscal/simularVenta';
 import { responderRecalculando } from './transactionsShared';
+import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 
 // Conversión de restos (#530): varios saldos residuales de una misma wallet se
@@ -54,11 +55,19 @@ async function validarSaldos(v: Conversion): Promise<string | null> {
   return null;
 }
 
+/** Con los lotes sin rehacer, los saldos y las bases no valen (#713): 409 y no se sigue. */
+async function rechazarSiRecalcula(res: Response): Promise<boolean> {
+  if ((await estadoRecalculo()).estado === 'ok') return false;
+  res.status(409).json({ error: 'Se están recalculando las cifras: vuelve a intentarlo cuando terminen' });
+  return true;
+}
+
 // POST /api/v1/transactions/conversion-restos/preview
 router.post('/conversion-restos/preview', async (req: Request, res: Response) => {
   const v = conversionSchema.safeParse(req.body);
   if (!v.success) { sendZodError(res, v.error); return; }
   try {
+    if (await rechazarSiRecalcula(res)) return;
     const error = await validarSaldos(v.data);
     if (error) { res.status(400).json({ error }); return; }
     let precio: number | null = null;
@@ -92,6 +101,7 @@ router.post('/conversion-restos', async (req: Request, res: Response) => {
   const v = conversionSchema.safeParse(req.body);
   if (!v.success) { sendZodError(res, v.error); return; }
   try {
+    if (await rechazarSiRecalcula(res)) return;
     const error = await validarSaldos(v.data);
     if (error) { res.status(400).json({ error }); return; }
     const { walletId, timestamp, recibido, items } = v.data;

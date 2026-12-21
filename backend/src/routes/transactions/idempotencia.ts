@@ -17,7 +17,7 @@ export const MAX_CLAVES = 1000;
 
 export interface Respuesta { status: number; body: unknown }
 
-interface Entrada { huella: string; caduca: number; resultado: Promise<Respuesta> }
+interface Entrada { huella: string; caduca: number; resultado: Promise<Respuesta>; pendiente: boolean }
 
 const entradas = new Map<string, Entrada>();
 
@@ -25,15 +25,21 @@ export function claveValida(clave: string): boolean {
   return FORMATO_CLAVE.test(clave);
 }
 
-/** Huella de los datos enviados: la misma clave con otros datos es un error del cliente. */
-export function huellaDe(body: unknown): string {
-  return createHash('sha256').update(JSON.stringify(body ?? null)).digest('hex');
+/**
+ * Huella de los datos ya validados: la misma clave con otros datos es un error
+ * del cliente. Los validados salen siempre en el orden del esquema, así que no
+ * depende del orden de las claves del cuerpo ni de campos que se descartan.
+ */
+export function huellaDe(datos: unknown): string {
+  return createHash('sha256').update(JSON.stringify(datos ?? null)).digest('hex');
 }
 
 function purgar(ahora: number): void {
-  for (const [clave, e] of entradas) if (e.caduca <= ahora) entradas.delete(clave);
-  // El Map conserva el orden de alta: sobran las más antiguas.
-  while (entradas.size >= MAX_CLAVES) entradas.delete(entradas.keys().next().value as string);
+  // El Map conserva el orden de alta: sobran las más antiguas. Una petición sin
+  // resultado no se olvida nunca: su reintento se ejecutaría a la vez que ella.
+  for (const [clave, e] of entradas) {
+    if (!e.pendiente && (e.caduca <= ahora || entradas.size >= MAX_CLAVES)) entradas.delete(clave);
+  }
 }
 
 /**
@@ -44,7 +50,7 @@ export async function conIdempotencia(clave: string | undefined, huella: string,
   if (clave === undefined) return ejecutar();
   const ahora = Date.now();
   const previa = entradas.get(clave);
-  if (previa && previa.caduca > ahora) {
+  if (previa && (previa.pendiente || previa.caduca > ahora)) {
     if (previa.huella !== huella) {
       return { status: 422, body: { error: 'La clave de idempotencia ya se usó con otros datos.' } };
     }
@@ -52,11 +58,12 @@ export async function conIdempotencia(clave: string | undefined, huella: string,
   }
   purgar(ahora);
   const resultado = ejecutar();
-  const entrada = { huella, caduca: ahora + VIGENCIA_CLAVE_MS, resultado };
+  const entrada: Entrada = { huella, caduca: ahora + VIGENCIA_CLAVE_MS, resultado, pendiente: true };
   entradas.set(clave, entrada);
   const olvidar = () => { if (entradas.get(clave) === entrada) entradas.delete(clave); };
   try {
     const r = await resultado;
+    entrada.pendiente = false;
     // Lo que no se guardó (datos no válidos, conflicto) se puede reintentar.
     if (r.status < 200 || r.status >= 300) olvidar();
     return r;

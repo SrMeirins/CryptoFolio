@@ -46,6 +46,19 @@ describe('conIdempotencia', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it('no olvida una petición sin resultado: ni por el límite de claves ni por caducar', async () => {
+    vi.useFakeTimers();
+    let responder!: () => void;
+    const f = vi.fn(() => new Promise<{ status: number; body: unknown }>(r => { responder = () => r({ status: 200, body: { id: 'lenta' } }); }));
+    const primera = conIdempotencia('clave-de-prueba-lenta-01', 'h', f);
+    for (let i = 0; i <= MAX_CLAVES; i++) await conIdempotencia(`clave-de-prueba-${String(i).padStart(6, '0')}`, 'h', ok(String(i)));
+    vi.advanceTimersByTime(VIGENCIA_CLAVE_MS + 1);
+    const reintento = conIdempotencia('clave-de-prueba-lenta-01', 'h', f);
+    responder();
+    expect(await reintento).toEqual(await primera);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it('valida el formato y la huella no depende de nada más que los datos', () => {
     expect(claveValida('5f0c3a2e-1b7d-4c1e-9a55-3f1d2c4b6a01')).toBe(true);
     expect(claveValida('corta')).toBe(false);

@@ -157,6 +157,10 @@ describe('routes/transactions — escritura', () => {
     expect(primera.status).toBe(200);
     expect(r1.body).toEqual(primera.body);
     expect(r2.body).toEqual(primera.body);
+    // Los mismos datos con las claves del cuerpo en otro orden son el mismo alta.
+    const alReves = Object.fromEntries(Object.entries(cuerpo).reverse());
+    const r3 = await request(app).post('/api/transactions/manual').set('Idempotency-Key', clave).send(alReves);
+    expect(r3.body).toEqual(primera.body);
     expect(await contar()).toBe(1);
     // Otra clave es otra operación.
     await request(app).post('/api/transactions/manual').set('Idempotency-Key', 'otra-clave-de-prueba-0001').send(cuerpo);
@@ -297,23 +301,65 @@ describe('routes/transactions — escritura', () => {
     expect(await recalculo.estadoRecalculo()).toEqual({ estado: 'ok' });
   });
 
-  it('DELETE /:id espera a un recálculo en marcha en lugar de chocar con los lotes que crea (#713)', async () => {
+  it('DELETE /:id con un recálculo en marcha responde 409 al momento sin borrar nada (#713)', async () => {
     const alta = await request(app).post('/api/transactions/manual').send({
       operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 0.015625, wallet_id: walletId, timestamp: '2024-01-11T00:00:00.000Z',
     });
     await alDia();
-    // Otro recálculo tiene el motor: el borrado no puede quitar la operación aún.
+    // Otro recálculo tiene el motor.
     const otro = await pool.connect();
-    await otro.query('BEGIN');
-    await otro.query(`SELECT pg_advisory_xact_lock(hashtext('cryptotracker:fifo_engine'))`);
-    let terminado = false;
-    const borrado = request(app).delete(`/api/transactions/${alta.body.id}`).then(r => { terminado = true; return r; });
-    await new Promise(r => setTimeout(r, 200));
-    expect(terminado).toBe(false);
-    await otro.query('COMMIT');
-    otro.release();
-    expect((await borrado).status).toBe(200);
+    try {
+      await otro.query('BEGIN');
+      await otro.query(`SELECT pg_advisory_xact_lock(hashtext('cryptotracker:fifo_engine'))`);
+      const inicio = Date.now();
+      const res = await request(app).delete(`/api/transactions/${alta.body.id}`);
+      expect(res.status).toBe(409);
+      expect(res.body.error).toBe('Hay un recálculo en curso, inténtalo en unos segundos');
+      expect(Date.now() - inicio).toBeLessThan(2000);
+      expect((await pool.query('SELECT id FROM transactions WHERE id = $1', [alta.body.id])).rows).toHaveLength(1);
+      expect(await pendiente()).toBe(false);
+    } finally {
+      await otro.query('COMMIT');
+      otro.release();
+    }
+    // Ya sin recálculo, se borra.
+    expect((await request(app).delete(`/api/transactions/${alta.body.id}`)).status).toBe(200);
     await alDia();
+  });
+
+  it('un alta durante un recálculo no espera a que termine, y la marca sigue puesta para el siguiente (#713)', async () => {
+    await alDia();
+    const rendimiento = await import('../../modules/fifo/precioRendimiento');
+    const original = rendimiento.guardarPreciosRendimiento;
+    let soltar!: () => void;
+    const parado = new Promise<void>(r => { soltar = r; });
+    let llegado = false;
+    // El motor real se detiene en su último paso, con su transacción abierta.
+    const espia = vi.spyOn(rendimiento, 'guardarPreciosRendimiento').mockImplementationOnce(async (...args) => {
+      llegado = true;
+      await parado;
+      return original(...args);
+    });
+    await pool.query(`INSERT INTO app_config (key, value) VALUES ('fifo_recalculo_pendiente', 'previa')
+                      ON CONFLICT (key) DO UPDATE SET value = 'previa'`);
+    const enMarcha = recalculo.recalcular();
+    try {
+      await vi.waitFor(() => expect(llegado).toBe(true), { timeout: 10000 });
+      const inicio = Date.now();
+      const res = await request(app).post('/api/transactions/manual').send({
+        operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 0.0078125, wallet_id: walletId, timestamp: '2024-01-12T00:00:00.000Z',
+      });
+      expect(res.status).toBe(200);
+      expect(Date.now() - inicio).toBeLessThan(2000);
+    } finally {
+      soltar();
+      await enMarcha;
+      espia.mockRestore();
+    }
+    // El recálculo que ya corría no vio el alta: no quita la marca.
+    expect(await pendiente()).toBe(true);
+    await alDia();
+    expect(await pendiente()).toBe(false);
   });
 
   it('DELETE /:id borra una transacción manual y recalcula FIFO', async () => {

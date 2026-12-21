@@ -1,7 +1,7 @@
 import { db } from '../../db/client';
 import { loadAssetMetadata, prefetchHistoricalPrices } from '../prices/binance';
 import { runFifoEngine, type FifoRunResult } from './engine';
-import { RECALCULO_PENDIENTE_KEY } from './recalculoPendiente';
+import { leerMarca } from './recalculoPendiente';
 import { textoComisionMayor } from './comisionMayor';
 import { textoSinPrecio } from './sinPrecio';
 
@@ -21,8 +21,7 @@ let avance: { fase: 'precios' | 'fifo'; done: number; total: number } = { fase: 
 export async function estadoRecalculo(): Promise<EstadoRecalculo> {
   // Antes de consultar: si termina entre medias, la marca ya no está y sale «ok».
   const activo = enMarcha > 0;
-  const { rows } = await db.query('SELECT 1 FROM app_config WHERE key = $1', [RECALCULO_PENDIENTE_KEY]);
-  if (rows.length === 0) return { estado: 'ok' };
+  if ((await leerMarca(db)) === null) return { estado: 'ok' };
   return activo ? { estado: 'en-curso', ...avance } : { estado: 'fallido' };
 }
 
@@ -47,7 +46,8 @@ async function prefetchRequiredPrices(): Promise<void> {
 }
 
 // Avisos de cada operación en el último recálculo confirmado (#704, #706): la
-// pantalla final de «Nueva operación» los pide cuando termina (#713).
+// pantalla final de «Nueva operación» los pide cuando termina (#713). Solo en
+// memoria: se pierden al reiniciar y el recálculo siguiente los sustituye.
 let avisosPorOperacion = new Map<string, string[]>();
 
 function anotarAvisos(result: FifoRunResult): void {
@@ -177,6 +177,14 @@ export function programarRecalculo(contexto: string): Promise<void> {
   }
   siguiente.contextos.add(contexto);
   return siguiente.hecha;
+}
+
+/**
+ * Al arrancar (#713): si el servidor se paró con un recálculo pendiente, lo
+ * programa, para no dejar el estado en «fallido» hasta que alguien lo pida.
+ */
+export async function reanudarRecalculoPendiente(): Promise<void> {
+  if ((await leerMarca(db)) !== null) void programarRecalculo('al arrancar');
 }
 
 /** Se cumple cuando no queda ningún recálculo programado ni en marcha. */

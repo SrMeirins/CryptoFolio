@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { db } from '../../db/client';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { z } from 'zod';
+import { transactionIdSchema } from '../transactions/transactionsShared';
 import { avisosDeOperacion, estadoRecalculo, recalcular } from '../../modules/fifo/recalculo';
 import { sendZodError } from '../../modules/validation/zodErrors';
 import { fifoSummary, summaryDiff } from '../../modules/fifo/fifoSummary';
 
 const router = Router();
+const avisosParamsSchema = z.object({ txId: transactionIdSchema });
 
 // POST /api/fifo/run — Ejecutar el motor FIFO completo.
 // runFifoEngine() serializa ejecuciones concurrentes con
@@ -24,11 +26,14 @@ router.get('/estado', async (_req, res) => {
 
 // GET /api/fifo/avisos/:txId (#713): avisos de una operación guardada (comisión
 // mayor que lo cobrado, #704; sin precio, #706) en el último recálculo. Se pide
-// cuando el estado vuelve a «ok» tras guardarla.
+// cuando el estado vuelve a «ok» tras guardarla. Los avisos viven en memoria y
+// son solo los del último recálculo: se pierden al reiniciar el servidor y otro
+// recálculo (cualquier escritura posterior) los sustituye. Los de falta de
+// precio quedan además en fifo_sin_precio, que es lo que enseña Fiscal.
 router.get('/avisos/:txId', (req, res) => {
-  const id = z.uuid('id de transacción no válido').safeParse(req.params.txId);
+  const id = avisosParamsSchema.safeParse(req.params);
   if (!id.success) { sendZodError(res, id.error); return; }
-  res.json({ avisos: avisosDeOperacion(id.data) });
+  res.json({ avisos: avisosDeOperacion(id.data.txId) });
 });
 
 router.post('/run', async (_req, res) => {

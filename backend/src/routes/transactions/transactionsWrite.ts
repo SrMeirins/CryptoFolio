@@ -6,7 +6,7 @@ import {
   responderRecalculando, transactionIdSchema, type TransactionFields,
 } from './transactionsShared';
 import { programarRecalculo } from '../../modules/fifo/recalculo';
-import { bloquearMotor } from '../../modules/fifo/engine';
+import { intentarBloquearMotor } from '../../modules/fifo/engine';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 import { CABECERA_IDEMPOTENCIA, claveValida, conIdempotencia, huellaDe, type Respuesta } from './idempotencia';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
@@ -60,7 +60,7 @@ router.post('/manual', async (req: Request, res: Response) => {
     sendZodError(res, validation.error);
     return;
   }
-  const r = await conIdempotencia(clave, huellaDe(req.body),
+  const r = await conIdempotencia(clave, huellaDe(validation.data),
     () => guardarOperacion(validation.data, null, 'POST /api/transactions/manual'));
   res.status(r.status).json(r.body);
 });
@@ -140,11 +140,13 @@ router.delete('/:id', async (req: Request, res: Response) => {
   // recalcular: el borrado deja la marca de pendiente en su misma transacción y
   // el recálculo va en segundo plano (#713). Si falla, el estado queda en
   // «fallido» con el botón de recalcular, nunca con cifras a medias (#703).
-  await db.transaction(async (client) => {
+  const borrada = await db.transaction(async (client) => {
     // Un recálculo en marcha que ya leyó esta operación crearía lotes que la
-    // referencian y el borrado chocaría con ellos: se espera a que confirme, y
-    // el siguiente no empieza hasta que este borrado termine.
-    await bloquearMotor(client);
+    // referencian y el borrado chocaría con ellos. En lugar de esperarlo, se
+    // rechaza al momento sin borrar nada; la interfaz desactiva el botón
+    // mientras recalcula (#713). Con el bloqueo, el siguiente no empieza hasta
+    // que este borrado termine.
+    if (!(await intentarBloquearMotor(client))) return false;
     await client.query(
       `DELETE FROM fifo_lot_consumptions
        WHERE consuming_transaction_id = $1
@@ -154,7 +156,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
     await client.query('DELETE FROM fifo_lots WHERE open_transaction_id = $1', [id]);
     await client.query('DELETE FROM transactions WHERE id = $1', [id]);
     await marcarRecalculoPendiente(client);
+    return true;
   });
+  if (!borrada) {
+    res.status(409).json({ error: 'Hay un recálculo en curso, inténtalo en unos segundos' });
+    return;
+  }
   responderRecalculando(res, 'DELETE /api/transactions/:id');
 });
 
