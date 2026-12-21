@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
-  responderRecalculando, transactionIdSchema, type TransactionFields,
+  responderRecalculando, transactionIdSchema, type TransactionFields, registrarFalloFifo,
 } from './transactionsShared';
 import { programarRecalculo } from '../../modules/fifo/recalculo';
-import { intentarBloquearMotor } from '../../modules/fifo/engine';
+import { conRecalculo, intentarBloquearMotor, RecalculoFallido } from '../../modules/fifo/engine';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
 import { CABECERA_IDEMPOTENCIA, claveValida, conIdempotencia, huellaDe, type Respuesta } from './idempotencia';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';

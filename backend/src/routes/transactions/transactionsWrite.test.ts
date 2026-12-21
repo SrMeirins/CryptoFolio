@@ -181,6 +181,19 @@ describe('routes/transactions — escritura', () => {
     await alDia();
   });
 
+  it('«pérdida justificada» (#708) se guarda en el alta y cuenta como dato para la clave de idempotencia (#713)', async () => {
+    const cuerpo = { operationType: 'LOST', asset: 'BTC', amount: 0.001953125, wallet_id: walletId, timestamp: '2024-01-10T00:00:00.000Z', perdidaJustificada: true };
+    const clave = 'clave-de-prueba-justificada-0004';
+    const enviar = (c: object) => request(app).post('/api/transactions/manual').set('Idempotency-Key', clave).send(c);
+    const alta = await enviar(cuerpo);
+    expect(alta.status).toBe(200);
+    expect((await enviar(cuerpo)).body).toEqual(alta.body);
+    expect((await enviar({ ...cuerpo, perdidaJustificada: false })).status).toBe(422);
+    const filas = (await pool.query('SELECT perdida_justificada FROM transactions WHERE amount = 0.001953125')).rows;
+    expect(filas).toEqual([{ perdida_justificada: true }]);
+    await alDia();
+  });
+
   it('un alta rechazada no consume la clave: corregida, se guarda con la misma (#713)', async () => {
     const clave = 'clave-de-prueba-rechazada-0003';
     const cuerpo = { operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 0.03125, wallet_id: walletId, timestamp: '2024-01-09T00:00:00.000Z' };
