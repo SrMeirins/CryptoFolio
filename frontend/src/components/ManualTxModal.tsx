@@ -11,7 +11,7 @@ import { recordar } from './nuevaOperacion/recordar'
 import { claveSimulacion, payloadSimulacion, pedirSimulacion, reintentarSustituida, SIMULACION_VIGENTE_MS } from './nuevaOperacion/useSimulacion'
 import { errorGuardado, type ErrorGuardado } from './nuevaOperacion/errores'
 import { recalculoProgramado } from '../hooks/useRecalculo'
-import { nuevaClaveIdempotencia } from '../utils/claveIdempotencia'
+import { ClavesDeAlta } from '../utils/claveIdempotencia'
 import { TACTIL } from './nuevaOperacion/estilos'
 import { Button, iconButtonClasses, Modal, Skeleton, SkeletonGroup } from './ui'
 
@@ -36,8 +36,8 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   const [errorPreview, setErrorPreview] = useState<string | null>(null)
   // Operación guardada: la pantalla final pide sus avisos cuando acaba el recálculo (#713).
   const [guardadaId, setGuardadaId] = useState<string | null>(null)
-  // Clave de idempotencia del alta (#713): una por datos confirmados, la misma en cada reintento.
-  const claveAlta = useRef<string | null>(null)
+  // Clave de idempotencia del alta (#713): la misma mientras no cambien los datos, también al volver atrás y confirmar de nuevo.
+  const [claves] = useState(() => new ClavesDeAlta())
   // Descarte (#551): Escape, clic fuera, la X o Cancelar piden confirmación si hay algo escrito.
   const [cambios, setCambios]       = useState(false)
   const [confirmando, setConfirmando] = useState(false)
@@ -65,7 +65,6 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   useEffect(() => { contenido.current?.toggleAttribute('inert', confirmando) }, [confirmando])
 
   async function handleWizardComplete(result: WizardResult) {
-    claveAlta.current = nuevaClaveIdempotencia()
     setWizardResult(result)
     setStep('preview')
     setPreviewLoading(true)
@@ -93,7 +92,8 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
       const data = buildTxData(wizardResult, transaction)
       const result = isEditMode && transaction
         ? await portfolioApi.updateManualTx(transaction.id, data)
-        : await portfolioApi.createManualTx(data, claveAlta.current ?? undefined)
+        : await portfolioApi.createManualTx(data, claves.de(data))
+      claves.olvidar()
 
       setGuardadaId(result.id ?? null)
       // El FIFO se recalcula en segundo plano: el aviso global lo muestra hasta que acaba.

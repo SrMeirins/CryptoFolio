@@ -102,6 +102,40 @@ test('tras guardar, la pantalla final y el aviso global muestran el recálculo h
   await expect(page.locator('[data-anuncio="recalculo"]')).toHaveText('Recálculo terminado: las cifras ya son definitivas.')
 })
 
+test('si se pierde la respuesta, volver atrás sin cambiar nada y confirmar conserva la clave y no duplica (#713)', async ({ page, request }) => {
+  const walletId = await crearWallet(request)
+  // El primer envío llega al servidor, pero su respuesta se pierde.
+  const claves: string[] = []
+  await page.route('**/api/transactions/manual', async r => {
+    claves.push(r.request().headers()['idempotency-key'])
+    if (claves.length > 1) return r.fallback()
+    await r.fetch()
+    return r.abort('connectionreset')
+  })
+  await page.goto('/history')
+  await expect(page.getByRole('button', { name: 'Nueva operación' }).first()).toBeVisible()
+  await page.keyboard.press('n')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Buscar tipo de operación').fill('depósito eur')
+  await page.keyboard.press('Enter')
+  await dialog.getByLabel(/^Importe en EUR/).fill('321')
+  const combo = dialog.getByRole('combobox', { name: /^Exchange o plataforma/ })
+  await combo.click()
+  await combo.fill(WALLET.slice(0, 8))
+  await dialog.getByRole('option', { name: new RegExp(`^${WALLET}`) }).click()
+  await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+  await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('No se sabe si se guardó la operación')
+  await dialog.getByRole('button', { name: 'Atrás' }).click()
+  await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+  await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+  await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible()
+  expect(claves).toHaveLength(2)
+  expect(claves[1]).toBe(claves[0])
+  const lista = await (await request.get(`/api/transactions?wallet_id=${walletId}&limit=50`)).json() as { transactions: unknown[] }
+  expect(lista.transactions).toHaveLength(1)
+})
+
 test('con un recálculo en curso no se puede borrar y Historial muestra el aviso (#713)', async ({ page, request }) => {
   const walletId = await crearWallet(request)
   await request.post('/api/transactions/manual', { data: compra(walletId, 1, '13') })
