@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import PDFDocument from 'pdfkit';
 import { inflateSync } from 'zlib';
-import { anchoCelda, avisoRecalculoPdf, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
-import { construirExport } from './datosExport';
+import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
+import { avisoRecalculo, construirExport } from './datosExport';
 import { csvGeneral } from './csvExport';
 import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 
@@ -90,9 +90,9 @@ describe('pdfExport', () => {
   });
 
   it('avisa en la primera página de un recálculo en curso o fallido, junto al de precios (#713)', async () => {
-    expect(avisoRecalculoPdf(undefined)).toBeNull();
-    expect(avisoRecalculoPdf('en-curso')).toMatch(/recálculo en curso.*no son definitivas/);
-    expect(avisoRecalculoPdf('fallido')).toMatch(/no se completó.*no son definitivas/);
+    expect(avisoRecalculo(undefined)).toBeNull();
+    expect(avisoRecalculo('en-curso')).toMatch(/recálculo en curso.*no son definitivas/);
+    expect(avisoRecalculo('fallido')).toMatch(/no se completó.*no son definitivas/);
     const d = construirExport({ year: 2025, eventos: Array.from({ length: 60 }, (_, i) => ev(i)), rendimientos: [], anios: [{ year: 2025, netoGP: 3000, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const con = textoPaginas(await pdfBuffer({ ...d, recalculo: 'fallido', sinPrecio: 3 }, ['resumen', 'operaciones'], '13/11/2026'));
     expect(con[0]).toContain('no son definitivas');

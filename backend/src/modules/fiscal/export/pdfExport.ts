@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
-import { fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
+import { avisoRecalculo, fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
 import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
@@ -73,14 +73,6 @@ export function avisoSinPrecioPdf(n: number | undefined): string | null {
   const ops = n === 1 ? '1 operación se ha valorado' : `${miles(n, 0)} operaciones se han valorado`;
   return `Aviso: ${ops} a 0 € porque no había precio de mercado, así que las cifras de este informe son provisionales. `
     + 'Puedes verlas en CryptoFolio, en Fiscal, y volver a calcular cuando haya precio o indicarlo en cada operación.';
-}
-
-/** Aviso de la primera página (#713) si los lotes aún no corresponden a los datos; null si están al día. */
-export function avisoRecalculoPdf(estado: DatosExport['recalculo']): string | null {
-  if (!estado) return null;
-  return estado === 'en-curso'
-    ? 'Aviso: había un recálculo en curso al generar este informe, así que sus cifras no son definitivas. Vuelve a exportarlo cuando termine.'
-    : 'Aviso: el último recálculo no se completó, así que las cifras de este informe no son definitivas. Pulsa «Recalcular las cifras» en CryptoFolio y vuelve a exportarlo.';
 }
 
 export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generado: string): Promise<Buffer> {
@@ -157,7 +149,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
   y += 22;
 
   // Recálculo pendiente (#713) y operaciones sin precio (#706): avisos destacados antes de cualquier cifra.
-  for (const aviso of [avisoRecalculoPdf(d.recalculo), avisoSinPrecioPdf(d.sinPrecio)]) {
+  for (const aviso of [avisoRecalculo(d.recalculo), avisoSinPrecioPdf(d.sinPrecio)]) {
     if (!aviso) continue;
     doc.font('Helvetica-Bold').fontSize(9);
     const alto = doc.heightOfString(aviso, { width: W - 16 }) + 12;

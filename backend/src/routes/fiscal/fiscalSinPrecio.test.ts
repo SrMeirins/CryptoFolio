@@ -86,7 +86,7 @@ describe('Fiscal con operaciones valoradas sin precio (#706)', () => {
     expect(res.headers['content-type']).toContain('application/pdf');
   });
 
-  it('con un recálculo pendiente se exporta igual y el PDF recibe el aviso (#713)', async () => {
+  it('con un recálculo pendiente se exporta igual, el PDF recibe el aviso y el nombre del resto lo dice (#713)', async () => {
     await runFifoEngine();
     const pdf = await import('../../modules/fiscal/export/pdfExport');
     const { marcarRecalculoPendiente } = await import('../../modules/fifo/recalculoPendiente');
@@ -95,10 +95,17 @@ describe('Fiscal con operaciones valoradas sin precio (#706)', () => {
     try {
       expect((await exportar('pdf')).status).toBe(200);
       expect(escribir.mock.calls[0][1].recalculo).toBeUndefined();
+      expect((await exportar('csv')).headers['content-disposition']).toContain('"fiscal_2024.csv"');
       await marcarRecalculoPendiente(pool);
       expect((await exportar('pdf')).status).toBe(200);
       expect(escribir.mock.calls[1][1].recalculo).toBe('fallido');
-      for (const f of ['csv', 'rentaweb', 'excel']) expect((await exportar(f)).status).toBe(200);
+      for (const [f, nombre] of [['csv', 'fiscal_2024_provisional.csv'], ['rentaweb', 'fiscal_2024_rentaweb_provisional.csv'], ['excel', 'fiscal_2024_provisional.xlsx']]) {
+        const res = await exportar(f);
+        expect(res.status).toBe(200);
+        expect(res.headers['content-disposition']).toBe(`attachment; filename="${nombre}"`);
+      }
+      // El Historial también exporta valores que salen de los lotes.
+      expect((await request(app).get('/api/transactions/export.csv')).headers['content-disposition']).toMatch(/_provisional\.csv"$/);
     } finally {
       escribir.mockRestore();
       await runFifoEngine();

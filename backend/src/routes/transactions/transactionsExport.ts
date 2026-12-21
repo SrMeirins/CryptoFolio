@@ -5,6 +5,7 @@ import { hasFilters, historyExportSchema } from '../../modules/history/listFilte
 import { historyRowsSql } from '../../modules/history/historyQuery';
 import { CSV_BOM, HISTORY_CSV_HEADER, HistoryCsvRow, historyCsvFilename, historyCsvLine } from '../../modules/history/csvFormat';
 import { waitForDrain } from '../../modules/history/streamWrite';
+import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { sendZodError } from './transactionsShared';
 
 const router = Router();
@@ -25,6 +26,8 @@ router.get('/export.csv', async (req: Request, res: Response) => {
   const parsed = historyExportSchema.safeParse(req.query);
   if (!parsed.success) { sendZodError(res, parsed.error); return; }
   const filters = parsed.data;
+  // Sus valores salen de los lotes: sin rehacer, el nombre lo dice (#713).
+  const provisional = (await estadoRecalculo()).estado !== 'ok';
   const { sql, params } = historyRowsSql(filters, tz);
 
   const client = await pool.connect();
@@ -37,7 +40,7 @@ router.get('/export.csv', async (req: Request, res: Response) => {
     await client.query(`DECLARE historial_csv NO SCROLL CURSOR FOR ${sql}`, params);
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${historyCsvFilename(new Date(), tz, hasFilters(filters))}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${historyCsvFilename(new Date(), tz, hasFilters(filters), provisional)}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.write(`${CSV_BOM}${HISTORY_CSV_HEADER}\n`);
 
