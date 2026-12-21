@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
-import { avisoRecalculo, fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
+import { avisoDeficit, avisoRecalculo, adquisicionEs, fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
 import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
@@ -148,8 +148,8 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     .text(`Ganancias y pérdidas patrimoniales y rendimientos de criptomonedas. Generado el ${generado}. Método FIFO.`, M, y, { width: W });
   y += 22;
 
-  // Recálculo pendiente (#713) y operaciones sin precio (#706): avisos destacados antes de cualquier cifra.
-  for (const aviso of [avisoRecalculo(d.recalculo), avisoSinPrecioPdf(d.sinPrecio)]) {
+  // Recálculo pendiente (#713), operaciones sin precio (#706) y con lotes insuficientes (#709): avisos destacados antes de cualquier cifra.
+  for (const aviso of [avisoRecalculo(d.recalculo), avisoSinPrecioPdf(d.sinPrecio), avisoDeficit(d.deficits)]) {
     if (!aviso) continue;
     doc.font('Helvetica-Bold').fontSize(9);
     const alto = doc.heightOfString(aviso, { width: W - 16 }) + 12;
@@ -213,7 +213,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
         { titulo: 'V. adquisición', ancho: 1, alin: 'right' }, { titulo: 'G. adq.', ancho: 0.8, alin: 'right' }, { titulo: 'Resultado', ancho: 1, alin: 'right' },
       ];
       const filasLotes = (lotes: DatosExport['lotes']) => lotes.map(l => [
-        { texto: fechaEs(l.fecha) }, { texto: l.activo }, { texto: cant(l.cantidad) }, { texto: fechaEs(l.fechaAdquisicion) }, { texto: l.wallet },
+        { texto: fechaEs(l.fecha) }, { texto: l.activo }, { texto: cant(l.cantidad) }, { texto: adquisicionEs(l.fechaAdquisicion) }, { texto: l.wallet },
         { texto: eur(l.valorTransmision) }, { texto: eur(l.gastosTransmision) }, { texto: eur(l.valorAdquisicion) }, { texto: eur(l.gastosAdquisicion) }, imp(l.resultado),
       ]);
       tabla(colsLotes, filasLotes(d.lotes), [{ texto: 'Total' }, ...Array(8).fill({ texto: '' }), imp(r.neto)]);

@@ -62,6 +62,7 @@ export interface LoteExport {
   clave: string;
   descripcion: string;
   cantidad: number;
+  /** Vacía en la parte sin lote (#709): se computó con coste 0. */
   fechaAdquisicion: string;
   wallet: string;
   valorTransmision: number;
@@ -121,8 +122,27 @@ export interface DatosExport {
   lotesNoComputables: LoteExport[];
   /** Operaciones del ejercicio valoradas a 0 € por falta de precio (#706); el PDF lo avisa en la primera página. */
   sinPrecio?: number;
+  /** Operaciones del ejercicio con lotes insuficientes (#709) y cuántas se computaron con coste 0; lo avisan el PDF (primera página) y el Excel (primera hoja). */
+  deficits?: { total: number; costeCero: number };
   /** Con un recálculo en curso o fallido (#713) las cifras no son definitivas: el PDF y el Excel lo avisan dentro; CSV, Renta Web y Excel, en el nombre. */
   recalculo?: 'en-curso' | 'fallido';
+}
+
+/**
+ * Aviso del PDF (primera página) y del Excel (primera hoja) si alguna operación
+ * del ejercicio transmitió más de lo que había en lotes (#709); null si no hay
+ * ninguna. El CSV y Renta Web no lo llevan dentro: lo dicen Fiscal y el diálogo
+ * de exportar.
+ */
+export function avisoDeficit(d: DatosExport['deficits']): string | null {
+  if (!d || d.total <= 0) return null;
+  const n = (v: number) => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const ops = `${n(d.total)} ${d.total === 1 ? 'operación' : 'operaciones'} con lotes insuficientes en el ejercicio`;
+  const efecto = d.costeCero >= d.total
+    ? 'la parte sin lote se ha computado con coste 0 (opción prudente), así que el resultado puede estar sobrevalorado. '
+    : `el resultado puede estar infravalorado, porque la parte sin lote no computa. ${d.costeCero > 0 ? `En ${n(d.costeCero)} de ellas se ha computado con coste 0 (opción prudente). ` : ''}`;
+  return `Aviso: ${ops}: ${efecto}`
+    + 'Suele faltar importar operaciones anteriores o de otra wallet. Puedes verlas en CryptoFolio, en Fiscal.';
 }
 
 /** Aviso del PDF (primera página) y del Excel (primera hoja) si los lotes aún no corresponden a los datos (#713); null si están al día. */
@@ -252,3 +272,6 @@ export const fechaEs = (iso: string) => {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 };
+
+/** Fecha de adquisición de un lote en las exportaciones que son texto; «Sin lote» en la parte con coste 0 (#709). */
+export const adquisicionEs = (iso: string) => (iso ? fechaEs(iso) : 'Sin lote');

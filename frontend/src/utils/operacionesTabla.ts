@@ -50,7 +50,7 @@ export function agruparOperaciones(events: readonly FiscalEvent[]): Operacion[] 
       noComputable: lotes.some(e => e.noComputable),
       perdidaJustificada: lotes.some(e => e.perdidaJustificada),
       permutaWrapStaking: lotes.some(e => e.permutaWrapStaking),
-      lotes: [...lotes].sort((a, b) => (a.fechaAdquisicion ?? '').localeCompare(b.fechaAdquisicion ?? '')),
+      lotes: [...lotes].sort((a, b) => Number(a.sinLote ?? false) - Number(b.sinLote ?? false) || (a.fechaAdquisicion ?? '').localeCompare(b.fechaAdquisicion ?? '')),
     }
   })
 }

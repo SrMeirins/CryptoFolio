@@ -15,10 +15,10 @@ const FOCO = 'rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ri
 const ENLACE = `inline-flex items-center min-h-6 text-brand-ink hover:underline ${FOCO}`
 
 /** Lista de operaciones afectadas, cada una enlazada a su fila de Historial. */
-export function ListaSinPrecio({ operaciones, id }: { operaciones: readonly OperacionSinPrecio[]; id?: string }) {
+export function ListaSinPrecio({ operaciones, id, etiqueta = 'Operaciones valoradas sin precio' }: { operaciones: readonly OperacionSinPrecio[]; id?: string; etiqueta?: string }) {
   return (
     <div id={id} className="space-y-1">
-      <ul aria-label="Operaciones valoradas sin precio" className="list-disc pl-5 space-y-0.5">
+      <ul aria-label={etiqueta} className="list-disc pl-5 space-y-0.5">
         {operaciones.slice(0, MAX_SIN_PRECIO).map(o => {
           const tipo = OP_META[o.tipo]?.label ?? o.tipo
           return (
@@ -78,7 +78,7 @@ export function AvisoSinPrecio({ year, total, rendimientos = 0 }: { year: number
         </p>
       )}
       {abierto && (
-        q.isLoading ? <p id={listaId} role="status">Cargando las operaciones...</p>
+        q.isLoading ? <p id={listaId} role="status">Cargando las operaciones…</p>
           : q.isError ? <div id={listaId}><QueryError what="las operaciones sin precio" error={q.error} onRetry={() => void q.refetch()} /></div>
             : <ListaSinPrecio id={listaId} operaciones={q.data ?? []} />
       )}

@@ -99,7 +99,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
     const openLots = await getOpenLots(tx.cost_asset, tx.wallet_id, client);
     if (openLots.length === 0) {
       const priorHistory = await client.query(
-        `SELECT 1 FROM fifo_lots WHERE asset = $1 AND wallet_id = $2 LIMIT 1`,
+        `SELECT 1 FROM fifo_lots WHERE asset = $1 AND wallet_id = $2 AND NOT por_deficit LIMIT 1`,
         [tx.cost_asset, tx.wallet_id]
       );
       if (priorHistory.rows.length === 0) {

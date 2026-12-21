@@ -126,11 +126,12 @@ export function FifoFlow({ tx, fifo, lots = [] }: {
     return true
   }
   const titleOf = (s: FlowSource) => {
+    if (s.sinLote) return 'Sin lote registrado'
     const logical = lotOf.get(s.lotId)
     const date = fmtDate(s.acquiredAt).date
     return logical ? `${opMetaOf({ operation_type: logical.origin.operation_type }).label} del ${date}` : `Lote adquirido el ${date}`
   }
-  const srcButtons = new Set(sources.filter(s => firstOf(s.lotId)).map(s => s.lotId))
+  const srcButtons = new Set(sources.filter(s => !s.sinLote && firstOf(s.lotId)).map(s => s.lotId))
   const dstButtons = new Set(dests.filter(d => d.lotIds.length > 0 && firstOf(d.lotIds[0])).map(d => d.key))
   const two = sources.length > 0 && dests.length > 0
   const card = (s: FlowSource) => <li key={s.lotId}><SourceCard s={s} title={titleOf(s)} button={srcButtons.has(s.lotId)} /></li>

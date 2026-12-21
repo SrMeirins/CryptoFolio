@@ -378,3 +378,33 @@ describe('DetailBody: operación valorada sin precio (#706)', () => {
     expect(render(detail())).not.toContain('Sin precio de mercado')
   })
 })
+
+describe('DetailBody: lotes insuficientes (#709)', () => {
+  const sinLote = { ...consumo, id: 'c2', lot_id: 'l2', quantity: 0.03, cost_eur: 0, gain_loss_eur: 900, sin_lote: true, origin: { id: 'v', operation_type: 'SELL', timestamp: '2026-01-15T10:30:00.000Z' } }
+
+  it('avisa de lo que falta y, con la opción prudente, de que computa con coste 0', () => {
+    expect(render(detail({ lotes_insuficientes: [{ asset: 'BBB', missing: 2, coste_cero: false, sin_computar: false }] }))).toMatch(/faltan <span[^>]*>2 BBB<\/span> en tu historial/)
+    expect(render(detail({ lotes_insuficientes: [{ asset: 'BBB', missing: 2, coste_cero: true, sin_computar: false }] }))).toContain('Esa parte se ha computado con coste 0.')
+    expect(render(detail())).not.toContain('Lotes insuficientes')
+  })
+
+  it('con la opción desactivada dice que esa parte no se ha computado, con enlace a Ajustes; en un traspaso no', () => {
+    const venta = render(detail({ lotes_insuficientes: [{ asset: 'BBB', missing: 2, coste_cero: false, sin_computar: true }] }))
+    expect(venta).toContain('Esa parte no se ha computado')
+    expect(venta).toMatch(/href="\/settings\?tab=fiscal"[^>]*>Ajustes, sección Fiscal</)
+    const traspaso = render(detail({ lotes_insuficientes: [{ asset: 'BBB', missing: 2, coste_cero: false, sin_computar: false }] }))
+    expect(traspaso).not.toContain('computado')
+  })
+
+  it('la parte sin lote no se presenta como una compra: sin fecha, sin botón a Vida del lote ni «FIFO global»', () => {
+    const html = render(detail({
+      fifo: { consumed: [sinLote], totals: { cost_eur: 0, proceeds_eur: 900, gain_loss_eur: 900 }, opened: [] },
+      fiscal: [{ consumption_id: 'c2', asset: 'BTC', quantity: 0.03, acquired_at: null, transmission_eur: 900, transmission_fees_eur: 0, acquisition_eur: 0, acquisition_fees_eur: 0, gain_loss_eur: 900 }],
+    }))
+    expect(html).toContain('Sin lote registrado')
+    expect(html).not.toContain('Lote adquirido el')
+    expect(html).not.toContain('Ver en Vida del lote')
+    expect(html).not.toContain('Repuesto por el FIFO global')
+    expect(html).not.toContain('Invalid')
+  })
+})

@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { FifoLot, FifoRunResult, FIFO_DUST_EPSILON, FIFO_SHORTFALL_EPSILON } from './constants';
+import { type EfectoDeficit, FifoLot, FifoRunResult, FIFO_DUST_EPSILON, FIFO_SHORTFALL_EPSILON } from './constants';
 import { getHistoricalPriceEur } from '../prices/binance';
 import { avisoMotor, EXCESO_COMISION_AVISO_EUR } from './comisionMayor';
 
@@ -85,6 +85,8 @@ export function tipoFiscal(gainLoss: number, sinComputo: SinComputo): 'GAIN' | '
  * `sinComputo` (#708) marca NO_COMPUTABLE la pérdida de cada lote en una
  * donación y todos los lotes en una pérdida sin justificar. Se decide por lote,
  * como GAIN y LOSS.
+ *
+ * Con la opción prudente (#709), el déficit no queda fuera: computa con coste 0.
  */
 export async function consumeLots(
   txId: string,
@@ -102,7 +104,8 @@ export async function consumeLots(
   if (inWallet <= 0) {
     result.errors.push(`Sin lotes abiertos para ${asset} en wallet ${walletId} (tx ${txId})`);
     if (quantityToConsume > FIFO_SHORTFALL_EPSILON) {
-      result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing: quantityToConsume });
+      const efecto = await computarDeficit(client, { txId, asset, walletId, missing: quantityToConsume, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
+      result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing: quantityToConsume, efecto });
     }
     return;
   }
@@ -169,7 +172,8 @@ export async function consumeLots(
       `Lotes insuficientes para ${asset} en wallet ${walletId} (tx ${txId}): ` +
       `faltan ${missing.toFixed(6)} de ${quantityToConsume.toFixed(6)} solicitados`
     );
-    result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing });
+    const efecto = await computarDeficit(client, { txId, asset, walletId, missing, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
+    result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing, efecto });
   }
 
   // Reubicación: la wallet tiene al menos lo consumido, así que siempre puede
@@ -181,6 +185,44 @@ export async function consumeLots(
   if (unmoved > FIFO_SHORTFALL_EPSILON) {
     result.errors.push(`Reubicación incompleta de ${asset} desde wallet ${walletId} (tx ${txId}): faltan ${unmoved.toFixed(6)}`);
   }
+}
+
+interface Deficit {
+  txId: string; asset: string; walletId: string; missing: number; requested: number;
+  totalProceedsEur: number; timestamp: Date; sinComputo: SinComputo;
+}
+
+/**
+ * Parte de una transmisión sin lotes (#709). Por defecto no computa y solo se
+ * anota. Con la opción prudente es ganancia entera: consume un lote propio de
+ * coste 0 (`por_deficit`), que nace cerrado y no cambia el saldo. Solo suma:
+ * sin nada cobrado no crea una línea a 0 y, con la comisión por encima de lo
+ * cobrado, tampoco una pérdida que no se puede justificar; en ese caso no falta
+ * ninguna ganancia y no tiene efecto fiscal.
+ */
+async function computarDeficit(client: PoolClient, d: Deficit, result: FifoRunResult): Promise<EfectoDeficit> {
+  if (d.sinComputo === 'todo' || d.totalProceedsEur < 0) return 'ninguno';
+  if (!result.deficitCosteCero || d.totalProceedsEur === 0) return 'sin_computar';
+  const proceeds = d.totalProceedsEur * (d.missing / d.requested);
+  const lote = await client.query(
+    `INSERT INTO fifo_lots (
+      asset, quantity_original, quantity_remaining,
+      cost_basis_eur, price_per_unit_eur, fee_eur,
+      open_transaction_id, opened_at, wallet_id, is_closed, closed_at, por_deficit
+    ) VALUES ($1, $2, 0, 0, 0, 0, $3, $4, $5, TRUE, NOW(), TRUE) RETURNING id`,
+    [d.asset, d.missing, d.txId, d.timestamp, d.walletId],
+  );
+  await client.query(
+    `INSERT INTO fifo_lot_consumptions (
+      lot_id, consuming_transaction_id,
+      quantity_consumed, cost_basis_consumed_eur,
+      proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
+    ) VALUES ($1, $2, $3, 0, $4, $6, 'GAIN', $5)`,
+    [lote.rows[0].id, d.txId, d.missing, proceeds, d.timestamp, proceeds],
+  );
+  result.totalGainEur += proceeds;
+  result.lotsConsumed++;
+  return 'coste_cero';
 }
 
 /**

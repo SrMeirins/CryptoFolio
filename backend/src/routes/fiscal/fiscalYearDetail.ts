@@ -10,6 +10,7 @@ import { endOfLocalYear, localDate, localYearMonth } from '../../modules/time/lo
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { OPS_BASE_GENERAL, OPS_RCM_AHORRO } from '../../modules/fiscal/clasificacionRentas';
 import { operacionesSinPrecioAnio } from '../../modules/fiscal/sinPrecioAnio';
+import { operacionesConDeficitAnio } from '../../modules/fiscal/deficitsAnio';
 
 const router = Router();
 
@@ -149,6 +150,7 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
 
   const umbral = await getUmbral721();
   const sinPrecio = await operacionesSinPrecioAnio(year, tz);
+  const deficits = await operacionesConDeficitAnio(year, tz);
 
   res.json({
     year,
@@ -176,6 +178,9 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     valorIncompleto:             preciosPendientes.length > 0,
     // Operaciones valoradas a 0 € por falta de precio (#706): cifras provisionales.
     operacionesSinPrecio:        sinPrecio.length,
+    // Con lotes insuficientes (#709): a la ganancia le falta esa parte, salvo las computadas con coste 0.
+    operacionesConDeficit:       deficits.length,
+    deficitsCosteCero:           deficits.filter(d => d.costeCero).length,
   });
 });
 
@@ -186,6 +191,15 @@ router.get('/:year/sin-precio', async (req: Request, res: Response) => {
   const year = parseYear(req.params.year);
   if (!year) return res.status(400).json({ error: 'Año inválido' });
   res.json(await operacionesSinPrecioAnio(year, tz));
+});
+
+// ── GET /api/fiscal/:year/deficits ─────────────────────────────────────────
+// Detalle del aviso de operaciones con lotes insuficientes (#709).
+router.get('/:year/deficits', async (req: Request, res: Response) => {
+  const tz = await getAppTimezone(db);
+  const year = parseYear(req.params.year);
+  if (!year) return res.status(400).json({ error: 'Año inválido' });
+  res.json((await operacionesConDeficitAnio(year, tz)).map(({ id, fecha, tipo, activos }) => ({ id, fecha, tipo, activos })));
 });
 
 // ── GET /api/fiscal/:year/events ───────────────────────────────────────────

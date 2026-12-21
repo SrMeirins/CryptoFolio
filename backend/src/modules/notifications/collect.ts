@@ -11,6 +11,7 @@ import { getLivePrice } from '../prices/liveFeed';
 import { avisosCopias } from '../backup/autoBackupNotices';
 import { listarAlertas } from '../alertas/alertasRepo';
 import { avisosAlertas } from '../alertas/avisos';
+import { avisosDeficit } from '../fifo/avisoDeficit';
 import { avisosRecordatorio } from '../importar/recordatorio';
 
 // Avisos del sistema (#447): se reúnen aquí y la ruta solo los filtra según las
@@ -24,6 +25,8 @@ export interface SystemNotification {
   count?: number;
   /** Un descarte solo se pierde si `count` sube respecto al del descarte (#659); sin esto, si cambia el contenido. */
   soloSube?: boolean;
+  /** Operación a la que lleva el aviso en Historial (#709). */
+  txId?: string;
 }
 
 export async function collectNotifications(): Promise<SystemNotification[]> {
@@ -107,6 +110,9 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
       count: noLotPriceRes.rows.length,
     });
   }
+
+  // 5. Operaciones con lotes insuficientes en el último recálculo (#709).
+  notifications.push(...await avisosDeficit());
 
   // Recordatorio del calendario fiscal (#309): a 30 días del próximo hito, información; a 7, aviso.
   // Sin la obligación del 721 (p. ej. si falla la valoración) el aviso no se pierde: se asume desconocida.

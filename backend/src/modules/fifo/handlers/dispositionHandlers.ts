@@ -126,7 +126,10 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
 // ── LOST ──────────────────────────────────────────────────────────────────
 // Sin «pérdida justificada», la pérdida no computa (#708, art. 33.5.a LIRPF).
 export async function processLost(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
+  const antes = result.shortfalls.length;
   await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.amount, 0, tx.timestamp, result, client, tx.perdida_justificada ? 'nada' : 'todo');
+  // Una pérdida sin lotes, aunque esté justificada, no deja ganancia sin declarar (#709).
+  for (const s of result.shortfalls.slice(antes)) s.efecto = 'ninguno';
 }
 
 // ── MARGIN_REPAY ──────────────────────────────────────────────────────────

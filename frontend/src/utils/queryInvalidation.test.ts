@@ -33,6 +33,14 @@ describe('invalidateTransactionQueries', () => {
     expect(invalidated()).toEqual(expect.arrayContaining(['rendimientos-sin-precio', 'pending-deposits']))
   })
 
+  it('invalida el aviso de lotes insuficientes en Fiscal y la campana (#709)', async () => {
+    const alta = fakeClient()
+    invalidateTransactionQueries(alta.client)
+    const recalculo = fakeClient()
+    await invalidateFifoResultQueries(recalculo.client)
+    for (const c of [alta, recalculo]) expect(c.invalidated()).toEqual(expect.arrayContaining(['fiscal-deficits', 'notifications']))
+  })
+
   it('includeImports añade la lista de importaciones', () => {
     const { client, invalidated } = fakeClient()
     invalidateTransactionQueries(client, { includeImports: true })

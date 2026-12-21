@@ -8,6 +8,7 @@ import { useSettingFeedback } from '../../hooks/useSettingFeedback'
 import { useToast } from '../../hooks/useToast'
 import { COMISION_RED_KEY, comisionRedCriterio, mensajeCambioComisionRed, type ComisionRedCriterio } from '../../utils/comisionRed'
 import { SettingsCard } from './SettingsCard'
+import { guardarYRecalcular, tituloFallo } from './guardarYRecalcular'
 import { SavedMark } from './SavedMark'
 import { failure } from '../../utils/queryFailure'
 
@@ -37,18 +38,14 @@ export function ComisionRedCard({ index = 0 }: { index?: number }) {
   async function aplicar(next: ComisionRedCriterio, previo: ComisionRedCriterio, undoable = true) {
     setPendiente(null)
     setAplicando(true)
-    try {
-      await portfolioApi.setConfig(COMISION_RED_KEY, next)
-      await portfolioApi.runFifo()
-      // Cambian lotes, ganancias, pérdidas y todo lo que depende de ellos.
-      await queryClient.invalidateQueries()
-      confirm(COMISION_RED_KEY, next === 'coste' ? 'Comisión de red sumada al coste; FIFO recalculado' : 'Comisión de red como transmisión; FIFO recalculado',
-        undoable ? () => void aplicar(previo, next, false) : undefined)
-    } catch (e) {
-      toast.fail('No se pudo cambiar el criterio', e)
-    } finally {
-      setAplicando(false)
+    const r = await guardarYRecalcular(queryClient, COMISION_RED_KEY, next)
+    setAplicando(false)
+    if (!r.ok) {
+      toast.fail(tituloFallo(r, 'No se pudo cambiar el criterio'), r.error)
+      return
     }
+    confirm(COMISION_RED_KEY, next === 'coste' ? 'Comisión de red sumada al coste; FIFO recalculado' : 'Comisión de red como transmisión; FIFO recalculado',
+      undoable ? () => void aplicar(previo, next, false) : undefined)
   }
 
   // Fallo de sus consultas (#498): se dice en la tarjeta, con Reintentar.

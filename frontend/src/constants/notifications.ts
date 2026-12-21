@@ -26,7 +26,9 @@ export const NOTIFICATION_ROUTES: Record<string, string> = {
 }
 
 /** Destino de un aviso por su id; las alertas disparadas (#519, «alerta-<id>») llevan a Ajustes › Alertas. */
-export function rutaAviso(id: string): string | undefined {
+export function rutaAviso(id: string, txId?: string): string | undefined {
+  // Una operación concreta (#709): su fila de Historial.
+  if (txId) return `/history?tx=${encodeURIComponent(txId)}`
   return NOTIFICATION_ROUTES[id] ?? (id.startsWith('alerta-') ? '/settings?tab=alertas' : undefined)
 }
 
@@ -42,6 +44,7 @@ export const NOTIFICATION_ACTIONS: Record<string, string> = {
   'pending-withdrawals': 'Ir a Historial',
   'crypto-deposits': 'Ir a Importar',
   'fiscal-calendar': 'Ir a Fiscal',
+  'lotes-insuficientes': 'Ver la más antigua en Historial',
   'import-stale-binance': 'Ir a Importar',
   'import-stale-bitvavo': 'Ir a Importar',
   'import-huecos': 'Ir a Importar',
@@ -71,7 +74,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: 'depositos', label: 'Depósitos', hint: 'Depósitos de cripto sin coste' },
   { key: 'wallets', label: 'Wallets', hint: 'Verificación de saldos en la blockchain' },
   { key: 'importar', label: 'Importar', hint: 'Exchanges sin importar, huecos y recordatorio de reimportar' },
-  { key: 'fiscal', label: 'Fiscal', hint: 'Plazos de la Renta y del Modelo 721' },
+  { key: 'fiscal', label: 'Fiscal', hint: 'Plazos de la Renta y del Modelo 721, y operaciones con lotes insuficientes' },
   { key: 'copias', label: 'Copias', hint: 'Copias automáticas fallidas o sin hacer' },
   { key: 'alertas', label: 'Alertas', hint: 'Alertas de precio y de cartera disparadas' },
 ] as const

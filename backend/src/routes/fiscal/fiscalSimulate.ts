@@ -64,7 +64,7 @@ router.post('/simulate-sale', async (req: Request, res: Response) => {
     ? await db.query(
         `SELECT DISTINCT fl.opened_at::date AS fecha
          FROM fifo_lots fl JOIN transactions t ON t.id = fl.open_transaction_id
-         WHERE fl.asset = $1
+         WHERE fl.asset = $1 AND NOT fl.por_deficit
            AND t.operation_type NOT IN ('TRANSFER_INTERNAL', 'WITHDRAW', 'DEPOSIT_CRYPTO', 'MARGIN_BORROW')
            AND fl.opened_at >= NOW() - INTERVAL '2 months'
          ORDER BY fecha DESC`,

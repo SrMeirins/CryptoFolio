@@ -58,7 +58,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   const [consumed, opened, origin, raw, chain, pareja] = await Promise.all([
     // De dónde salen sus unidades: lotes que consume esta operación.
     db.query(
-      `SELECT c.id, l.id AS lot_id, l.asset, l.opened_at, l.price_per_unit_eur,
+      `SELECT c.id, l.id AS lot_id, l.asset, l.opened_at, l.price_per_unit_eur, l.por_deficit,
          c.quantity_consumed, c.cost_basis_consumed_eur, c.proceeds_eur, c.gain_loss_eur,
          c.fiscal_event_type, c.consumed_at,
          o.id AS origin_id, o.operation_type AS origin_type, o.timestamp AS origin_timestamp,
@@ -78,7 +78,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
        FROM fifo_lots l JOIN wallets w ON w.id = l.wallet_id
        LEFT JOIN fifo_lots sl ON sl.id = l.origin_lot_id
        LEFT JOIN transactions o ON o.id = sl.open_transaction_id
-       WHERE l.open_transaction_id = $1
+       WHERE l.open_transaction_id = $1 AND NOT l.por_deficit
        ORDER BY l.created_at`, [id]),
     db.query(`SELECT id, filename, exchange, imported_at FROM csv_imports WHERE id = $1`, [tx.import_id]),
     // Filas del archivo que agrupa (p. ej. los fills parciales de una orden).
@@ -101,7 +101,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
 
   // Lotes que abre la operación y lotes que consume: su cadena y su lote lógico (#556).
   const lotIds = opened.rows.map(l => l.id as string);
-  const consumedLotIds = [...new Set(consumed.rows.map(c => c.lot_id as string))];
+  // La parte sin lote (#709) no tiene cadena ni vida: no hay compra detrás.
+  const consumedLotIds = [...new Set(consumed.rows.filter(c => !c.por_deficit).map(c => c.lot_id as string))];
 
   // Cadena real de cada lote (#556): de la compra que lo abrió a él, siguiendo
   // origin_lot_id por cada traslado o reubicación, con la profundidad acotada.
@@ -149,6 +150,11 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   // Activos que el último recálculo valoró sin precio de mercado (#706).
   const sinPrecio = (await db.query(
     `SELECT asset FROM fifo_sin_precio WHERE transaction_id = $1 ORDER BY asset`, [id])).rows.map(r => String(r.asset));
+  // Lotes insuficientes en el último recálculo (#709), por activo.
+  const deficits = (await db.query(
+    `SELECT asset, SUM(missing) AS missing, bool_and(efecto_fiscal = 'coste_cero') AS coste_cero,
+            bool_or(efecto_fiscal = 'sin_computar') AS sin_computar
+     FROM fifo_shortfalls WHERE transaction_id = $1 GROUP BY asset ORDER BY asset`, [id])).rows;
   // Lotes lógicos (#556): uno por compra original, con sus traspasos fundidos.
   const logicalLots = await getLogicalLots(db, chainIds);
   const usedTwins = new Set<string>();
@@ -183,6 +189,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
           opened_at: c.opened_at, quantity: num(c.quantity_consumed), cost_eur: num(c.cost_basis_consumed_eur),
           proceeds_eur: num(c.proceeds_eur), gain_loss_eur: num(c.gain_loss_eur), fiscal_event_type: c.fiscal_event_type,
           role,
+          // Parte sin lote computada con coste 0 (#709, opción prudente).
+          sin_lote: c.por_deficit === true,
           // Pago de comisión (#669): qué pasa con su valor, con la regla de Fiscal y el PDF.
           fee_payment: role === 'comision' ? feePaymentEffect(tx.operation_type, tx.asset, fee) : null,
           destination_name: role === 'reubicacion' ? relocatedTo : tx.destination_wallet_name ?? null,
@@ -230,10 +238,12 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     } : null,
     fiscal_years: [...years].sort(),
     sin_precio: sinPrecio,
+    lotes_insuficientes: deficits.map(d => ({ asset: String(d.asset), missing: Number(d.missing), coste_cero: d.coste_cero === true, sin_computar: d.sin_computar === true })),
     lots: logicalLots,
     fiscal: events.map(e => ({
       consumption_id: e.eventId, asset: e.activoTransmitido, quantity: e.cantidadTransmitida,
-      acquired_at: e.fechaAdquisicion,
+      // Sin fecha si es la parte sin lote (#709).
+      acquired_at: e.fechaAdquisicion || null,
       transmission_eur: e.valorTransmisionEur, transmission_fees_eur: e.gastosTransmisionEur,
       acquisition_eur: e.valorAdquisicionEur, acquisition_fees_eur: e.gastosAdquisicionEur,
       gain_loss_eur: e.gananciaPerdidaEur,

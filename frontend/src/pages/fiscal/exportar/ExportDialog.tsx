@@ -4,6 +4,8 @@ import { Download } from 'lucide-react'
 import { descargarFichero } from '../../../api/client'
 import { portfolioApi } from '../../../api/portfolio'
 import { buttonClasses, Dropdown, Modal, ModalBody, ModalFooter, ModalHeader, Notice, QueryError } from '../../../components/ui'
+import { fiscalYearQueries } from '../fiscalYearQueries'
+import { avisoExportDeficit } from '../deficits'
 import { cifrasProvisionales, textoProvisional } from '../../../components/recalculo/textoAvance'
 import { useRecalculo } from '../../../hooks/useRecalculo'
 import { useToast } from '../../../hooks/useToast'
@@ -27,6 +29,9 @@ export function ExportDialog({ year, onClose }: { year: number; onClose: () => v
   const [ejercicio, setEjercicio] = useState(year)
   const [elegidas, setElegidas] = useState<PrefsExport | null>(null)
   const prefs = elegidas ?? leerPrefs(configQ.data?.[EXPORT_PREFS_KEY])
+  // consulta de fondo (#498): sin ella no hay aviso, pero se puede exportar; Fiscal ya enseña su fallo.
+  const { data: resumen } = useQuery(fiscalYearQueries(ejercicio).summary)
+  const deficit = avisoExportDeficit(resumen?.operacionesConDeficit ?? 0, resumen?.deficitsCosteCero ?? 0, ejercicio)
   const [preparando, setPreparando] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -62,6 +67,8 @@ export function ExportDialog({ year, onClose }: { year: number; onClose: () => v
             options={(years.includes(ejercicio) ? years : [ejercicio, ...years]).map(y => ({ value: y, label: String(y) }))} />
         </div>
         <SeleccionExport prefs={prefs} onChange={setElegidas} />
+        {/* Lotes insuficientes (#709): avisa y no bloquea; el CSV y Renta WEB no lo llevan dentro. */}
+        {deficit && <Notice tipo="aviso" compact>{deficit}</Notice>}
         {/* Como las operaciones sin precio (#706): avisa y no bloquea (#713). */}
         {cifrasProvisionales(recalculo) && <Notice tipo="aviso" compact>{textoProvisional(recalculo)}</Notice>}
         {privacy && <Notice tipo="aviso" compact>Desactiva el modo privacidad para exportar: el fichero lleva todos los importes.</Notice>}

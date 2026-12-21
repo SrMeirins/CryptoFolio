@@ -19,7 +19,8 @@ const DISPOSAL_OPS = new Set(['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'FEE', 'FEE_NE
 // ── Salen de ────────────────────────────────────────────────────────────────
 
 /** De dónde viene un lote: su operación de origen y, si no es una compra, por qué está ahí. */
-export function lotOrigin(c: Pick<Consumed, 'origin'> & { lot?: Pick<Consumed['lot'], 'chain'> }): { label: string; note: string | null; via: 'traspaso' | 'reubicacion' | null } {
+export function lotOrigin(c: Pick<Consumed, 'origin' | 'sin_lote'> & { lot?: Pick<Consumed['lot'], 'chain'> }): { label: string; note: string | null; via: 'traspaso' | 'reubicacion' | null } {
+  if (c.sin_lote) return { label: 'Sin lote registrado', note: 'Faltan estas unidades en tu historial: se computan con coste 0.', via: null }
   const op = c.origin.operation_type
   const label = opMetaOf({ operation_type: op }).label
   // El último paso de la cadena dice cómo llegó el lote a su wallet (#556).

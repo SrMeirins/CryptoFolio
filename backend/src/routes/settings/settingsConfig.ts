@@ -10,9 +10,9 @@ import { autoBackupAvailability } from '../../modules/backup/autoBackup';
 import { listAutoBackups } from '../../modules/backup/autoBackupStore';
 import { DISMISSED_KEY } from '../../modules/notifications/preferences';
 import { DEFAULT_TIMEZONE, TIMEZONE_CONFIG_KEY, getTimezoneInfo, invalidateTimezoneCache, isValidTimeZone } from '../../modules/time/appTimezone';
-import { COMISION_RED_CRITERIOS, COMISION_RED_KEY } from '../../modules/fifo/constants';
+import { COMISION_RED_CRITERIOS, COMISION_RED_KEY, DEFICIT_COSTE_CERO_KEY } from '../../modules/fifo/constants';
 import { COMISION_PLAN_KEY } from '../../modules/fiscal/planRepo';
-import { RECALCULO_PENDIENTE_KEY } from '../../modules/fifo/recalculoPendiente';
+import { marcarRecalculoPendiente, RECALCULO_PENDIENTE_KEY } from '../../modules/fifo/recalculoPendiente';
 import { EXPORT_PREFS_KEY, FORMATOS_EXPORT, SECCIONES } from '../../modules/fiscal/export/datosExport';
 
 const router = Router();
@@ -42,6 +42,8 @@ const restrictedValues: Record<string, z.ZodType<string>> = {
   ...preferenceSchemas,
   // Comisión de red en traspasos a wallets propias (#532).
   [COMISION_RED_KEY]: z.enum(COMISION_RED_CRITERIOS, { error: `${COMISION_RED_KEY} debe ser transmision o coste` }),
+  // Opción prudente (#709): la parte sin lote computa con coste 0.
+  [DEFICIT_COSTE_CERO_KEY]: z.enum(['true', 'false'], { error: `${DEFICIT_COSTE_CERO_KEY} debe ser true o false` }),
   // Comisión estimada del plan de ventas (#546): porcentaje de 0 a 10 con hasta 3 decimales.
   // Preferencias de exportación (#547): JSON con el formato y las secciones.
   [EXPORT_PREFS_KEY]: z.string().refine(v => {
@@ -52,6 +54,22 @@ const restrictedValues: Record<string, z.ZodType<string>> = {
   [COMISION_PLAN_KEY]: z.string().regex(/^\d{1,2}(\.\d{1,3})?$/, `${COMISION_PLAN_KEY}: porcentaje con punto decimal`)
     .refine(v => Number(v) <= 10, `${COMISION_PLAN_KEY} va de 0 a 10`),
 };
+
+// Opciones que cambian las cifras del FIFO (#709), con su valor por defecto:
+// cambiarlas deja el recálculo pendiente hasta que el motor termine.
+const OPCIONES_FIFO: Record<string, string> = { [COMISION_RED_KEY]: 'transmision', [DEFICIT_COSTE_CERO_KEY]: 'false' };
+
+const GUARDAR = `INSERT INTO app_config (key, value) VALUES ($1, $2)
+                 ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`;
+
+/** Guarda una opción del FIFO y, si cambia, marca el recálculo como pendiente en la misma transacción. */
+async function guardarOpcionFifo(key: string, value: string): Promise<void> {
+  await db.transaction(async client => {
+    const previa = await client.query('SELECT value FROM app_config WHERE key = $1 FOR UPDATE', [key]);
+    await client.query(GUARDAR, [key, value]);
+    if ((previa.rows[0]?.value ?? OPCIONES_FIFO[key]) !== value) await marcarRecalculoPendiente(client);
+  });
+}
 
 // ── GET /api/settings/config ───────────────────────────────────────────────
 router.get('/config', async (_req: Request, res: Response) => {
@@ -76,12 +94,10 @@ router.put('/config', async (req: Request, res: Response) => {
   }
   if (key === TIMEZONE_CONFIG_KEY && value === '') {
     await db.query('DELETE FROM app_config WHERE key = $1', [key]);
+  } else if (Object.hasOwn(OPCIONES_FIFO, key)) {
+    await guardarOpcionFifo(key, String(value));
   } else {
-    await db.query(
-      `INSERT INTO app_config (key, value) VALUES ($1, $2)
-       ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = NOW()`,
-      [key, String(value)]
-    );
+    await db.query(GUARDAR, [key, String(value)]);
   }
   if (key === TIMEZONE_CONFIG_KEY) invalidateTimezoneCache();
   res.json({ success: true });

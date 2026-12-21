@@ -39,7 +39,7 @@ export const VALUATION_CTES = `
       SUM(price_per_unit_eur * quantity_original - fee_eur) AS value_eur,
       SUM(fee_eur) AS fee_eur,
       SUM(quantity_original) AS qty
-    FROM fifo_lots GROUP BY open_transaction_id, asset
+    FROM fifo_lots WHERE NOT por_deficit GROUP BY open_transaction_id, asset
   ),
   val_cons AS (
     SELECT c.consuming_transaction_id AS tx_id, l.asset,

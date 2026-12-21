@@ -9,6 +9,8 @@ import { ejecutarMotor } from './engine';
 
 export interface ConsumoSimulado {
   loteAbiertoEn: string
+  /** Parte sin lote computada con coste 0 (#709): no hay compra detrás y su fecha es la de la operación. */
+  sinLote: boolean
   cantidad: number
   costeEur: number
   ingresosEur: number
@@ -119,7 +121,7 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
 /** Lo que ha generado la operación `id` en esta ejecución del motor. */
 async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<ReturnType<typeof ejecutarMotor>>): Promise<EfectoSimulado> {
   const consumos = await client.query(
-    `SELECT fl.opened_at, c.quantity_consumed, c.cost_basis_consumed_eur, c.proceeds_eur,
+    `SELECT fl.opened_at, fl.por_deficit, c.quantity_consumed, c.cost_basis_consumed_eur, c.proceeds_eur,
             c.gain_loss_eur, c.fiscal_event_type
      FROM fifo_lot_consumptions c JOIN fifo_lots fl ON fl.id = c.lot_id
      WHERE c.consuming_transaction_id = $1
@@ -128,11 +130,12 @@ async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<Ret
   );
   const lotes = await client.query(
     `SELECT asset, quantity_original, cost_basis_eur, price_per_unit_eur
-     FROM fifo_lots WHERE open_transaction_id = $1`,
+     FROM fifo_lots WHERE open_transaction_id = $1 AND NOT por_deficit`,
     [id],
   );
   const lista: ConsumoSimulado[] = consumos.rows.map(r => ({
     loteAbiertoEn: new Date(r.opened_at as string).toISOString(),
+    sinLote: r.por_deficit === true,
     cantidad: Number(r.quantity_consumed),
     costeEur: Number(r.cost_basis_consumed_eur),
     ingresosEur: Number(r.proceeds_eur),
