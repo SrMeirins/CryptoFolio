@@ -86,6 +86,25 @@ describe('Fiscal con operaciones valoradas sin precio (#706)', () => {
     expect(res.headers['content-type']).toContain('application/pdf');
   });
 
+  it('con un recálculo pendiente se exporta igual y el PDF recibe el aviso (#713)', async () => {
+    await runFifoEngine();
+    const pdf = await import('../../modules/fiscal/export/pdfExport');
+    const { marcarRecalculoPendiente } = await import('../../modules/fifo/recalculoPendiente');
+    const escribir = vi.spyOn(pdf, 'writePdfExport');
+    const exportar = (format: string) => request(app).get(`/api/fiscal/2024/export?format=${format}`).buffer(true);
+    try {
+      expect((await exportar('pdf')).status).toBe(200);
+      expect(escribir.mock.calls[0][1].recalculo).toBeUndefined();
+      await marcarRecalculoPendiente(pool);
+      expect((await exportar('pdf')).status).toBe(200);
+      expect(escribir.mock.calls[1][1].recalculo).toBe('fallido');
+      for (const f of ['csv', 'rentaweb', 'excel']) expect((await exportar(f)).status).toBe(200);
+    } finally {
+      escribir.mockRestore();
+      await runFifoEngine();
+    }
+  });
+
   it('con todos los precios disponibles el recuento es 0', async () => {
     await runFifoEngine();
     expect((await request(app).get('/api/fiscal/2024/summary')).body.operacionesSinPrecio).toBe(0);

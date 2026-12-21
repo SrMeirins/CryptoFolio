@@ -11,11 +11,11 @@ describe('errorGuardado (#551)', () => {
   it('un fallo del servidor (500) se puede reintentar', () => {
     expect(errorGuardado(new ApiError(500, 'Internal Server Error', {}), true)).toMatchObject({ reintentable: true, titulo: 'No se han guardado los cambios' })
   })
-  it('sin conexión no se sabe si se guardó, pero se puede reintentar sin duplicarla (#713)', () => {
+  it('sin conexión no se sabe si se guardó, y remite a Historial sin prometer que no se duplica (#713)', () => {
     const r = errorGuardado(new TypeError('Failed to fetch'), false)
     expect(r.reintentable).toBe(true)
-    expect(r.detalle).toBe('No se sabe si se guardó la operación. Puedes reintentarlo: no se duplicará.')
-    expect(errorGuardado(new Error('Tiempo de espera agotado (30s)'), true).detalle).toContain('no se aplicarán dos veces')
+    expect(r.detalle).toBe('No se sabe si se guardó la operación. Revisa Historial y, si no aparece, puedes reintentarlo.')
+    expect(errorGuardado(new Error('Tiempo de espera agotado (30s)'), true).detalle).toBe('No se sabe si se guardaron los cambios. Revisa Historial y, si no aparecen, puedes reintentarlo.')
   })
   it('al editar una que ya no existe lo dice', () => {
     expect(errorGuardado(new ApiError(404, 'Transacción no encontrada', {}), true).detalle).toContain('ya no existe')

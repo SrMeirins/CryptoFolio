@@ -75,6 +75,14 @@ export function avisoSinPrecioPdf(n: number | undefined): string | null {
     + 'Puedes verlas en CryptoFolio, en Fiscal, y volver a calcular cuando haya precio o indicarlo en cada operación.';
 }
 
+/** Aviso de la primera página (#713) si los lotes aún no corresponden a los datos; null si están al día. */
+export function avisoRecalculoPdf(estado: DatosExport['recalculo']): string | null {
+  if (!estado) return null;
+  return estado === 'en-curso'
+    ? 'Aviso: había un recálculo en curso al generar este informe, así que sus cifras no son definitivas. Vuelve a exportarlo cuando termine.'
+    : 'Aviso: el último recálculo no se completó, así que las cifras de este informe no son definitivas. Pulsa «Recalcular las cifras» en CryptoFolio y vuelve a exportarlo.';
+}
+
 export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generado: string): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: M, bufferPages: true, info: { Title: `Informe fiscal ${d.year}`, Creator: 'CryptoFolio' } });
   const trozos: Buffer[] = [];
@@ -148,9 +156,9 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     .text(`Ganancias y pérdidas patrimoniales y rendimientos de criptomonedas. Generado el ${generado}. Método FIFO.`, M, y, { width: W });
   y += 22;
 
-  // Operaciones sin precio (#706): aviso destacado antes de cualquier cifra.
-  const aviso = avisoSinPrecioPdf(d.sinPrecio);
-  if (aviso) {
+  // Recálculo pendiente (#713) y operaciones sin precio (#706): avisos destacados antes de cualquier cifra.
+  for (const aviso of [avisoRecalculoPdf(d.recalculo), avisoSinPrecioPdf(d.sinPrecio)]) {
+    if (!aviso) continue;
     doc.font('Helvetica-Bold').fontSize(9);
     const alto = doc.heightOfString(aviso, { width: W - 16 }) + 12;
     doc.rect(M, y, W, alto).lineWidth(0.8).fillAndStroke(C_AVISO_FONDO, C_AVISO);

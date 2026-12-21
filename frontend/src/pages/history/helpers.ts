@@ -205,3 +205,6 @@ export function parDeActivos(tx: Pick<Transaction, 'operation_type' | 'asset' | 
   const group = opMetaOf(tx).group
   return group === 'buy' || group === 'sell' ? `${tx.asset} por ${tx.cost_asset}` : null
 }
+
+/** El servidor rechaza el borrado mientras se recalcula (#713). */
+export const ESPERA_BORRADO = 'Podrás borrar cuando termine el recálculo'

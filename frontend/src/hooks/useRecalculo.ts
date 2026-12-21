@@ -45,6 +45,8 @@ export function useRecalculo() {
     // Sin respuesta tampoco se sabe si las cifras valen: ni ceros ni vacíos.
     ocultar: data?.estado !== 'ok',
     error: data === undefined && isError ? error : null,
+    /** La última consulta falló: `estado` puede estar anticuado. */
+    sinRespuesta: isError,
     reintentar: () => void refetch(),
   }
 }

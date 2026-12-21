@@ -33,6 +33,7 @@ import { badgeClasses, cardClasses, EmptyState, QueryError, Skeleton, PageHeader
 import { navIcon } from '../constants/navigation'
 import { useRecalculo } from '../hooks/useRecalculo'
 import { CifrasOcultas } from '../components/recalculo/RecalculoViews'
+import { cifrasProvisionales } from '../components/recalculo/textoAvance'
 import { FirstUseEmpty } from '../components/FirstUseEmpty'
 import { useHasTransactions } from '../hooks/useHasTransactions'
 import { PieMetodologia, type TemaMetodo } from '../components/metodologia'
@@ -225,11 +226,13 @@ export function Fiscal() {
   const hasError = eventsError || breakdownError || monthlyError || summaryError || modelo721Error
 
   const retryFiscal = () => { void queryClient.refetchQueries({ predicate: q => String(q.queryKey[0]).startsWith('fiscal-') }) }
-  // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos.
+  // Los lotes aún no corresponden a los datos (#712): ni ceros ni vacíos. Exportar
+  // sigue disponible y avisa de que las cifras no son definitivas (#713).
   if (recalculo.ocultar) {
     return (
       <div className="p-6 space-y-6 max-w-[1920px] mx-auto">
-        <PageHeader icon={navIcon('/fiscal')} title="Fiscal" />
+        <PageHeader icon={navIcon('/fiscal')} title="Fiscal"
+          actions={cifrasProvisionales(recalculo.estado) && activeYear ? <BotonExportar year={activeYear} /> : undefined} />
         <CifrasOcultas recalculo={recalculo} />
       </div>
     )

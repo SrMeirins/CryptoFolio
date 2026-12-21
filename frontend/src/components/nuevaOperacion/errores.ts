@@ -12,8 +12,9 @@ export interface ErrorGuardado {
 
 /**
  * Sin respuesta del servidor (corte, tiempo agotado) no se sabe si se guardó,
- * pero reintentar es seguro (#713): el alta lleva su clave de idempotencia y una
- * edición repetida deja lo mismo.
+ * y se dice que se mire Historial antes de reintentar (#713): la clave de
+ * idempotencia evita el duplicado, pero vive en la memoria del servidor y se
+ * pierde si el corte fue un reinicio, así que el mensaje no lo promete.
  */
 export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   const que = editando ? 'los cambios' : 'la operación'
@@ -27,5 +28,5 @@ export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   if (e instanceof ApiError) {
     return { titulo: noGuardado, detalle: 'El servidor tuvo un problema. No se ha guardado nada: puedes reintentarlo.', reintentable: true }
   }
-  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Puedes reintentarlo: no se ${editando ? 'aplicarán dos veces' : 'duplicará'}.`, reintentable: true }
+  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial y, si no ${editando ? 'aparecen' : 'aparece'}, puedes reintentarlo.`, reintentable: true }
 }

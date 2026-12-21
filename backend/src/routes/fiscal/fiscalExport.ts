@@ -9,6 +9,7 @@ import { writeCsvGeneral } from '../../modules/fiscal/export/csvExport';
 import { writeRentaWebCsv } from '../../modules/fiscal/export/rentaWebExport';
 import { writeExcelExport } from '../../modules/fiscal/export/excelExport';
 import { writePdfExport } from '../../modules/fiscal/export/pdfExport';
+import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { operacionesSinPrecioAnio } from '../../modules/fiscal/sinPrecioAnio';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { getAppTimezone } from '../../modules/time/appTimezone';
@@ -34,6 +35,8 @@ router.get('/:year/export', async (req: Request, res: Response) => {
   const q = querySchema.safeParse(req.query);
   if (!q.success) return res.status(400).json({ error: 'Formato o secciones no válidos. Formatos: csv, rentaweb, excel, pdf' });
   try {
+    // Antes y después de leer: si cambia entre medias, las cifras tampoco son definitivas (#713).
+    const antes = await estadoRecalculo();
     const [{ fiscalEvents, rendimientos }, anios, tipos, tz] = await Promise.all([
       getEventosAnio(year), cargarAniosFiscales(year), escalaDe(db, year), getAppTimezone(db),
     ]);
@@ -41,6 +44,9 @@ router.get('/:year/export', async (req: Request, res: Response) => {
     const { format, secciones } = q.data;
     // Sin bloquear la exportación (#706): el PDF avisa de las operaciones sin precio.
     if (format === 'pdf') datos.sinPrecio = (await operacionesSinPrecioAnio(year, tz)).length;
+    const despues = await estadoRecalculo();
+    if (despues.estado !== 'ok') datos.recalculo = despues.estado;
+    else if (antes.estado !== 'ok') datos.recalculo = antes.estado;
     if (format === 'csv') writeCsvGeneral(res, datos);
     else if (format === 'rentaweb') writeRentaWebCsv(res, datos);
     else if (format === 'excel') await writeExcelExport(res, datos, secciones);

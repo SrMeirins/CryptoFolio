@@ -54,7 +54,7 @@ export function useHistoryData(queryParams: Record<string, string>, offset: numb
       invalidateTransactionQueries(queryClient)
       // El FIFO se recalcula en segundo plano (#713): el aviso global sigue el avance.
       recalculoProgramado(queryClient)
-      toast.success('Operación borrada', 'Recalculando las cifras.')
+      toast.success('Operación borrada')
       return true
     } catch (e) {
       toast.fail('No se pudo borrar la operación', e)
@@ -71,7 +71,7 @@ export function useHistoryData(queryParams: Record<string, string>, offset: numb
       await portfolioApi.restoreTransaction(id)
       invalidateTransactionQueries(queryClient)
       recalculoProgramado(queryClient)
-      toast.success('Valores importados restaurados', 'Recalculando las cifras.')
+      toast.success('Valores importados restaurados')
       return true
     } catch (e) {
       toast.fail('No se pudieron restaurar los valores importados', e)

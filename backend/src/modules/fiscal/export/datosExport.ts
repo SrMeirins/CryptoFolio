@@ -121,6 +121,8 @@ export interface DatosExport {
   lotesNoComputables: LoteExport[];
   /** Operaciones del ejercicio valoradas a 0 € por falta de precio (#706); el PDF lo avisa en la primera página. */
   sinPrecio?: number;
+  /** Con un recálculo en curso o fallido (#713) las cifras no son definitivas; el PDF lo avisa en la primera página. */
+  recalculo?: 'en-curso' | 'fallido';
 }
 
 export function construirExport(e: {

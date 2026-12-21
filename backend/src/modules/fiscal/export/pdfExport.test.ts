@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import PDFDocument from 'pdfkit';
 import { inflateSync } from 'zlib';
-import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
+import { anchoCelda, avisoRecalculoPdf, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
 import { construirExport } from './datosExport';
 import { csvGeneral } from './csvExport';
 import type { EventoFiscal, Rendimiento } from '../eventosAnio';
@@ -88,6 +88,20 @@ describe('pdfExport', () => {
     const sin = textoPaginas(await pdfBuffer(d, ['resumen', 'operaciones'], '13/11/2026'));
     expect(sin.some(t => t.includes('valorado a 0'))).toBe(false);
   });
+
+  it('avisa en la primera página de un recálculo en curso o fallido, junto al de precios (#713)', async () => {
+    expect(avisoRecalculoPdf(undefined)).toBeNull();
+    expect(avisoRecalculoPdf('en-curso')).toMatch(/recálculo en curso.*no son definitivas/);
+    expect(avisoRecalculoPdf('fallido')).toMatch(/no se completó.*no son definitivas/);
+    const d = construirExport({ year: 2025, eventos: Array.from({ length: 60 }, (_, i) => ev(i)), rendimientos: [], anios: [{ year: 2025, netoGP: 3000, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const con = textoPaginas(await pdfBuffer({ ...d, recalculo: 'fallido', sinPrecio: 3 }, ['resumen', 'operaciones'], '13/11/2026'));
+    expect(con[0]).toContain('no son definitivas');
+    expect(con[0]).toContain('3 operaciones se han valorado a 0');
+    expect(con.slice(1).some(t => t.includes('no son definitivas'))).toBe(false);
+    const sin = textoPaginas(await pdfBuffer(d, ['resumen', 'operaciones'], '13/11/2026'));
+    expect(sin.some(t => t.includes('no son definitivas'))).toBe(false);
+  });
+
   it('un rendimiento sin precio sale como «Sin precio», no a 0 €, y no suma (#707)', async () => {
     const rend = (p: Partial<Rendimiento>): Rendimiento => ({
       fecha: '2025-05-01', fechaHora: '2025-05-01T00:00:00Z', tipo: 'Staking', activo: 'BBB', cantidad: 2, valorEur: 30, wallet: 'Uno',
