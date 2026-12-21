@@ -54,6 +54,9 @@ export class BackendManager {
     this.process = utilityProcess.fork(entry, [], {
       env: {
         ...process.env,
+        // El backend hereda la zona del sistema; las fechas de negocio usan
+        // APP_TIMEZONE, así que el proceso va en UTC (#728).
+        TZ: 'UTC',
         DATABASE_URL: this.databaseUrl,
         BACKEND_PORT: String(this.port),
         NODE_ENV: 'production',

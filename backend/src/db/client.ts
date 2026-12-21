@@ -1,4 +1,10 @@
-import { Pool, PoolClient, QueryResultRow } from 'pg';
+import { Pool, PoolClient, QueryResultRow, types } from 'pg';
+
+// Las columnas DATE se leen como la cadena 'YYYY-MM-DD' (#728). Por defecto
+// node-postgres las convierte en un Date a medianoche local: con una zona como
+// Europe/Madrid, 2024-03-10 pasaba a 2024-03-09T23:00Z y toISOString() daba el
+// día anterior.
+types.setTypeParser(types.builtins.DATE, (v: string) => v);
 
 if (!process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL no está definida en las variables de entorno');
