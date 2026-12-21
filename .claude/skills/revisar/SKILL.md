@@ -32,6 +32,7 @@ Especificación: `docs/desarrollo/flujo-backlog.md`, sección «Fila de revisió
 
 ### seguridad: seguridad y privacidad
 
+- Solo si el diff toca rutas, entradas, autenticación, datos personales o dependencias. Si no, devuelve «No aplica: sin superficie de seguridad» y termina.
 - Skill `security-review` sobre la rama.
 - Además: validación con esquema en cada límite nuevo, consultas parametrizadas, permisos por endpoint, datos personales o financieros en logs, errores o respuestas, y secretos en el diff (`git diff origin/main...HEAD | grep -nE 'password=|api_key=|secret=|token=|BEGIN.*PRIVATE KEY|@gmail|/home/'`).
 

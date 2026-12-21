@@ -28,7 +28,7 @@ Hay hueco si hay menos de dos implementadores activos y menos de dos PR en borra
 
 Si dudas de una dependencia, pregunta al autor con el mecanismo interactivo antes de lanzarla.
 
-**Modelo del worker:** `claude-sonnet-5-5`. Usa `claude-opus-5-5` si la issue tiene la etiqueta `area/fiscal` o `area/fifo`, o si su cuerpo prevé una migración.
+**Modelo del worker:** `claude-sonnet-5-5`. Usa `claude-opus-5-5` solo si su cuerpo prevé una migración o si cambia el cálculo FIFO o fiscal; las etiquetas `area/fiscal` o `area/fifo` no bastan si solo cambian textos o interfaz. Para tareas mecánicas (rebase sin conflictos, ejecutar la e2e o una suite, comprobaciones con Playwright en la demo) usa `claude-haiku-5-5`, como worker o como subagente.
 
 ## 3. Lanzar
 
@@ -53,7 +53,7 @@ Si `worker-start` falla, no lo repitas: sigue lo que imprime y `references/recov
 - **Pregunta del worker:** respóndela con `ORCA orchestration reply` solo si la respuesta sale de la issue o de la especificación. Si no, pregunta al autor.
 - **Primer `worker_done` del implementador («lista para la fila de revisión»):** lanza la fila (sección 4 bis). Si ya hay otra fila en curso, encola esta: solo una fila a la vez.
 - **`worker_done` de un revisor:** guarda sus hallazgos. Cuando hayan terminado todos los roles de la fila, envía al implementador un único mensaje con todos, agrupados por rol, con `ORCA orchestration send --to dispatch:<id del implementador>`, y lanza la siguiente fila encolada.
-- **Segundo `worker_done` del implementador:** comprueba que el cuerpo de la PR tiene la sección «Revisiones» con los cuatro roles (o «No aplica» en diseño) y la e2e completa (`gh pr view <N> --json body`); si falta, devuélvesela con `send`. Si corrigió un hallazgo crítico o alto, relanza solo ese rol y reenvíale el resultado. Después anota la PR y su resumen. El implementador sigue abierto hasta el merge, para recibir los cambios que pida el autor. Si no hay ninguna revisión del autor en curso, prepara esta.
+- **Segundo `worker_done` del implementador:** comprueba que el cuerpo de la PR tiene la sección «Revisiones» con los cuatro roles (o «No aplica» en seguridad o diseño) y la e2e completa (`gh pr view <N> --json body`); si falta, devuélvesela con `send`. Si corrigió un hallazgo crítico o alto, relanza solo ese rol y reenvíale el resultado. Después anota la PR y su resumen. El implementador sigue abierto hasta el merge, para recibir los cambios que pida el autor. Si no hay ninguna revisión del autor en curso, prepara esta.
 - **Escalado o fallo:** sigue la guía de Orca y avisa al autor con el motivo.
 
 ## 4 bis. Lanzar la fila de revisión
@@ -73,7 +73,7 @@ Lanza todos los roles desde un único comando de shell:
 ORCA orchestration worker-start --environment local --spec-file <spec-N-rol.md> --task-title "Revisión #<N> <rol>" --worktree branch:<rama de la PR> --agent claude --model <modelo>
 ```
 
-**Modelo del revisor:** `logica` con `claude-opus-5-5` si la issue tiene `area/fiscal` o `area/fifo`, o trae migración, y `claude-sonnet-5-5` si no; `seguridad` con `claude-opus-5-5` si trae migración, y `claude-sonnet-5-5` si no; `qa` y `diseno` con `claude-sonnet-5-5`.
+**Modelo del revisor:** `logica` con `claude-opus-5-5` si trae migración o cambia el cálculo FIFO o fiscal, y `claude-sonnet-5-5` si no; `seguridad` con `claude-sonnet-5-5`; `qa` y `diseno` con `claude-haiku-5-5`. Lanza `seguridad` solo si el diff toca rutas, entradas, autenticación, datos personales o dependencias, y `diseno` solo si toca `frontend/src/`; si no, anota «No aplica» sin lanzar el worker.
 
 Los revisores se cierran solos al terminar. Si alguno queda en la lista de workers, libéralo con `worker-release`; su worktree es el del implementador y no se quita.
 
