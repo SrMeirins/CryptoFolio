@@ -265,6 +265,16 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
     expect(h).not.toContain('no cuadra')
   })
 
+  it('cálculo fiscal de una donación con pérdida: el resultado lleva «no computa» y una nota (#708)', () => {
+    const donacion = makeTx({ operation_type: 'GIFT_SENT', asset: 'AAA', amount: '0.5', amount_net: '0.5', wallet_name: 'Bitvavo', account: 'Bitvavo' })
+    const nc = { ...fila, transmission_eur: 300, transmission_fees_eur: 0, acquisition_eur: 600, acquisition_fees_eur: 0, gain_loss_eur: -300, no_computable: true }
+    const h = render(detail({ transaction: donacion, fiscal: [nc], fiscal_years: [2026],
+      fifo: { consumed: [{ ...consumo, asset: 'AAA', quantity: 0.5, gain_loss_eur: -300, fiscal_event_type: 'NO_COMPUTABLE' }], totals: { cost_eur: 600, proceeds_eur: 300, gain_loss_eur: -300 }, opened: [] } }))
+      .replace(/\u00a0/g, ' ')
+    expect(h).toMatch(/-300,00 €<\/span> no computa/)
+    expect(h).toContain('que en Fiscal no resta')
+  })
+
   it('el diagrama es una figura con su alternativa en texto y botones en orden de lectura', () => {
     const h = html()
     expect(h).toMatch(/<figure[^>]*><figcaption[^>]*>Salen 0,5 AAA de 1 lote, vendidos\.<\/figcaption>/)

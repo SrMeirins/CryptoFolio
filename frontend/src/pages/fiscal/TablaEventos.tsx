@@ -155,6 +155,9 @@ export function TablaEventos({ events, summary, initialFilters }: {
                 sub: `${formatNumber(resumen.nDiferidas, 0)} ${resumen.nDiferidas === 1 ? 'operación' : 'operaciones'}`,
                 tone: resumen.nDiferidas > 0 ? 'warning' : undefined,
                 ...(resumen.nDiferidas > 0 && { onSelect: () => patch({ onlyRecompra: !filtersState.onlyRecompra }), destination: 'la tabla' }) },
+              // Pérdidas que no restan (#708): solo si las hay; filtran las operaciones con aviso.
+              ...(resumen.noComputable < -0.005 ? [{ key: 'noComputable', label: 'No computable', value: resumen.noComputable, format: formatEurSigned,
+                sub: 'No resta del neto', onSelect: () => patch({ onlyWarnings: !filtersState.onlyWarnings }), destination: 'la tabla' }] : []),
             ]} />
             <p className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-fg-subtle">
               {/* Qué no está aquí y por qué (#543): solo se declaran las transmisiones. */}

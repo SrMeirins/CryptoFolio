@@ -55,6 +55,16 @@ export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | 
 }
 
 /**
+ * Nota bajo Operaciones y Lotes FIFO si hay pérdidas no computables (#708);
+ * null si no hay.
+ */
+export function notaNoComputable(d: Pick<DatosExport, 'resumen'>): string | null {
+  if (!d.resumen.operacionesNoComputables) return null;
+  return `Pérdidas no computables: ${eur(d.resumen.noComputable)}. Son las de donaciones y las de pérdidas sin justificar `
+    + '(art. 33.5 LIRPF): van en esta tabla aparte, con su resultado, y no restan del neto, la compensación ni la cuota.';
+}
+
+/**
  * Aviso de la primera página (#706) si hay operaciones valoradas a 0 € por
  * falta de precio de mercado; null si no hay ninguna.
  */
@@ -117,6 +127,17 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     }
     y += 8;
   };
+  const nota = (texto: string | null) => {
+    if (!texto) return;
+    espacio(ROW * 2);
+    doc.font('Helvetica').fontSize(7.5).fillColor(C_MUTED).text(texto, M, y, { width: W });
+    y = doc.y + 8;
+  };
+  const subtitulo = (t: string) => {
+    espacio(20 + (ROW + 2) + ROW * 2);
+    doc.font('Helvetica-Bold').fontSize(9.5).fillColor(C_TEXT).text(t, M, y, { width: W });
+    y += 16;
+  };
   const imp = (n: number): Celda => ({ texto: eur(n), color: n < 0 ? C_NEG : n > 0 ? C_POS : C_TEXT });
   const r = d.resumen;
 
@@ -144,6 +165,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
         [{ texto: 'Ganancias patrimoniales' }, imp(r.ganancias)],
         [{ texto: 'Pérdidas patrimoniales' }, imp(r.perdidas)],
         [{ texto: 'Neto de ganancias y pérdidas', negrita: true }, { ...imp(r.neto), negrita: true }],
+        ...(r.noComputable ? [[{ texto: 'Pérdidas no computables (no restan)' }, imp(r.noComputable)]] : []),
         [{ texto: 'Rendimientos del capital mobiliario (base del ahorro)' }, imp(r.rendimientosAhorro)],
         [{ texto: 'Rentas de la base general (informativo)' }, imp(r.rendimientosGeneral)],
         [{ texto: 'Pérdidas de años anteriores compensadas' }, imp(r.compensado)],
@@ -161,20 +183,22 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     } else if (s === 'activos') {
       tabla([
         { titulo: 'Activo', ancho: 1.2 }, { titulo: 'Operaciones', ancho: 1, alin: 'right' }, { titulo: 'Ganancias', ancho: 1.4, alin: 'right' },
-        { titulo: 'Pérdidas', ancho: 1.4, alin: 'right' }, { titulo: 'Neto', ancho: 1.4, alin: 'right' },
-      ], d.activos.map(a => [{ texto: a.activo }, { texto: String(a.operaciones) }, imp(a.ganancias), imp(a.perdidas), imp(a.neto)]),
-      [{ texto: 'Total' }, { texto: String(r.operaciones) }, imp(r.ganancias), imp(r.perdidas), imp(r.neto)]);
+        { titulo: 'Pérdidas', ancho: 1.4, alin: 'right' }, { titulo: 'Neto', ancho: 1.4, alin: 'right' }, { titulo: 'No computable', ancho: 1.4, alin: 'right' },
+      ], d.activos.map(a => [{ texto: a.activo }, { texto: String(a.operaciones) }, imp(a.ganancias), imp(a.perdidas), imp(a.neto), imp(a.noComputable)]),
+      [{ texto: 'Total' }, { texto: String(r.operaciones) }, imp(r.ganancias), imp(r.perdidas), imp(r.neto), imp(r.noComputable)]);
     } else if (s === 'operaciones') {
-      tabla(COLS_OPERACIONES, d.operaciones.map(o => [
+      const filasOp = (ops: DatosExport['operaciones']) => ops.map(o => [
         { texto: fechaEs(o.fecha) }, { texto: o.tipo }, { texto: o.activo }, { texto: cant(o.cantidad) }, { texto: o.wallet }, { texto: o.canal },
         { texto: o.revisar ? 'Revisar' : o.clave, color: o.revisar ? C_NEG : undefined }, { texto: o.descripcion },
         { texto: eur(o.valorTransmision) }, { texto: eur(o.gastosTransmision) }, { texto: eur(o.valorAdquisicion) }, { texto: eur(o.gastosAdquisicion) }, imp(o.resultado),
-      ]), [{ texto: 'Total' }, ...Array(11).fill({ texto: '' }), imp(r.neto)]);
-      const nota = notaPagoComision(d);
-      if (nota) {
-        espacio(ROW * 2);
-        doc.font('Helvetica').fontSize(7.5).fillColor(C_MUTED).text(nota, M, y, { width: W });
-        y = doc.y + 8;
+      ]);
+      tabla(COLS_OPERACIONES, filasOp(d.operaciones), [{ texto: 'Total' }, ...Array(11).fill({ texto: '' }), imp(r.neto)]);
+      nota(notaPagoComision(d));
+      // Pérdidas no computables (#708): tabla aparte, fuera del total.
+      if (d.operacionesNoComputables.length > 0) {
+        subtitulo('Operaciones no computables (art. 33.5 LIRPF)');
+        tabla(COLS_OPERACIONES, filasOp(d.operacionesNoComputables), [{ texto: 'Total no computable' }, ...Array(11).fill({ texto: '' }), imp(r.noComputable)]);
+        nota(notaNoComputable(d));
       }
     } else if (s === 'rendimientos') {
       tabla([
@@ -183,14 +207,21 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
       ], d.rendimientos.map(x => [{ texto: fechaEs(x.fecha) }, { texto: x.tipo }, { texto: x.base }, { texto: x.activo }, { texto: cant(x.cantidad) }, { texto: x.wallet }, { texto: x.sinPrecio ? 'Sin precio' : eur(x.valor) }]),
       [{ texto: 'Total' }, ...Array(5).fill({ texto: '' }), { texto: eur(r.rendimientosAhorro + r.rendimientosGeneral) }]);
     } else {
-      tabla([
+      const colsLotes: ColPdf[] = [
         { titulo: 'Transmisión', ancho: 0.8 }, { titulo: 'Activo', ancho: 0.7 }, { titulo: 'Cantidad', ancho: 1, alin: 'right' }, { titulo: 'Adquisición', ancho: 0.8 },
         { titulo: 'Wallet', ancho: 1.2 }, { titulo: 'V. transmisión', ancho: 1, alin: 'right' }, { titulo: 'G. transm.', ancho: 0.8, alin: 'right' },
         { titulo: 'V. adquisición', ancho: 1, alin: 'right' }, { titulo: 'G. adq.', ancho: 0.8, alin: 'right' }, { titulo: 'Resultado', ancho: 1, alin: 'right' },
-      ], d.lotes.map(l => [
+      ];
+      const filasLotes = (lotes: DatosExport['lotes']) => lotes.map(l => [
         { texto: fechaEs(l.fecha) }, { texto: l.activo }, { texto: cant(l.cantidad) }, { texto: fechaEs(l.fechaAdquisicion) }, { texto: l.wallet },
         { texto: eur(l.valorTransmision) }, { texto: eur(l.gastosTransmision) }, { texto: eur(l.valorAdquisicion) }, { texto: eur(l.gastosAdquisicion) }, imp(l.resultado),
-      ]), [{ texto: 'Total' }, ...Array(8).fill({ texto: '' }), imp(r.neto)]);
+      ]);
+      tabla(colsLotes, filasLotes(d.lotes), [{ texto: 'Total' }, ...Array(8).fill({ texto: '' }), imp(r.neto)]);
+      if (d.lotesNoComputables.length > 0) {
+        subtitulo('Lotes no computables (art. 33.5 LIRPF)');
+        tabla(colsLotes, filasLotes(d.lotesNoComputables), [{ texto: 'Total no computable' }, ...Array(8).fill({ texto: '' }), imp(r.noComputable)]);
+        nota(notaNoComputable(d));
+      }
     }
   }
 

@@ -76,6 +76,7 @@ export function txToInitialValues(tx: Transaction): { operationTypeId: string; f
       to_wallet:   tx.destination_wallet_name === EXTERNAL_WALLET_NAME ? DESTINO_EXTERNO : (tx.destination_wallet_id ?? undefined),
       notes:       tx.notes ?? undefined,
       tx_hash:     tx.tx_hash ?? undefined,
+      ...(tx.operation_type === 'LOST' ? { perdida_justificada: tx.perdida_justificada === true } : {}),
     },
   }
 }
@@ -112,6 +113,8 @@ export function buildTxData(result: { operationTypeId: string; fields: Record<st
     ...(catalogo && typeof asset === 'string' && catalogo.symbol === asset.toUpperCase() ? { activoCatalogo: { id: catalogo.id, name: catalogo.name } } : {}),
     timestamp:            f.timestamp,
     notes:                f.notes ?? null,
+    // «Pérdida justificada» (#708), solo en una pérdida.
+    ...(op === 'LOST' && typeof f.perdida_justificada === 'boolean' ? { perdidaJustificada: f.perdida_justificada } : {}),
     // Sin campo de hash, o sin tocarlo al editar, no se envía: se conserva el que tenía.
     txHash:               f.tx_hash === undefined || (original && (f.tx_hash || null) === (original.tx_hash ?? null)) ? undefined : (f.tx_hash || null),
   }

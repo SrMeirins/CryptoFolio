@@ -318,8 +318,10 @@ export async function importCsvFile(
         newTransactions += chunk.length;
       }
       for (const row of normalRows) {
-        const hash = catalogadas.get(row.tx.rawRowHashes[0])?.fila.txHash;
-        if (hash) await client.query('UPDATE transactions SET tx_hash = $1 WHERE id = $2', [hash, row.id]);
+        const catalogada = catalogadas.get(row.tx.rawRowHashes[0])?.fila;
+        if (catalogada?.txHash) await client.query('UPDATE transactions SET tx_hash = $1 WHERE id = $2', [catalogada.txHash, row.id]);
+        // «Pérdida justificada» (#708) marcada al catalogar la fila como pérdida.
+        if (catalogada?.perdidaJustificada) await client.query(`UPDATE transactions SET perdida_justificada = TRUE WHERE id = $1 AND operation_type = 'LOST'`, [row.id]);
       }
     }
 

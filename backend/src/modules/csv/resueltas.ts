@@ -172,6 +172,8 @@ export async function prepararResueltas(
         propios = {
           ...data, timestamp: f.timestamp.toISOString(), asset: f.activo, amount: f.importe, amountNet: f.importe,
           pricePerUnit: null, costAmount: null, feeAsset: null, feeAmount: null, notes: null, txHash: null,
+          // Cada pérdida se justifica por separado (#708): la marca no se hereda.
+          perdidaJustificada: false,
         };
         // El activo del catálogo elegido en el asistente es del activo de la primera fila.
         if (f.activo.toUpperCase() !== primera?.activo) delete propios.activoCatalogo;

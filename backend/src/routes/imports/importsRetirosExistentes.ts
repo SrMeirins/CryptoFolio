@@ -74,13 +74,16 @@ router.post('/retiros-existentes', uploadCsv, async (req: Request, res: Response
         if (porId.get(id)!.destinoActual === dest) continue;
         if (dest === '__gift__' || dest === '__lost__') {
           await client.query(
-            `UPDATE transactions SET operation_type = $1::operation_type, destination_wallet_id = NULL, destination_pending = FALSE WHERE id = $2`,
+            `UPDATE transactions SET operation_type = $1::operation_type, destination_wallet_id = NULL, destination_pending = FALSE,
+               -- «Pérdida justificada» (#708): solo si ya era una pérdida y lo sigue siendo.
+               perdida_justificada = perdida_justificada AND operation_type = 'LOST' AND $1::operation_type = 'LOST'
+             WHERE id = $2`,
             [dest === '__gift__' ? 'GIFT_SENT' : 'LOST', id],
           );
         } else {
           const wallet = dest === '__external__' ? externa : dest;
           await client.query(
-            `UPDATE transactions SET operation_type = 'WITHDRAW', destination_wallet_id = $1, destination_pending = $2 WHERE id = $3`,
+            `UPDATE transactions SET operation_type = 'WITHDRAW', destination_wallet_id = $1, destination_pending = $2, perdida_justificada = FALSE WHERE id = $3`,
             [wallet, wallet === null, id],
           );
         }

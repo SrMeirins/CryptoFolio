@@ -12,7 +12,8 @@ const ROWS: ReadonlyArray<{ key: keyof FifoSummary; label: string; money?: boole
   { key: 'shortfalls', label: 'Faltantes' },
   // Operaciones valoradas a 0 € por falta de precio (#706).
   { key: 'sinPrecio', label: 'Sin precio' },
-  { key: 'netGainEur', label: 'Plusvalía neta', money: true },
+  // Resultado económico (#708): con las pérdidas que en Fiscal no computan.
+  { key: 'netGainEur', label: 'Plusvalía neta (económica)', money: true },
 ]
 
 function fmt(v: number, money?: boolean, signed = false): string {

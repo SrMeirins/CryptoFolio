@@ -21,7 +21,7 @@ export async function cargarAniosFiscales(currentYear: number): Promise<AnioFisc
     SELECT EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $1)::int AS year,
            COALESCE(SUM(flc.gain_loss_eur), 0) AS neto
     FROM fifo_lot_consumptions flc
-    WHERE flc.fiscal_event_type != 'NONE'
+    WHERE flc.fiscal_event_type IN ('GAIN', 'LOSS')
     GROUP BY 1
   `, [tz]);
   const rend = await db.query(`

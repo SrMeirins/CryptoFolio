@@ -807,6 +807,24 @@ Qué se valora así: las permutas, las comisiones pagadas en cripto (en especie,
 
 El día de cada aviso es el de la zona horaria de la app, como en Fiscal, y el detalle de la transmisión no la marca como valorada en el momento ni con el precio del día. Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
 
+## Apéndice C bis: Donaciones y pérdidas que no computan
+
+El art. 33.5 LIRPF no deja computar ciertas pérdidas patrimoniales (#708):
+
+- **Donación enviada** (`GIFT_SENT`, letra c: transmisión lucrativa inter vivos). Se valora a mercado como una venta. Si da ganancia, computa; si da pérdida, no.
+- **Pérdida o robo** (`LOST`, letra a: pérdidas no justificadas). No computa salvo que se marque como **pérdida justificada** (robo denunciado, exchange insolvente, estafa acreditada). La marca se pone al dar de alta la pérdida (formulario o `perdidaJustificada` en la API) o después, en el detalle de la operación en Fiscal, Operaciones; sin ella, la pérdida no resta. Al catalogar una fila de un CSV con «Aplicar a todas las operaciones del tipo», la marca vale solo para la primera fila: cada pérdida se justifica por separado. Una nota en la operación no basta.
+
+Cómo se ve:
+
+- El motor FIFO decide lote a lote: el consumo con pérdida de esas operaciones se guarda como `NO_COMPUTABLE` (en lugar de `LOSS`). Una pérdida sin justificar no computa entera, también si su lote tenía coste 0; una donación con resultado 0 sigue como ganancia de 0. La comisión de una donación pagada en otro activo es una transmisión aparte y computa.
+- Fiscal lista la operación con su resultado y el aviso «Pérdida no computable», pero esa pérdida no entra en las pérdidas, el neto, la compensación de años anteriores ni la cuota. El resumen y la tabla de Operaciones la muestran aparte como «No computable».
+- Lo no computable no lleva clave de contraprestación ni cuenta como «clave por revisar»: no se declara.
+- El recuento de operaciones de Fiscal las incluye, igual que la tabla de Operaciones.
+- Las exportaciones CSV, Excel y PDF las listan aparte, marcadas y fuera de los totales: al final del CSV con «Sí» en la columna «No computable», en las hojas «Operaciones no computables» y «Lotes no computables» del Excel y en tablas propias del PDF. Cada fila conserva su resultado real: (transmisión - gastos) - (adquisición + gastos) = resultado. Una donación con lotes en ganancia y en pérdida da dos filas. El fichero de Renta WEB no las incluye.
+- El realizado de Portfolio y el detalle de la operación en Historial son el resultado económico: incluyen estas pérdidas e indican qué parte no computa.
+
+Al actualizar, la migración 037 reclasifica las pérdidas ya calculadas de donaciones y de pérdidas, así que las cifras de ejercicios con esas operaciones cambian. Ninguna pérdida existente queda marcada como justificada, aunque tenga una nota: hay que marcarla a mano.
+
 ---
 
 ## Apéndice D: Zona horaria del CSV de Binance
@@ -835,7 +853,7 @@ Qué pide cada tipo del diálogo y cómo se guarda (#551, #676, #677). Cada tipo
 | Compra con criptoactivo | activo recibido y cantidad, activo entregado y cantidad, wallet | `BUY_CRYPTO`; el motor valora la permuta a mercado |
 | Venta a EUR | activo con saldo y cantidad, wallet, EUR recibidos (opcional con precio del día; obligatorios sin él) | `SELL_FIAT` |
 | Venta a criptoactivo | activo entregado con saldo y cantidad, activo recibido y cantidad, wallet | `SELL_CRYPTO`; valorada a mercado |
-| Donación enviada, Pérdida o robo | activo con saldo y cantidad, wallet | `GIFT_SENT` (valor de mercado) o `LOST` |
+| Donación enviada, Pérdida o robo | activo con saldo y cantidad, wallet | `GIFT_SENT` (valor de mercado) o `LOST`; su pérdida no computa (ver el apéndice C bis) |
 | Depósito cripto | activo, cantidad, precio por unidad (automático del día), wallet donde se recibe | `DEPOSIT_CRYPTO`; el precio es el coste del lote |
 | Traspaso | activo con saldo, cantidad que llega al destino, wallet de origen, wallet de destino (distinta), comisión de red opcional | `WITHDRAW` con `destination_wallet_id` y `fee_asset = asset` |
 | Retirada | activo con saldo, cantidad que llega al destino, wallet de origen, destino (otra wallet o «Wallet externa»), comisión de red opcional | `WITHDRAW`; el destino externo es la wallet de sistema «Wallets externas» |

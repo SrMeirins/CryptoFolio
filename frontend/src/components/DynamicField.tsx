@@ -4,6 +4,7 @@ import { type FieldDefinition } from '../api/portfolio'
 import { WalletPicker } from './WalletPicker'
 import { useWalletsResult } from '../hooks/useWallets'
 import { fieldClasses, Dropdown, QueryError } from './ui'
+import { Switch } from './ui/Switch'
 import { AssetCombobox } from './nuevaOperacion/AssetCombobox'
 import type { OpcionActivo } from './nuevaOperacion/activos'
 import { WalletSelect } from './nuevaOperacion/WalletSelect'
@@ -63,6 +64,10 @@ export function DynamicField({ field, value, onChange, extra, activos, wallets: 
           />
           {sufijo && <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 mono text-sm text-fg-muted">{sufijo}</span>}
         </div>
+      )}
+
+      {field.type === 'boolean' && (
+        <div className="flex items-center h-11"><Switch id={id} checked={value === true} onChange={onChange} /></div>
       )}
 
       {field.type === 'text' && (

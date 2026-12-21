@@ -75,7 +75,9 @@ function ByLot({ rows }: { rows: readonly FiscalBreakdownRow[] }) {
                 <td className="text-right py-1.5 px-2">{formatAmount(r.quantity, 8)}</td>
                 <td className="text-right py-1.5 px-2">{preciseEur(r.transmission_eur - r.transmission_fees_eur)}</td>
                 <td className="text-right py-1.5 px-2">{preciseEur(r.acquisition_eur + r.acquisition_fees_eur)}</td>
-                <td className={`text-right py-1.5 pl-2 ${tone(r.gain_loss_eur)}`}>{signedEur(r.gain_loss_eur)}</td>
+                <td className={`text-right py-1.5 pl-2 ${r.no_computable ? 'text-fg-muted' : tone(r.gain_loss_eur)}`}>
+                  {signedEur(r.gain_loss_eur)}{r.no_computable && <span className="font-sans"> no computa</span>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -107,6 +109,13 @@ export function FiscalBreakdown({ tx, rows, fifoResult }: {
         <p className="flex justify-between gap-2 rounded-xl border border-border px-3.5 py-2.5 text-[13.5px] font-semibold">
           <span className="text-fg">Resultado de la operación</span>
           <span className={`mono ${tone(t.result)}`}>{signedEur(t.result)}</span>
+        </p>
+      )}
+      {/* Pérdida no computable (#708): el resultado es el económico; en Fiscal esa parte no resta. */}
+      {rows.some(r => r.no_computable) && (
+        <p className="text-fg-muted">
+          De este resultado, <span className="mono">{signedEur(rows.filter(r => r.no_computable).reduce((s, r) => s + r.gain_loss_eur, 0))}</span> no computa:
+          es la pérdida de una donación o una pérdida sin justificar, que en Fiscal no resta.
         </p>
       )}
       {roundingDiffers(t) && <p className="text-fg-subtle">Cada cifra va redondeada al céntimo: su suma puede diferir en un céntimo del resultado, que se calcula sin redondear.</p>}

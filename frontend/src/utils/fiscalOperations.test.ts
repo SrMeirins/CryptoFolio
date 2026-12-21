@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildEventsCsv, EMPTY_FILTERS, filterEvents, isFiltered, recompraSummary, sortEvents, toneCounts } from './fiscalOperations'
+import { buildEventsCsv, EMPTY_FILTERS, filterEvents, isFiltered, necesitaRevision, recompraSummary, sortEvents, toneCounts } from './fiscalOperations'
 import type { FiscalEvent } from '../pages/fiscal/types'
 
 // Operaciones de Fiscal (#299). Datos sintéticos.
@@ -8,7 +8,7 @@ const ev = (p: Partial<FiscalEvent>): FiscalEvent => ({
   fecha: '2025-01-10', fechaHora: '2025-01-10T10:00:00.000Z', tipo: 'SELL', activoTransmitido: 'BTC', activoRecibido: 'EUR',
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Moneda de curso legal', valorTransmisionEur: 100,
   gastosTransmisionEur: 1, valorAdquisicionEur: 80, gastosAdquisicionEur: 0, gananciaPerdidaEur: 19, wallet: 'Binance Spot',
-  txId: 't', eventId: `e${n++}`, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false, ...p,
+  txId: 't', eventId: `e${n++}`, permutaWrapStaking: false, noComputable: false, posiblePerdidaDiferida: false, ...p,
 } as FiscalEvent)
 
 const events = [
@@ -16,7 +16,7 @@ const events = [
   ev({ tipo: 'BUY', activoTransmitido: 'USDC', activoRecibido: 'XRP', gananciaPerdidaEur: -0.4, posiblePerdidaDiferida: true, fecha: '2025-02-01', fechaHora: '2025-02-01T09:00:00.000Z' }),
   ev({ tipo: 'BUY', activoTransmitido: 'USDC', activoRecibido: 'ADA', gananciaPerdidaEur: -0.2, posiblePerdidaDiferida: true, fecha: '2025-03-01', fechaHora: '2025-03-01T09:00:00.000Z' }),
   ev({ tipo: 'FEE_EXCHANGE', activoTransmitido: 'BNB', activoRecibido: null, gananciaPerdidaEur: 0.001, wallet: 'Binance Funding', fecha: '2025-03-02', fechaHora: '2025-03-02T09:00:00.000Z' }),
-  ev({ tipo: 'LOST', activoTransmitido: 'LUNC', activoRecibido: null, gananciaPerdidaEur: -50, lostSinMotivo: true, fecha: '2025-04-01', fechaHora: '2025-04-01T09:00:00.000Z' }),
+  ev({ tipo: 'LOST', activoTransmitido: 'LUNC', activoRecibido: null, gananciaPerdidaEur: -50, noComputable: true, fecha: '2025-04-01', fechaHora: '2025-04-01T09:00:00.000Z' }),
 ]
 
 describe('filterEvents', () => {
@@ -69,5 +69,18 @@ describe('buildEventsCsv', () => {
     const line = buildEventsCsv([ev({ wallet: '=HYPERLINK("http://x")', activoTransmitido: 'A;B' })]).split('\n')[1]
     expect(line).toContain(`"'=HYPERLINK(""http://x"")"`)
     expect(line).toContain('"A;B"')
+  })
+})
+
+describe('necesitaRevision con lo no computable (#708)', () => {
+  const sinClave = { contrapartidaClave: '', contrapartidaRevisar: true }
+  it('no cuenta lo que no se declara', () => {
+    expect(necesitaRevision(ev(sinClave))).toBe(true)
+    expect(necesitaRevision(ev({ ...sinClave, noComputable: true }))).toBe(false)
+  })
+  it('una donación mixta sí, por su parte que computa', () => {
+    const nc = ev({ ...sinClave, noComputable: true })
+    expect(necesitaRevision({ ...nc, lotes: [nc, ev(sinClave)] })).toBe(true)
+    expect(necesitaRevision({ ...nc, lotes: [nc, nc] })).toBe(false)
   })
 })

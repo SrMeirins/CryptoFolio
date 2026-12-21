@@ -45,7 +45,7 @@ export interface TreeConsumption {
   tx_wallet_name: string | null;
   quantity: number;
   gain_loss_eur: number | null;
-  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE';
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE';
   destination_name: string | null;
   fee_asset: string | null;
   cost_asset: string | null;
@@ -71,7 +71,7 @@ export interface LotUseAgg {
   tx_wallet_name: string | null;
   quantity: number;
   gain_loss_eur: number | null;
-  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE';
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE';
   role: ConsumptionRole;
   /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
   fee_payment: FeePaymentEffect | null;
@@ -179,6 +179,7 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
     freeChildren.splice(i, 1);
     return true;
   };
+  const noComputables = new Set<string>();
   for (const c of consumptions) {
     if (!byId.has(c.lot_id)) continue;
     if (c.fiscal_event_type === 'NONE' && takeChild(c)) continue;
@@ -187,6 +188,7 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
     // Comisión de red sumada al coste (#532): sale de un traspaso sin abrir lote.
     if (role === 'traslado' && c.fee_asset === c.lot_asset) role = 'comision_red';
     const key = `${c.tx_id}|${role}`;
+    if (c.fiscal_event_type === 'NO_COMPUTABLE') noComputables.add(key);
     const prev = uses.get(key);
     if (prev) {
       prev.quantity += c.quantity;
@@ -201,7 +203,14 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
     });
   }
   const useList = [...uses.values()].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-  for (const u of useList) if (u.fiscal_event_type !== 'NONE') u.fiscal_event_type = (u.gain_loss_eur ?? 0) < 0 ? 'LOSS' : 'GAIN';
+  // Tipo del uso por su resultado sumado; una pérdida no computable (#708) lo sigue siendo.
+  for (const u of useList) {
+    if (u.fiscal_event_type === 'NONE') continue;
+    const resultado = u.gain_loss_eur ?? 0;
+    // Con resultado 0 también: una pérdida sin justificar de un lote de coste 0.
+    if (resultado <= 0 && noComputables.has(`${u.transaction_id}|${u.role}`)) u.fiscal_event_type = 'NO_COMPUTABLE';
+    else u.fiscal_event_type = resultado < 0 ? 'LOSS' : 'GAIN';
+  }
   const used = useList.reduce((s, u) => s + u.quantity, 0);
 
   const quantity = root.quantity_original;

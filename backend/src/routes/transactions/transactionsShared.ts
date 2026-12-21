@@ -49,6 +49,8 @@ export const transactionFieldsSchema = z.object({
   txHash:               z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v),
     z.string().trim().max(128, 'txHash no puede superar 128 caracteres').regex(/^[A-Za-z0-9._:+/=-]+$/, 'txHash tiene caracteres no válidos').nullish()),
   notes:                z.string().max(MAX_LENGTH_LONG, `notes no puede superar ${MAX_LENGTH_LONG} caracteres`).nullish(),
+  // «Pérdida justificada» (#708): solo vale en una pérdida (LOST); sin enviar, al editar se conserva.
+  perdidaJustificada:   z.boolean({ error: 'perdidaJustificada debe ser true o false' }).optional(),
 });
 
 // PUT /:id exige wallet_id igual que antes.

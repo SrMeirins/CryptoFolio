@@ -187,3 +187,17 @@ describe('precio de un rendimiento (#707)', () => {
     expect(precioDesfasado(undefined, { timestamp: '2024-04-02T10:00:00Z', price_eur: 12.5 })).toBeNull()
   })
 })
+
+// «Pérdida justificada» (#708): se marca al dar de alta la pérdida y se conserva al editarla.
+describe('buildTxData: pérdida justificada (#708)', () => {
+  const alta = (operationTypeId: string, extra: Record<string, unknown>) =>
+    buildTxData({ operationTypeId, fields: { asset: 'AAA', amount: 1, from_wallet: 'w', timestamp: '2026-01-01T00:00:00Z', ...extra } })
+  it('viaja en una pérdida, con su valor', () => {
+    expect(alta('LOST', { perdida_justificada: true }).perdidaJustificada).toBe(true)
+    expect(alta('LOST', { perdida_justificada: false }).perdidaJustificada).toBe(false)
+  })
+  it('sin tocarla, o en otro tipo, no se envía', () => {
+    expect(alta('LOST', {})).not.toHaveProperty('perdidaJustificada')
+    expect(alta('GIFT_SENT', { perdida_justificada: true })).not.toHaveProperty('perdidaJustificada')
+  })
+})

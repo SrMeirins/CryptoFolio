@@ -94,8 +94,11 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
   gastosAparteEur += await valorComisionesEnlazadas(tx, result);
 
   // El lote recibido conserva el valor de lo recibido: estas comisiones se
-  // pagaron con otro activo y no reducen lo que llega.
-  await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.amount, proceedsEur - gastosAparteEur, tx.timestamp, result, client);
+  // pagaron con otro activo y no reducen lo que llega. La pérdida de una
+  // donación no computa (#708, art. 33.5.c LIRPF); la de su comisión en otro
+  // activo, que es una transmisión aparte, sí.
+  await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.amount, proceedsEur - gastosAparteEur, tx.timestamp, result, client,
+    tx.operation_type === 'GIFT_SENT' ? 'perdida' : 'nada');
   await marcarValoracion(client, tx.id, tx.asset, valoracion.criterio,
     valoracion.valorEntregado !== undefined && valoracion.valorRecibido !== undefined
       ? { valorEntregado: valoracion.valorEntregado, valorRecibido: valoracion.valorRecibido } : undefined);
@@ -121,8 +124,9 @@ export async function processSell(tx: Transaction, result: FifoRunResult, client
 }
 
 // ── LOST ──────────────────────────────────────────────────────────────────
+// Sin «pérdida justificada», la pérdida no computa (#708, art. 33.5.a LIRPF).
 export async function processLost(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
-  await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.amount, 0, tx.timestamp, result, client);
+  await consumeLots(tx.id, tx.asset, tx.wallet_id, tx.amount, 0, tx.timestamp, result, client, tx.perdida_justificada ? 'nada' : 'todo');
 }
 
 // ── MARGIN_REPAY ──────────────────────────────────────────────────────────

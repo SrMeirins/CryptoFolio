@@ -51,6 +51,40 @@ describe('construirResumen: efecto en la cartera', () => {
 })
 
 describe('construirResumen: efecto fiscal', () => {
+  const consumo = (gananciaPerdidaEur: number, tipoFiscal: string) => ({ loteAbiertoEn: '2024-01-01T00:00:00Z', cantidad: 1, costeEur: 100, ingresosEur: 100 + gananciaPerdidaEur, gananciaPerdidaEur, tipoFiscal })
+  const conConsumos = (consumos: ReturnType<typeof consumo>[]) => preview({ efecto: {
+    gananciaPerdidaEur: consumos.reduce((s, c) => s + c.gananciaPerdidaEur, 0), ingresosEur: 0, costeEur: 0, consumos, lotesNuevos: [], faltantes: [], errores: [] } })
+
+  it('una pérdida no computable (#708) lo dice en el título, sin el tono de pérdida, y explica por qué no resta', () => {
+    const p = conConsumos([consumo(-50, 'NO_COMPUTABLE')])
+    const donar = construirResumen({ tipo: tipo('GIFT_SENT', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: p, calculando: false, saldo: null })
+    expect(donar.fiscal).toMatchObject({ titulo: 'Pérdida que no computa', tono: 'neutro' })
+    expect(donar.fiscal.valor).toContain('50')
+    expect(donar.fiscal.detalle).toContain('la pérdida de una donación no computa')
+    const perder = construirResumen({ tipo: tipo('LOST', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: p, calculando: false, saldo: null })
+    expect(perder.fiscal.detalle).toContain('justificada')
+  })
+
+  it('una donación con un lote en ganancia y otro en pérdida enseña lo que computa y, aparte, lo que no (#708)', () => {
+    const p = conConsumos([consumo(30, 'GAIN'), consumo(-80, 'NO_COMPUTABLE')])
+    const r = construirResumen({ tipo: tipo('GIFT_SENT', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Ganancia o pérdida que computa')
+    expect(r.fiscal.valor).toMatch(/^\+30,00\s€$/)
+    expect(r.fiscal.tono).toBe('positivo')
+    expect(r.fiscal.noComputa?.todo).toBe(false)
+    expect(r.fiscal.noComputa?.texto).toMatch(/80,00\s€ no computa/)
+    expect(r.fiscal.detalle).toMatch(/80,00\s€ no computa/)
+  })
+
+  it('una donación con la comisión en otro activo: la pérdida de la comisión computa y la de la donación no (#708)', () => {
+    const p = conConsumos([consumo(-60, 'NO_COMPUTABLE'), consumo(-5, 'LOSS')])
+    const r = construirResumen({ tipo: tipo('GIFT_SENT', 'CLOSE_LOT', 'CAPITAL_GAIN_LOSS'), campos: {}, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Ganancia o pérdida que computa')
+    expect(r.fiscal.valor).toContain('5,00')
+    expect(r.fiscal.tono).toBe('negativo')
+    expect(r.fiscal.detalle).toMatch(/60,00\s€ no computa/)
+  })
+
   it('toma la ganancia del motor y no la aproximación del preview', () => {
     const p = preview({ estimatedGainLoss: 111, efecto: { gananciaPerdidaEur: 3000, ingresosEur: 8000, costeEur: 5000, consumos: [], lotesNuevos: [], faltantes: [], errores: [] } })
     const r = construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null })

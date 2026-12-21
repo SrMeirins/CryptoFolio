@@ -90,6 +90,22 @@ describe('retiros ya importados (#330)', () => {
     expect((await request(app).post('/api/imports/preview').attach('withdrawals', retiradas, 'r.csv')).body.existentes).toEqual([]);
   });
 
+  it('al reasignar, «Pérdida justificada» solo queda si la fila era una pérdida y lo sigue siendo (#708)', async () => {
+    const { id, destination_wallet_id: propia } = (await pool.query(`SELECT id, destination_wallet_id FROM transactions WHERE asset = 'XRP' AND operation_type = 'WITHDRAW'`)).rows[0];
+    const marcaTras = async (destino: string, previa: { tipo: string; justificada: boolean }) => {
+      await pool.query(`UPDATE transactions SET operation_type = $2::operation_type, perdida_justificada = $3, destination_wallet_id = NULL, tx_hash = NULL, counterparty_address = NULL,
+        amount = 10.2, amount_net = 10.2, fee_asset = NULL, fee_amount = NULL WHERE id = $1`, [id, previa.tipo, previa.justificada]);
+      const r = await request(app).post('/api/imports/retiros-existentes')
+        .field('reasignaciones', JSON.stringify({ [id]: destino })).attach('withdrawals', retiradas, 'r.csv');
+      expect(r.status).toBe(200);
+      return (await pool.query(`SELECT operation_type AS tipo, perdida_justificada AS justificada FROM transactions WHERE id = $1`, [id])).rows[0];
+    };
+    expect(await marcaTras('__gift__', { tipo: 'LOST', justificada: true })).toEqual({ tipo: 'GIFT_SENT', justificada: false });
+    // Una marca suelta en un retiro (dato antiguo) no convierte la pérdida en justificada.
+    expect(await marcaTras('__lost__', { tipo: 'WITHDRAW', justificada: true })).toEqual({ tipo: 'LOST', justificada: false });
+    expect(await marcaTras(propia, { tipo: 'LOST', justificada: true })).toEqual({ tipo: 'WITHDRAW', justificada: false });
+  });
+
   it('un retiro con dirección pero sin comisión separada (importado antes de #335) se ofrece y se corrige', async () => {
     // Deshace la comisión del caso anterior para simular un retiro importado antes del arreglo.
     await pool.query(`UPDATE transactions SET amount = amount + fee_amount, amount_net = amount_net + fee_amount, fee_asset = NULL, fee_amount = NULL WHERE asset = 'XRP' AND fee_amount IS NOT NULL`);

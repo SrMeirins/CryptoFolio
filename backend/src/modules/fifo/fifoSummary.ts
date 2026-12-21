@@ -1,6 +1,7 @@
 // Resumen del estado FIFO (#454) para comparar antes y después de recalcular:
 // lotes (y cuántos siguen abiertos), consumos, faltantes, operaciones valoradas
-// sin precio (#706) y plusvalía neta.
+// sin precio (#706) y plusvalía neta económica (con las pérdidas no
+// computables, #708: puede no coincidir con el neto de Fiscal).
 
 type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 

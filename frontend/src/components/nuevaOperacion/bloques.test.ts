@@ -42,4 +42,9 @@ describe('filasDe (#551, #676)', () => {
     const fields = [c('timestamp'), c('from_wallet'), c('asset'), c('amount'), c('cost_amount', false), c('fee_asset', false), c('fee_amount', false)]
     expect(nombres(filasDe(fields, 'SELL_FIAT'))).toEqual([['asset', 'amount'], ['cost_amount', 'from_wallet'], ['timestamp']])
   })
+
+  it('pérdida: «Pérdida justificada» a la vista, no en «Más datos» (#708)', () => {
+    const fields = [c('timestamp'), c('asset'), c('amount'), c('from_wallet'), c('perdida_justificada', false), c('tx_hash', false), c('notes', false)]
+    expect(nombres(filasDe(fields, 'LOST'))).toEqual([['asset', 'amount'], ['from_wallet', 'timestamp'], ['perdida_justificada']])
+  })
 })

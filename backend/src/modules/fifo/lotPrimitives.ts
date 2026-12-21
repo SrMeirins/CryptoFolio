@@ -53,6 +53,20 @@ export async function openLot(
 }
 
 /**
+ * Qué parte de una disposición no computa (#708, art. 33.5 LIRPF): `perdida` en
+ * una donación (su ganancia, también la de 0, computa) y `todo` en una pérdida
+ * sin justificar, que tampoco se declara si su lote tenía coste 0.
+ */
+export type SinComputo = 'nada' | 'perdida' | 'todo';
+
+/** Tipo fiscal del consumo de un lote (#708): lo no computable va aparte. */
+export function tipoFiscal(gainLoss: number, sinComputo: SinComputo): 'GAIN' | 'LOSS' | 'NO_COMPUTABLE' {
+  if (sinComputo === 'todo') return 'NO_COMPUTABLE';
+  if (gainLoss >= 0) return 'GAIN';
+  return sinComputo === 'perdida' ? 'NO_COMPUTABLE' : 'LOSS';
+}
+
+/**
  * Disposición con efecto fiscal (#476): FIFO global por activo. Se consumen los
  * lotes abiertos más antiguos del activo en todas las wallets, por su fecha de
  * adquisición original (un traslado la conserva), como indica la AEAT para
@@ -67,6 +81,10 @@ export async function openLot(
  * Solo se dispone de lo que la wallet tiene: si los datos dicen que vende más,
  * el exceso es un hueco de datos de esa wallet (déficit, como antes) y no se
  * cubre con unidades de otras wallets, que las siguen teniendo.
+ *
+ * `sinComputo` (#708) marca NO_COMPUTABLE la pérdida de cada lote en una
+ * donación y todos los lotes en una pérdida sin justificar. Se decide por lote,
+ * como GAIN y LOSS.
  */
 export async function consumeLots(
   txId: string,
@@ -76,7 +94,8 @@ export async function consumeLots(
   totalProceedsEur: number,
   timestamp: Date,
   result: FifoRunResult,
-  client: PoolClient
+  client: PoolClient,
+  sinComputo: SinComputo = 'nada',
 ): Promise<void> {
   const inWallet = (await getOpenLots(asset, walletId, client)).reduce((sum, l) => sum + l.quantityRemaining, 0);
 
@@ -123,7 +142,7 @@ export async function consumeLots(
       [
         lot.id, txId, consumed, costConsumed,
         proceedsConsumed, gainLoss,
-        gainLoss >= 0 ? 'GAIN' : 'LOSS',
+        tipoFiscal(gainLoss, sinComputo),
         timestamp,
       ]
     );
@@ -131,6 +150,7 @@ export async function consumeLots(
     await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - costConsumed);
 
     if (gainLoss >= 0) result.totalGainEur += gainLoss;
+    else if (sinComputo !== 'nada') result.totalNoComputableEur += gainLoss;
     else result.totalLossEur += gainLoss;
 
     if (lot.walletId !== walletId) relocations.set(lot.walletId, (relocations.get(lot.walletId) ?? 0) + consumed);

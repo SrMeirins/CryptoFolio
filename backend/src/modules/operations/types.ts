@@ -35,6 +35,7 @@ export type FieldName =
   | 'timestamp'
   | 'notes'
   | 'tx_hash'
+  | 'perdida_justificada' // Solo en LOST (#708): la pérdida computa en Fiscal
   | 'exchange'
   | 'income_type';
 
@@ -42,7 +43,7 @@ export interface FieldDefinition {
   name: FieldName;
   label: string;
   required: boolean;
-  type: 'asset' | 'number' | 'wallet' | 'datetime' | 'text' | 'select';
+  type: 'asset' | 'number' | 'wallet' | 'datetime' | 'text' | 'select' | 'boolean';
   placeholder?: string;
   hint?: string;
   auto?: boolean; // Se calcula automaticamente si no se introduce

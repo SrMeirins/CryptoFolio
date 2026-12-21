@@ -30,11 +30,19 @@ export interface EventFilters {
 export const EMPTY_FILTERS: EventFilters = { asset: '', result: 'all', from: '', to: '', tones: [], onlyWarnings: false, onlyRecompra: false, onlyRevisar: false, search: '' }
 
 export function hasWarning(e: FiscalEvent): boolean {
-  return !!(e.posiblePerdidaDiferida || e.permutaWrapStaking || e.lostSinMotivo)
+  return !!(e.posiblePerdidaDiferida || e.permutaWrapStaking || e.noComputable)
 }
 
-/** Clave de contrapartida por revisar (#531): sin clave segura o marcada para revisar. */
-export function necesitaRevision(e: Pick<FiscalEvent, 'contrapartidaRevisar' | 'contrapartidaClave'>): boolean {
+type ConClave = Pick<FiscalEvent, 'contrapartidaRevisar' | 'contrapartidaClave' | 'noComputable'>
+
+/**
+ * Clave de contrapartida por revisar (#531): sin clave segura o marcada para
+ * revisar. Lo que no computa (#708) no se declara y no la necesita; una
+ * operación con varios lotes, solo si alguno computa.
+ */
+export function necesitaRevision(e: ConClave & { lotes?: readonly ConClave[] }): boolean {
+  if (e.lotes) return e.lotes.some(l => necesitaRevision(l))
+  if (e.noComputable) return false
   return !!e.contrapartidaRevisar || !e.contrapartidaClave
 }
 
@@ -113,7 +121,7 @@ export function buildEventsCsv(events: readonly FiscalEvent[]): string {
   const header = ['Fecha', 'Tipo', 'Activo transmitido', 'Activo recibido', 'Wallet', 'Cantidad', 'Clave casilla 1800', 'Contraprestación',
     'Valor transmisión (EUR)', 'Gastos venta (EUR)', 'Valor adquisición (EUR)', 'Gastos compra (EUR)', 'G/P (EUR)', 'Avisos'].join(';')
   const lines = events.map(e => {
-    const avisos = [e.posiblePerdidaDiferida && 'recompra', e.permutaWrapStaking && 'wrap staking', e.lostSinMotivo && 'pérdida sin motivo'].filter(Boolean).join(', ')
+    const avisos = [e.posiblePerdidaDiferida && 'recompra', e.permutaWrapStaking && 'wrap staking', e.noComputable && 'pérdida no computable'].filter(Boolean).join(', ')
     return [
       e.fecha, fiscalTypeLabel(e.tipo, e.activoRecibido, e.pagoComision).label, sanitizeCsvField(e.activoTransmitido), sanitizeCsvField(e.activoRecibido ?? ''),
       sanitizeCsvField(e.wallet), num(e.cantidadTransmitida, 12).replace(/\.?0+$/, ''), sanitizeCsvField(e.contrapartidaClave),

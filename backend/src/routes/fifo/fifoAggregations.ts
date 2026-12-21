@@ -23,7 +23,7 @@ router.get('/summary', async (_req, res) => {
            SUM(CASE WHEN gain_loss_eur < 0 THEN gain_loss_eur ELSE 0 END) AS total_losses_eur,
            COUNT(*) AS num_operations
     FROM fifo_lot_consumptions
-    WHERE fiscal_event_type != 'NONE'
+    WHERE fiscal_event_type IN ('GAIN', 'LOSS')
     GROUP BY fiscal_year
     ORDER BY fiscal_year`, [tz]);
   res.json(result.rows);
@@ -104,7 +104,9 @@ router.get('/eur-flow', async (req, res) => {
   });
 });
 
-// GET /api/fifo/realized-pnl — P&L realizado histórico por activo
+// GET /api/fifo/realized-pnl — P&L realizado histórico por activo. Es el
+// resultado económico: incluye las pérdidas no computables (#708), que se dan
+// también aparte (no_computable, totalNoComputable) porque en Fiscal no restan.
 router.get('/realized-pnl', async (_req, res) => {
   const result = await db.query(`
     SELECT
@@ -113,6 +115,8 @@ router.get('/realized-pnl', async (_req, res) => {
       ROUND(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END)::numeric, 2) AS realized_gains,
       ROUND(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END)::numeric, 2) AS realized_losses,
       ROUND(SUM(flc.gain_loss_eur)::numeric, 2)                                       AS net_pnl,
+      -- Pérdidas no computables (#708): incluidas en el resultado económico, aparte porque en Fiscal no restan.
+      ROUND(COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'NO_COMPUTABLE'), 0)::numeric, 2) AS no_computable,
       ROUND(SUM(flc.quantity_consumed)::numeric, 8)                                   AS total_sold,
       MIN(flc.consumed_at)::date                                                       AS first_sale,
       MAX(flc.consumed_at)::date                                                       AS last_sale
@@ -127,8 +131,9 @@ router.get('/realized-pnl', async (_req, res) => {
   const totalGains  = rows.reduce((s: number, r: { realized_gains: string }) => s + parseFloat(r.realized_gains), 0);
   const totalLosses = rows.reduce((s: number, r: { realized_losses: string }) => s + parseFloat(r.realized_losses), 0);
   const netPnl      = totalGains + totalLosses;
+  const totalNoComputable = rows.reduce((s: number, r: { no_computable: string }) => s + parseFloat(r.no_computable), 0);
 
-  res.json({ totalGains, totalLosses, netPnl, byAsset: rows });
+  res.json({ totalGains, totalLosses, netPnl, totalNoComputable, byAsset: rows });
 });
 
 // GET /api/fifo/lots — Lotes FIFO abiertos actualmente
@@ -173,13 +178,16 @@ router.get('/lots', async (_req, res) => {
 
 // GET /api/fifo/realized-by-asset — Realizado por activo y por tipo (#527),
 // para el desglose del «Resultado total» de Portfolio. Mismo criterio que
-// /realized-pnl (toda transmisión con efecto fiscal), separado según la
+// /realized-pnl (toda transmisión: es el resultado económico), separado según la
 // operación que consumió el lote: venta, permuta (se pagó otra cripto con
 // este activo), comisión (de red al retirar o transferir, #679, o del exchange) u otra.
+// Las pérdidas no computables (#708) van en su propia categoría: cuentan en el
+// resultado económico, pero en Fiscal no restan.
 router.get('/realized-by-asset', async (_req, res) => {
   const result = await db.query(`
     SELECT fl.asset,
            CASE
+             WHEN flc.fiscal_event_type = 'NO_COMPUTABLE' THEN 'no_computables'
              WHEN t.operation_type = 'SELL' THEN 'ventas'
              WHEN t.operation_type = 'BUY' THEN 'permutas'
              WHEN t.operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL', 'FEE_EXCHANGE') THEN 'comisiones'

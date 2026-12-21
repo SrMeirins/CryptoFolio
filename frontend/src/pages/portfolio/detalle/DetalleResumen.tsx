@@ -30,9 +30,10 @@ export function DetalleResumen({ row, price, currency, rate, sales, onSimulate }
   const pnlPct = pnl !== null && row.totalCostBasis > 0 ? (pnl / row.totalCostBasis) * 100 : null
   const avg = row.totalQuantity > 0 ? row.totalCostBasis / row.totalQuantity : null
   const distance = avg !== null ? breakEvenDistance(price, avg) : null
-  // Rentabilidad total (#284): el realizado es fiscal (EUR) y se convierte al cambio en vivo.
+  // Rentabilidad total (#284): el realizado es económico (EUR) y se convierte al cambio en vivo.
   const total = sales && rate !== null ? totalReturn(sales.realizedEur, pnl, rate) : null
   const conVentas = !!sales && (sales.count > 0 || sales.realizedEur !== 0)
+  const noComputa = sales?.noComputableEur && Math.abs(sales.noComputableEur) > 0.005 ? sales.noComputableEur : 0
 
   const cells: StatStripCell[] = [
     { key: 'valor', label: 'Valor', value: hasPrice ? formatMoney(row.value, currency) : '—', sub: `${formatAmount(row.totalQuantity)} ${row.asset}` },
@@ -47,20 +48,26 @@ export function DetalleResumen({ row, price, currency, rate, sales, onSimulate }
   if (total && conVentas && sales) {
     cells.push(
       {
-        key: 'realizado', label: 'Realizado', tone: tone(total.realized), value: signed(total.realized, currency),
-        sub: sales.count === 0 ? 'Sin ventas'
-          : `${sales.count} ${sales.count === 1 ? 'venta' : 'ventas'}${sales.lastSaleAt ? `, última el ${formatLotDate(sales.lastSaleAt)}` : ''}`,
+        // Resultado económico (#708): con las pérdidas que en Fiscal no computan.
+        key: 'realizado', label: 'Realizado económico', tone: tone(total.realized), value: signed(total.realized, currency),
+        sub: noComputa
+          ? `${signed(noComputa * (rate ?? 1), currency)} no computa en Fiscal`
+          : sales.count === 0 ? 'Sin ventas'
+            : `${sales.count} ${sales.count === 1 ? 'venta' : 'ventas'}${sales.lastSaleAt ? `, última el ${formatLotDate(sales.lastSaleAt)}` : ''}`,
       },
       {
         key: 'total', label: 'Rentabilidad total', tone: tone(total.total),
         value: total.total !== null ? signed(total.total, currency) : '—',
         sub: <span className="inline-flex items-center gap-1">Realizado más no realizado
           <InfoTooltip label="Cómo se calcula la rentabilidad total">
-            <p>Realizado (ventas, permutas y comisiones pagadas con {row.asset}, como en Fiscal) más el no realizado de la posición actual.</p>
+            <p>Realizado económico (ventas, permutas y comisiones pagadas con {row.asset}) más el no realizado de la posición actual.</p>
+            {noComputa !== 0 && (
+              <p className="mt-1.5">Incluye {formatMoney(noComputa * (rate ?? 1), currency)} de pérdidas de donaciones o sin justificar que en Fiscal no computan.</p>
+            )}
             {sales.otherRealizedEur !== 0 && (
               <p className="mt-1.5">Incluye {formatMoney(sales.otherRealizedEur * (rate ?? 1), currency)} de comisiones u otros consumos que no son ventas.</p>
             )}
-            {currency !== 'EUR' && <p className="mt-1.5 text-fg-subtle">El realizado es un dato fiscal en EUR; aquí se muestra al cambio actual.</p>}
+            {currency !== 'EUR' && <p className="mt-1.5 text-fg-subtle">El realizado se calcula en EUR; aquí se muestra al cambio actual.</p>}
           </InfoTooltip></span>,
       },
     )

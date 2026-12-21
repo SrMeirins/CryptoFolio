@@ -22,7 +22,7 @@ export async function cifrasRenta(year: number): Promise<CifrasRenta> {
            COALESCE(SUM(CASE WHEN gain_loss_eur < 0 THEN gain_loss_eur ELSE 0 END), 0) AS perdidas,
            COALESCE(SUM(gain_loss_eur), 0) AS neto, COUNT(*) AS operaciones
     FROM fifo_lot_consumptions
-    WHERE EXTRACT(YEAR FROM consumed_at AT TIME ZONE $2) = $1 AND fiscal_event_type != 'NONE'`, [year, tz])).rows[0];
+    WHERE EXTRACT(YEAR FROM consumed_at AT TIME ZONE $2) = $1 AND fiscal_event_type IN ('GAIN', 'LOSS')`, [year, tz])).rows[0];
   const rend = (await db.query(`
     SELECT COALESCE(SUM(amount_net * price_per_unit) FILTER (WHERE price_per_unit IS NOT NULL), 0) AS total, COUNT(*) AS n
     FROM transactions

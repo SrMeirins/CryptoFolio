@@ -67,6 +67,8 @@ export async function restoreOriginal(client: Queryable, id: string): Promise<Re
        wallet_id             = (o->>'wallet_id')::uuid,
        destination_wallet_id = (o->>'destination_wallet_id')::uuid,
        destination_pending   = (o->>'destination_pending')::boolean,
+       -- «Pérdida justificada» (#708) no es un dato importado: se conserva, pero solo en una pérdida.
+       perdida_justificada   = perdida_justificada AND operation_type = 'LOST' AND o->>'operation_type' = 'LOST',
        original_import       = NULL
      FROM (SELECT original_import AS o FROM transactions WHERE id = $1) src
      WHERE id = $1`, [id]);

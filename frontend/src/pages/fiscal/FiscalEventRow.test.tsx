@@ -13,6 +13,11 @@ describe('ClaveCell', () => {
     expect(html).toContain('>F<')
     expect(html).toContain('aria-label="Clave F: Moneda de curso legal, EUR (F)"')
   })
+  it('lo no computable no pide clave: no se declara (#708)', () => {
+    const html = renderToStaticMarkup(<ClaveCell e={{ ...ev('', 'No computa: no se declara y no necesita clave'), noComputable: true }} />)
+    expect(html).not.toContain('Revisar')
+    expect(html).toContain('Sin clave: no se declara')
+  })
   it('sin clave segura muestra «Revisar»', () => {
     const html = renderToStaticMarkup(<ClaveCell e={ev('', 'Donación: sin contraprestación, revisar con un asesor', true)} />)
     expect(html).toContain('>Revisar<')

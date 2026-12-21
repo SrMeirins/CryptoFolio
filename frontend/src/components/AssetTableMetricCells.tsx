@@ -31,6 +31,9 @@ export function ResultadoCell({ m, currency }: { m: RowMetrics | undefined; curr
       {m.realizadoPartes.some(p => p.categoria === 'comisiones') && (
         <span className="block text-fg-subtle">Pagar una comisión con el activo cuenta como transmisión: lo que valía al pagarla menos lo que costó.</span>
       )}
+      {m.realizadoPartes.some(p => p.categoria === 'no_computables') && (
+        <span className="block text-fg-subtle">Resultado económico: incluye pérdidas de donaciones o sin justificar que en Fiscal no computan.</span>
+      )}
     </span>
   )
   return (

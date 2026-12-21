@@ -43,6 +43,9 @@ function EstadoCelda({ r }: { r: RendimientoEvent }) {
         <span key={a}>{i > 0 && (i === e.anios.length - 1 ? ' y ' : ', ')}<Link to={`/fiscal?vista=operaciones&anio=${a}`} className={`text-brand-ink hover:underline rounded ${FOCO}`}>{a}</Link></span>
       ))}. Su coste fue el valor al recibirlas.</p>
     )}
+    {Math.abs(e.noComputableEur ?? 0) > 0.005 && (
+      <p className="mt-1.5">De ese resultado, <span className="mono">{formatEurSigned(e.noComputableEur ?? 0)}</span> no computa: es una pérdida de donación o sin justificar.</p>
+    )}
     {(e.sinEfecto ?? 0) > 1e-9 && (
       <p className="mt-1.5">Salieron sin efecto fiscal {q(e.sinEfecto)}: se usaron para devolver un préstamo de margen o pagar una comisión de red sumada al coste.</p>
     )}

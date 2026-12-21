@@ -17,8 +17,10 @@ export interface EstadoUnidades {
   sinEfecto: number;
   /** Cantidad ya transmitida, en cualquier wallet. */
   transmitida: number;
-  /** Ganancia o pérdida de lo transmitido. */
+  /** Ganancia o pérdida económica de lo transmitido, con las pérdidas no computables (#708). */
   resultadoEur: number;
+  /** Parte de `resultadoEur` que no computa en Fiscal (#708): donaciones o pérdidas sin justificar. */
+  noComputableEur: number;
   /** Ejercicios en que se transmitió, en la zona de la aplicación. */
   anios: number[];
 }
@@ -42,6 +44,7 @@ export async function estadoDeRendimientos(txIds: readonly string[], tz: string)
            (SELECT COALESCE(SUM(fl.quantity_remaining), 0) FROM linaje x JOIN fifo_lots fl ON fl.id = x.id WHERE x.tx_id = l.tx_id) AS conservada,
            COALESCE(SUM(c.quantity_consumed) FILTER (WHERE c.fiscal_event_type <> 'NONE'), 0) AS transmitida,
            COALESCE(SUM(c.gain_loss_eur) FILTER (WHERE c.fiscal_event_type <> 'NONE'), 0) AS resultado,
+           COALESCE(SUM(c.gain_loss_eur) FILTER (WHERE c.fiscal_event_type = 'NO_COMPUTABLE'), 0) AS no_computable,
            ARRAY_AGG(DISTINCT EXTRACT(YEAR FROM c.consumed_at AT TIME ZONE $2)::int)
              FILTER (WHERE c.fiscal_event_type <> 'NONE') AS anios
     FROM linaje l
@@ -58,6 +61,7 @@ export async function estadoDeRendimientos(txIds: readonly string[], tz: string)
       sinEfecto: Math.max(0, cantidad - conservada - transmitida),
       transmitida,
       resultadoEur: parseFloat(row.resultado as string),
+      noComputableEur: parseFloat(row.no_computable as string),
       anios: ((row.anios as number[] | null) ?? []).map(Number).sort((a, b) => a - b),
     });
   }

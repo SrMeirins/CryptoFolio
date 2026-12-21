@@ -33,7 +33,7 @@ export function fifoHelp(tx: OpLike): string[] {
     'Una compra abre un lote con su fecha y su coste: lo que pagaste más la comisión.',
     'Cuando vendas, el FIFO usará primero los lotes más antiguos, y este coste es el valor de adquisición.',
   ]
-  if (op === 'LOST') return ['Una pérdida consume tus lotes más antiguos sin nada a cambio: su coste es una pérdida patrimonial. Anota el motivo: de él depende que sea deducible.', GLOBAL]
+  if (op === 'LOST') return ['Una pérdida consume tus lotes más antiguos sin nada a cambio: su coste es la pérdida. En Fiscal solo computa si la marcas como «Pérdida justificada», al darla de alta o en Fiscal, Operaciones.', GLOBAL]
   if (op === 'FEE' || op === 'FEE_NETWORK' || op === 'FEE_EXCHANGE') return [
     'Pagar una comisión con cripto es una transmisión: consume tus lotes más antiguos y tiene su ganancia o pérdida.',
     'Si la comisión pertenece a una compra o una venta, además cuenta como gasto de esa operación.',

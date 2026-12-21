@@ -9,7 +9,7 @@ const ev = (p: Partial<EventoFiscal>): EventoFiscal => ({
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 1, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 49,
   wallet: 'Uno', txId: 't1', fechaAdquisicion: '2024-01-01', eventId: 'e1', comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, lostSinMotivo: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, posiblePerdidaDiferida: false,
   ...p,
 });
 const rend = (p: Partial<Rendimiento>): Rendimiento => ({
@@ -64,6 +64,26 @@ describe('construirExport', () => {
     // Las cifras son las de los lotes: agrupar por activo no cambia ganancias ni neto.
     expect(d.resumen).toMatchObject({ ganancias: 32, perdidas: 0, neto: 32 });
     expect(d.activos.map(a => [a.activo, a.neto])).toEqual([['XRP', 30], ['BNB', 2]]);
+  });
+
+  it('la pérdida no computable va aparte y no resta del neto ni de la cuota (#708)', () => {
+    const eventosNc = [
+      ev({ eventId: 'g1', txId: 'd1', tipo: 'GIFT_SENT', activoRecibido: null, valorTransmisionEur: 60, gastosTransmisionEur: 0, valorAdquisicionEur: 100, gananciaPerdidaEur: -40, noComputable: true }),
+      ev({ eventId: 'g2', txId: 'd1', tipo: 'GIFT_SENT', activoRecibido: null, valorTransmisionEur: 60, gastosTransmisionEur: 0, valorAdquisicionEur: 50, gananciaPerdidaEur: 10 }),
+      ev({ eventId: 's1', txId: 's1', valorAdquisicionEur: 104, gananciaPerdidaEur: -5 }),
+    ];
+    const d = construirExport({ year: 2025, eventos: eventosNc, tipos: TIPOS, rendimientos: [], anios: [{ year: 2025, netoGP: 5, rendimientos: 0 }] });
+    expect(d.resumen).toMatchObject({ ganancias: 10, perdidas: -5, neto: 5, noComputable: -40, baseAhorro: 5, operaciones: 3, operacionesNoComputables: 1 });
+    // La donación con un lote en ganancia y otro en pérdida da dos filas: la que computa y la no computable, aparte.
+    expect(d.operaciones.map(o => [o.tipo, o.resultado, o.noComputable])).toEqual([['Donación', 10, false], ['Venta', -5, false]]);
+    expect(d.operacionesNoComputables.map(o => [o.resultado, o.noComputable])).toEqual([[-40, true]]);
+    expect(d.lotes.map(l => [l.resultado, l.noComputable])).toEqual([[10, false], [-5, false]]);
+    expect(d.lotesNoComputables.map(l => [l.resultado, l.noComputable])).toEqual([[-40, true]]);
+    // Cada fila cumple (transmisión - gastos) - (adquisición + gastos) = resultado, también las no computables.
+    for (const f of [...d.operaciones, ...d.operacionesNoComputables, ...d.lotes, ...d.lotesNoComputables]) {
+      expect(f.resultado).toBeCloseTo((f.valorTransmision - f.gastosTransmision) - (f.valorAdquisicion + f.gastosAdquisicion), 2);
+    }
+    expect(d.activos[0]).toMatchObject({ operaciones: 3, ganancias: 10, perdidas: -5, neto: 5, noComputable: -40 });
   });
 
   it('fechas en DD/MM/AAAA', () => {

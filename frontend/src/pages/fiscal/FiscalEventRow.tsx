@@ -14,6 +14,8 @@ import { Tooltip, TextTooltip } from '../../components/ui'
 /** Clave de la casilla 1800 (#531): la letra, o «Revisar» si no hay una segura; el significado, en el tooltip. */
 export function ClaveCell({ e }: { e: FiscalEvent }) {
   const revisar = necesitaRevision(e)
+  // No computa (#708): no se declara, así que no hay clave que mostrar ni revisar.
+  if (!revisar && !e.contrapartidaClave) return <span className="text-xs text-fg-subtle"><span aria-hidden="true">-</span><span className="sr-only">Sin clave: no se declara</span></span>
   return (
     <Tooltip label={revisar ? 'Clave por revisar' : `Clave ${e.contrapartidaClave}`}
       triggerLabel={revisar ? `Clave por revisar: ${e.contrapartidaDescripcion}` : `Clave ${e.contrapartidaClave}: ${e.contrapartidaDescripcion}`}
@@ -53,7 +55,18 @@ export function ParCell({ e }: { e: Pick<FiscalEvent, 'activoTransmitido' | 'act
   )
 }
 
-export function Resultado({ gp }: { gp: number }) {
+/**
+ * Resultado con su tono. `noComputa` (#708): tono neutro y la etiqueta junto al
+ * importe, porque esa pérdida no resta en Fiscal.
+ */
+export function Resultado({ gp, noComputa }: { gp: number; noComputa?: string | null }) {
+  if (noComputa) {
+    return (
+      <span className="text-fg-muted">
+        <span className="mr-1.5 font-sans text-[10.5px] font-normal">{noComputa}</span>{gp > 0 ? '+' : ''}{formatEur(gp)}
+      </span>
+    )
+  }
   return Math.abs(gp) < PNL_THRESHOLD
     ? <span className="text-fg-subtle font-normal">0,00 €</span>
     : <span className={pnlColor(gp)}>{gp > 0 ? '+' : ''}{formatEur(gp)}</span>

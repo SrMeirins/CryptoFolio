@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparOperaciones, filasTabla, hayGastos, parTexto, resumenTabla, sinEfecto } from './operacionesTabla'
+import { agruparOperaciones, filasTabla, hayGastos, parTexto, resumenTabla, seDeclara, sinEfecto } from './operacionesTabla'
 import type { FiscalEvent } from '../pages/fiscal/types'
 
 // Tabla de Operaciones (#543). Datos sintéticos.
@@ -80,6 +80,39 @@ describe('gastos y resumen', () => {
   })
   it('ganancias, pérdidas y diferidas por recompra', () => {
     const r = resumenTabla(agruparOperaciones([ev({ gananciaPerdidaEur: 30 }), ev({ gananciaPerdidaEur: -10, posiblePerdidaDiferida: true }), ev({ gananciaPerdidaEur: -5 })]))
-    expect(r).toEqual({ ganancias: 30, perdidas: -15, neto: 15, diferidas: -10, nDiferidas: 1 })
+    expect(r).toEqual({ ganancias: 30, perdidas: -15, neto: 15, diferidas: -10, nDiferidas: 1, noComputable: 0 })
+  })
+  it('la pérdida no computable va aparte y no entra en el neto, también en una donación con lotes mixtos (#708)', () => {
+    const r = resumenTabla(agruparOperaciones([
+      ev({ txId: 'd', tipo: 'GIFT_SENT', gananciaPerdidaEur: -40, noComputable: true }),
+      ev({ txId: 'd', tipo: 'GIFT_SENT', gananciaPerdidaEur: 10 }),
+      ev({ gananciaPerdidaEur: -5 }),
+    ]))
+    expect(r).toEqual({ ganancias: 10, perdidas: -5, neto: 5, diferidas: 0, nDiferidas: 0, noComputable: -40 })
+    const [d] = agruparOperaciones([ev({ txId: 'x', tipo: 'LOST', gananciaPerdidaEur: -1, perdidaJustificada: true })])
+    expect(d).toMatchObject({ noComputable: false, perdidaJustificada: true })
+  })
+})
+
+describe('pérdidas no computables en la tabla (#708)', () => {
+  const [a, b] = agruparOperaciones([
+    ev({ txId: 'l1', eventId: 'l1', tipo: 'LOST', valorTransmisionEur: 0, gananciaPerdidaEur: -100, noComputable: true }),
+    ev({ txId: 'l2', eventId: 'l2', tipo: 'LOST', valorTransmisionEur: 0, gananciaPerdidaEur: -50, perdidaJustificada: true }),
+  ])
+  it('no se agrupan como microoperaciones: su interruptor debe estar a la vista', () => {
+    expect(filasTabla([a, b]).map(f => f.tipo)).toEqual(['operacion', 'operacion'])
+  })
+  it('solo se declara la que computa', () => {
+    expect([seDeclara(a), seDeclara(b)]).toEqual([false, true])
+  })
+})
+
+describe('donación mixta (#708)', () => {
+  it('la contraprestación es la del lote que se declara', () => {
+    const [d] = agruparOperaciones([
+      ev({ txId: 'm', tipo: 'GIFT_SENT', gananciaPerdidaEur: -4, noComputable: true, contrapartidaClave: '', contrapartidaDescripcion: 'No computa' }),
+      ev({ txId: 'm', tipo: 'GIFT_SENT', gananciaPerdidaEur: 4, contrapartidaClave: '', contrapartidaDescripcion: 'Donación' }),
+    ])
+    expect(d.contrapartidaDescripcion).toBe('Donación')
   })
 })

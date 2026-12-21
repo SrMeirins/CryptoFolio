@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import { db } from '../../db/client';
 import {
   transactionFieldsSchema, transactionUpdateSchema, sendZodError,
@@ -67,6 +68,41 @@ router.put('/:id', async (req: Request, res: Response) => {
     return;
   }
   await guardarOperacion(res, validation.data, idCheck.data, 'PUT /api/transactions/:id');
+});
+
+// ── PATCH /api/transactions/:id/perdida-justificada ───────────────────────
+// Marca una pérdida (LOST) como justificada (#708): solo así computa como
+// pérdida patrimonial (art. 33.5.a LIRPF). Es una anotación del usuario, no un
+// cambio del dato importado. Cambio y recálculo en la misma transacción
+// (#703): si el FIFO falla, la marca no se guarda.
+const perdidaJustificadaSchema = z.object({ justificada: z.boolean({ error: 'justificada debe ser true o false' }) }).strict();
+
+router.patch('/:id/perdida-justificada', async (req: Request, res: Response) => {
+  const idCheck = transactionIdSchema.safeParse(req.params.id);
+  if (!idCheck.success) { sendZodError(res, idCheck.error); return; }
+  const body = perdidaJustificadaSchema.safeParse(req.body);
+  if (!body.success) { sendZodError(res, body.error); return; }
+
+  try {
+    // Un único UPDATE condicionado a LOST, dentro de la transacción del
+    // recálculo: sin una lectura previa que otra petición pueda adelantar.
+    // Si no toca ninguna fila no se recalcula y se dice por qué.
+    const { valor, fifo } = await conRecalculo(async client => {
+      const r = await client.query(
+        `UPDATE transactions SET perdida_justificada = $2, updated_at = NOW() WHERE id = $1 AND operation_type = 'LOST'`,
+        [idCheck.data, body.data.justificada]);
+      if (r.rowCount) return 'ok' as const;
+      const existe = await client.query('SELECT 1 FROM transactions WHERE id = $1', [idCheck.data]);
+      return existe.rows.length === 0 ? 'no-existe' as const : 'no-lost' as const;
+    }, async v => v === 'ok');
+    if (valor === 'no-existe') { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+    if (valor === 'no-lost') { res.status(400).json({ error: 'Solo una pérdida se puede marcar como justificada' }); return; }
+    res.json({ success: true, fifo });
+  } catch (err) {
+    if (!(err instanceof RecalculoFallido)) throw err;
+    registrarFalloFifo('PATCH /api/transactions/:id/perdida-justificada', err);
+    res.json({ success: false, fifo: null, fifoError: 'No se ha guardado: el FIFO no se pudo recalcular. Inténtalo de nuevo o ejecuta el FIFO en Ajustes, Datos, Mantenimiento.' });
+  }
 });
 
 // ── DELETE /api/transactions/:id ──────────────────────────────────────────

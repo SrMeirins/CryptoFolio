@@ -130,7 +130,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     // traspaso a esa wallet o reubicado por el FIFO global (#476) desde otra.
     kind: !r.origin_lot_id ? 'origen' : r.wallet_id === r.destination_wallet_id ? 'traspaso' : 'reubicacion',
   }));
-  // Años fiscales: los de sus eventos con ganancia o pérdida, y el de la propia
+  // Años fiscales: los de sus eventos con ganancia o pérdida (también los no
+  // computables, #708, que el desglose marca con `noComputable`), y el de la propia
   // operación si es un rendimiento (staking, intereses…).
   const fiscalYears = (await db.query(
     `SELECT DISTINCT EXTRACT(YEAR FROM c.consumed_at AT TIME ZONE $2)::int AS y
@@ -236,6 +237,8 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
       transmission_eur: e.valorTransmisionEur, transmission_fees_eur: e.gastosTransmisionEur,
       acquisition_eur: e.valorAdquisicionEur, acquisition_fees_eur: e.gastosAdquisicionEur,
       gain_loss_eur: e.gananciaPerdidaEur,
+      // Pérdida no computable (#708): el resultado es real, pero en Fiscal no resta.
+      no_computable: e.noComputable,
     })),
   };
 }

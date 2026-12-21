@@ -2,13 +2,16 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { formatEur } from '../../../utils/format'
 import { formatFiscalDate, formatFiscalQty } from '../../../utils/fiscalTable'
-import { sinEfecto, type Operacion } from '../../../utils/operacionesTabla'
+import { necesitaRevision } from '../../../utils/fiscalOperations'
+import { seDeclara, type Operacion } from '../../../utils/operacionesTabla'
 import { tableRowClasses } from '../../../components/ui'
 import { EventWarnings } from '../EventWarnings'
 import { ClaveCell, FechaCell, ParCell, Resultado, TypeBadge } from '../FiscalEventRow'
 import { columnasExtra, PADDING, type ColumnaOpcional, type Densidad } from './preferencias'
 import { ChipCanal, ChipComision, IconoNota } from './NotaComision'
 import { textoNota, textoValoracion } from './textoComision'
+import { PerdidaNoComputable } from './PerdidaNoComputable'
+import { etiquetaNoComputa } from './textoNoComputable'
 
 // Una operación de la tabla (#543): una fila con sus totales y, desplegable,
 // los lotes FIFO que consumió, con su fecha de compra, coste y resultado.
@@ -64,9 +67,9 @@ export function FilaOperacion({ op, columnas, densidad }: {
         {ver('adquisicion') && <td className={`px-2.5 ${p} text-right mono whitespace-nowrap`}>{formatEur(op.valorAdquisicionEur)}</td>}
         {ver('gastosAdquisicion') && <td className={`px-2.5 ${p}`}><GastoCell valor={op.gastosAdquisicionEur} /></td>}
         <td className={`px-2.5 ${p} text-right mono font-semibold whitespace-nowrap`}>
-          <span className="inline-flex items-center justify-end gap-1"><EventWarnings e={op} /><Resultado gp={gp} /></span>
+          <span className="inline-flex items-center justify-end gap-1"><EventWarnings e={op} /><Resultado gp={gp} noComputa={etiquetaNoComputa(op)} /></span>
         </td>
-        {ver('renta') && <td className={`px-1.5 ${p} text-center`}><RentaCell declara={!sinEfecto(op)} /></td>}
+        {ver('renta') && <td className={`px-1.5 ${p} text-center`}><RentaCell declara={seDeclara(op)} /></td>}
         <td className={`pl-0.5 pr-2 ${p} text-right`}>
           <button type="button" onClick={() => setAbierto(v => !v)} aria-expanded={abierto} aria-controls={`${uid}-lotes`}
             aria-label={`${abierto ? 'Ocultar' : 'Ver'} los lotes de ${op.activoTransmitido} del ${formatFiscalDate(op.fecha)}`}
@@ -100,14 +103,17 @@ export function FilaOperacion({ op, columnas, densidad }: {
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{l.gastosTransmisionEur > 0.005 ? formatEur(l.gastosTransmisionEur) : ''}</td>
                     <td className="px-3 py-1.5 text-right mono">{formatEur(l.valorAdquisicionEur)}</td>
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{l.gastosAdquisicionEur > 0.005 ? formatEur(l.gastosAdquisicionEur) : ''}</td>
-                    <td className="px-3 py-1.5 text-right mono font-medium"><Resultado gp={l.gananciaPerdidaEur ?? 0} /></td>
+                    <td className="px-3 py-1.5 text-right mono font-medium">
+                      <Resultado gp={l.gananciaPerdidaEur ?? 0} noComputa={l.noComputable ? 'no computa' : null} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="mt-1.5 text-[11px] text-fg-subtle">{op.wallet} · clave {op.contrapartidaClave || 'por revisar'}: {op.contrapartidaDescripcion}</p>
+            <p className="mt-1.5 text-[11px] text-fg-subtle">{op.wallet}{necesitaRevision(op) || op.contrapartidaClave ? ` · clave ${op.contrapartidaClave || 'por revisar'}: ${op.contrapartidaDescripcion}` : ''}</p>
             {textoNota(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoNota(op)}</p>}
             {textoValoracion(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoValoracion(op)}</p>}
+            <div className="mt-1"><PerdidaNoComputable op={op} /></div>
           </td>
         </tr>
       )}
