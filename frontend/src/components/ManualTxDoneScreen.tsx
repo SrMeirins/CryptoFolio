@@ -1,10 +1,13 @@
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { X, CheckCircle, History } from 'lucide-react'
+import { X, CheckCircle, History, Loader2 } from 'lucide-react'
 import type { ManualTxPreview, OperationType } from '../api/portfolio'
 import type { WizardResult } from './OperationWizard'
 import { useWalletsQuery } from '../hooks/useWallets'
 import { conSigno, construirResumen, TRASLADA_LOTES, type Tono } from './nuevaOperacion/resumenVivoLogic'
 import { Button, iconButtonClasses } from './ui'
+import { useAvisosTrasGuardar } from './nuevaOperacion/useAvisosTrasGuardar'
+import { useRecalcular } from './recalculo/useRecalcular'
 
 const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: 'text-negative-ink', neutro: 'text-fg' }
 
@@ -14,19 +17,27 @@ const COLOR: Record<Tono, string> = { positivo: 'text-positive-ink', negativo: '
  * acceso a Historial y «Añadir otra» como acción secundaria. Sin los totales
  * globales del recálculo, que no son de esta operación.
  */
-export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fifoFallo, avisos = [], onClose, onAddAnother }: {
+export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, txId, onClose, onAddAnother }: {
   isEditMode: boolean
   preview: ManualTxPreview | null
   wizardResult: WizardResult
   tipo?: OperationType
-  /** La operación se guardó pero el recálculo de los lotes falló. */
-  fifoFallo: boolean
-  /** Algo que revisar en la operación guardada (#704), p. ej. una comisión mayor que lo cobrado. */
-  avisos?: readonly string[]
+  /** La operación guardada: sus avisos (#704, #706) llegan al terminar el recálculo (#713). */
+  txId: string | null
   onClose: () => void
   onAddAnother?: () => void
 }) {
   const navigate = useNavigate()
+  const { estado: recalculo, avisos } = useAvisosTrasGuardar(txId)
+  const { recalcular, recalculando } = useRecalcular()
+  const zona = useRef<HTMLDivElement>(null)
+  const pulsado = useRef(false)
+  // Al recalcular, el botón desaparece cuando cambia el estado: el foco se queda en el diálogo.
+  useEffect(() => {
+    if (!pulsado.current || recalculo === 'fallido') return
+    pulsado.current = false
+    zona.current?.focus()
+  }, [recalculo])
   const wallets = useWalletsQuery()
   const nombreWallet = (id: string) => wallets.find(w => w.id === id)?.name ?? null
   const resumen = tipo ? construirResumen({ tipo, campos: wizardResult.fields, preview, calculando: false, saldo: null, nombreWallet }) : null
@@ -48,8 +59,22 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
         </div>
         <div className="space-y-1">
           <p className="text-lg font-medium text-fg">{tipo ? `${tipo.label}: ` : ''}operación {isEditMode ? 'actualizada' : 'guardada'}</p>
-          {fifoFallo && <p className="text-sm text-warning-ink">Los lotes no se pudieron recalcular: hazlo en Ajustes, Datos, Mantenimiento.</p>}
-          {avisos.map(a => <p key={a} className="text-sm text-warning-ink">{a}</p>)}
+          {/* El recálculo va en segundo plano (#713): su estado se anuncia sin mover el foco. */}
+          <div ref={zona} tabIndex={-1} aria-live="polite" className="space-y-1 rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
+            {recalculo === 'en-curso' && (
+              <p className="inline-flex items-center gap-1.5 text-sm text-fg-muted">
+                <Loader2 size={14} aria-hidden="true" className="shrink-0 animate-spin motion-reduce:animate-none" />
+                Recalculando tus ganancias y pérdidas con esta operación.
+              </p>
+            )}
+            {recalculo === 'desconocido' && <p className="text-sm text-fg-muted">Tus ganancias y pérdidas se actualizan en segundo plano.</p>}
+            {recalculo === 'fallido' && <p className="text-sm text-warning-ink">La operación está guardada, pero no se han podido recalcular las cifras.</p>}
+            {avisos.map(a => <p key={a} className="text-sm text-warning-ink">{a}</p>)}
+          </div>
+          {/* Aquí mismo: el aviso global queda detrás del diálogo. */}
+          {recalculo === 'fallido' && (
+            <Button size="sm" loading={recalculando} onClick={() => { pulsado.current = true; void recalcular() }}>Recalcular las cifras</Button>
+          )}
         </div>
 
         {(lineas.length > 0 || g !== null) && (

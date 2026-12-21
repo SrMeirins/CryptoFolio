@@ -121,6 +121,24 @@ export interface DatosExport {
   lotesNoComputables: LoteExport[];
   /** Operaciones del ejercicio valoradas a 0 € por falta de precio (#706); el PDF lo avisa en la primera página. */
   sinPrecio?: number;
+  /** Con un recálculo en curso o fallido (#713) las cifras no son definitivas: el PDF y el Excel lo avisan dentro; CSV, Renta Web y Excel, en el nombre. */
+  recalculo?: 'en-curso' | 'fallido';
+}
+
+/** Aviso del PDF (primera página) y del Excel (primera hoja) si los lotes aún no corresponden a los datos (#713); null si están al día. */
+export function avisoRecalculo(estado: DatosExport['recalculo']): string | null {
+  if (!estado) return null;
+  return estado === 'en-curso'
+    ? 'Aviso: había un recálculo en curso al generar este informe, así que sus cifras no son definitivas. Vuelve a exportarlo cuando termine.'
+    : 'Aviso: el último recálculo no se completó, así que las cifras de este informe no son definitivas. Pulsa «Recalcular las cifras» en CryptoFolio y vuelve a exportarlo.';
+}
+
+/**
+ * Nombre del CSV, de Renta Web y del Excel, con «_provisional» si las cifras no
+ * son definitivas (#713): en los dos primeros no hay sitio para un aviso dentro.
+ */
+export function nombreFichero(d: Pick<DatosExport, 'year' | 'recalculo'>, resto: string, extension: string): string {
+  return `fiscal_${d.year}${resto}${d.recalculo ? '_provisional' : ''}.${extension}`;
 }
 
 export function construirExport(e: {

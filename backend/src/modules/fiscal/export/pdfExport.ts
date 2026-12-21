@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import PDFDocument from 'pdfkit';
-import { fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
+import { avisoRecalculo, fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
 import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
@@ -148,9 +148,9 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     .text(`Ganancias y pérdidas patrimoniales y rendimientos de criptomonedas. Generado el ${generado}. Método FIFO.`, M, y, { width: W });
   y += 22;
 
-  // Operaciones sin precio (#706): aviso destacado antes de cualquier cifra.
-  const aviso = avisoSinPrecioPdf(d.sinPrecio);
-  if (aviso) {
+  // Recálculo pendiente (#713) y operaciones sin precio (#706): avisos destacados antes de cualquier cifra.
+  for (const aviso of [avisoRecalculo(d.recalculo), avisoSinPrecioPdf(d.sinPrecio)]) {
+    if (!aviso) continue;
     doc.font('Helvetica-Bold').fontSize(9);
     const alto = doc.heightOfString(aviso, { width: W - 16 }) + 12;
     doc.rect(M, y, W, alto).lineWidth(0.8).fillAndStroke(C_AVISO_FONDO, C_AVISO);

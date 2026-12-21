@@ -1,4 +1,5 @@
 import { expect, test } from './base'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Rendimientos sin precio (#707): un rendimiento de un activo sin precio de
 // mercado no se suma a 0 € en silencio. Se lista en el aviso de Fiscal, se
@@ -22,6 +23,7 @@ async function perder(request: import('@playwright/test').APIRequestContext, wal
     data: { operationType: 'LOST', asset: ACTIVO, wallet_id: walletId, amount, notes: 'e2e #707', timestamp: `${ANIO}-06-15T13:00:00.000Z` },
   })
   expect(r.ok()).toBe(true)
+  await esperarRecalculo(request)
 }
 
 test.describe('rendimiento sin precio (#707)', () => {
@@ -31,8 +33,9 @@ test.describe('rendimiento sin precio (#707)', () => {
   async function limpiar(request: import('@playwright/test').APIRequestContext) {
     const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
     if (lista.ok()) {
-      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
+      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
     }
+    await esperarRecalculo(request)
     const wallets = await request.get('/api/wallets')
     if (wallets.ok()) {
       for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)) await request.delete(`/api/wallets/${w.id}`)

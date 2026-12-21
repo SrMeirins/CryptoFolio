@@ -8,6 +8,8 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // CCC sin justificar (-100, no computa) y vender AAA con pérdida (-20,
 // computa). Neto computable: 80. Precios simulados; datos sintéticos.
 vi.mock('../../modules/prices/binance', () => ({
+  loadAssetMetadata: vi.fn().mockResolvedValue(undefined),
+  prefetchHistoricalPrices: vi.fn().mockResolvedValue(undefined),
   getHistoricalPriceEur: vi.fn((asset: string, fecha: Date) => {
     if (asset === 'EUR') return Promise.resolve(1);
     const antes = new Date(fecha).getTime() < Date.parse('2025-01-01T00:00:00Z');
@@ -21,6 +23,7 @@ let testDb: TestDatabase;
 let db: typeof import('../../db/client')['db'];
 let pool: typeof import('../../db/client')['pool'];
 let runFifoEngine: typeof import('../../modules/fifo/engine')['runFifoEngine'];
+let recalculosTerminados: typeof import('../../modules/fifo/recalculo')['recalculosTerminados'];
 let app: import('express').Express;
 let walletId: string;
 let perdida: string;
@@ -46,6 +49,7 @@ beforeAll(async () => {
   db = dbClient.db;
   pool = dbClient.pool;
   ({ runFifoEngine } = await import('../../modules/fifo/engine'));
+  ({ recalculosTerminados } = await import('../../modules/fifo/recalculo'));
   app = (await import('../../app')).default;
   walletId = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Spot'`)).rows[0].id;
   await tx('BUY', '2024-01-10T10:00:00Z', 'AAA', 2, { asset: 'EUR', amount: 200 });
@@ -60,6 +64,7 @@ beforeAll(async () => {
 }, 30000);
 
 afterAll(async () => {
+  await recalculosTerminados();
   await pool.end();
   await testDb.teardown();
 });
@@ -152,11 +157,14 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
       .send({ operationType, asset: 'HHH', amount: 1, wallet_id: walletId, timestamp: '2026-02-01T10:00:00Z', perdidaJustificada });
     const r = await alta('LOST', true);
     expect(r.status).toBe(200);
+    // El alta y la edición recalculan en segundo plano (#713).
+    await recalculosTerminados();
     const id = (await db.query(`SELECT id FROM transactions WHERE asset = 'HHH' AND operation_type = 'LOST'`)).rows[0].id;
     expect((await tipos(id))[0].t).toBe('LOSS');
     // Al editar sin enviar la marca, se conserva.
     expect((await request(app).put(`/api/transactions/${id}`)
       .send({ operationType: 'LOST', asset: 'HHH', amount: 1, wallet_id: walletId, timestamp: '2026-02-01T10:00:00Z', notes: 'robo denunciado' })).status).toBe(200);
+    await recalculosTerminados();
     expect((await tipos(id))[0].t).toBe('LOSS');
     const d = await alta('GIFT_SENT', true);
     expect(d.status).toBe(200);

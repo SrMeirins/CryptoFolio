@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { excelBuffer } from './excelExport';
-import { construirExport, TITULO_SECCION } from './datosExport';
+import { avisoRecalculo, construirExport, TITULO_SECCION } from './datosExport';
 import type { EventoFiscal } from '../eventosAnio';
 
 // Excel del ejercicio (#547): el contenido se lee con `wb.xlsx.load` y el
@@ -63,5 +63,24 @@ describe('excelExport', () => {
     expect(ultimas('Operaciones no computables', 2)).toEqual([-40, 'Sí']);
     expect(ultimas('Lotes no computables', 2)).toEqual([-40, 'Sí']);
     expect((wb.getWorksheet(TITULO_SECCION.operaciones)!.getRow(3).values as unknown[]).at(-1)).toBe(50);
+    // Con cifras provisionales, el aviso va delante y no quita ninguna hoja (#713).
+    const prov = new ExcelJS.Workbook();
+    await prov.xlsx.load(await excelBuffer({ ...d, recalculo: 'fallido' }, ['operaciones', 'lotes']) as unknown as Parameters<typeof prov.xlsx.load>[0]);
+    expect(prov.worksheets.map(h => h.name)).toEqual(['Aviso', TITULO_SECCION.operaciones, 'Operaciones no computables', TITULO_SECCION.lotes, 'Lotes no computables']);
+  });
+
+  it('con cifras provisionales la primera hoja es «Aviso»; sin ellas no existe (#713)', async () => {
+    const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const abrir = async (recalculo?: 'en-curso' | 'fallido') => {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await excelBuffer({ ...d, recalculo }, ['resumen']) as never);
+      return wb.worksheets;
+    };
+    for (const estado of ['en-curso', 'fallido'] as const) {
+      const hojas = await abrir(estado);
+      expect(hojas.map(h => h.name)).toEqual(['Aviso', TITULO_SECCION.resumen]);
+      expect(hojas[0].getCell('A1').value).toBe(avisoRecalculo(estado));
+    }
+    expect((await abrir()).map(h => h.name)).toEqual([TITULO_SECCION.resumen]);
   });
 });

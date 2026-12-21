@@ -10,6 +10,12 @@ export interface ErrorGuardado {
   reintentable: boolean
 }
 
+/**
+ * Sin respuesta del servidor (corte, tiempo agotado) no se sabe si se guardó,
+ * y se dice que se mire Historial antes de reintentar (#713): la clave de
+ * idempotencia evita el duplicado, pero vive en la memoria del servidor y se
+ * pierde si el corte fue un reinicio, así que el mensaje no lo promete.
+ */
 export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   const que = editando ? 'los cambios' : 'la operación'
   const noGuardado = editando ? 'No se han guardado los cambios' : 'No se ha guardado la operación'
@@ -22,20 +28,5 @@ export function errorGuardado(e: unknown, editando: boolean): ErrorGuardado {
   if (e instanceof ApiError) {
     return { titulo: noGuardado, detalle: 'El servidor tuvo un problema. No se ha guardado nada: puedes reintentarlo.', reintentable: true }
   }
-  // Sin respuesta no se sabe si se guardó: no se ofrece «Reintentar», que podría duplicarla.
-  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial antes de volver a guardar${editando ? '' : ' para no duplicarla'}.`, reintentable: false }
-}
-
-/**
- * Aviso flotante tras guardar (#703): solo si el FIFO no se pudo recalcular. Los
- * avisos de la operación guardada (#704) van en la pantalla final, no aquí.
- */
-export function avisoTrasGuardar(r: { fifoError?: string }, editando: boolean): { titulo: string; detalle: string } | null {
-  if (!r.fifoError) return null
-  return { titulo: editando ? 'Operación actualizada' : 'Operación guardada', detalle: 'Guardada, pero no se pudieron recalcular los lotes. Hazlo en Ajustes, Datos, Mantenimiento.' }
-}
-
-/** Avisos de la operación guardada (#704) para la pantalla final; ninguno si el recálculo falló. */
-export function avisosDeGuardado(r: { fifoError?: string; avisos?: string[] }): string[] {
-  return r.fifoError ? [] : r.avisos ?? []
+  return { titulo: 'Sin conexión con el servidor', detalle: `No se sabe si se ${editando ? 'guardaron' : 'guardó'} ${que}. Revisa Historial y, si no ${editando ? 'aparecen' : 'aparece'}, puedes reintentarlo.`, reintentable: true }
 }

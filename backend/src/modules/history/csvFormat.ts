@@ -122,6 +122,6 @@ export function historyCsvLine(r: HistoryCsvRow, tz: string): string {
 }
 
 /** historial_<AAAA-MM-DD>[_filtrado].csv: sin ningún dato del usuario en el nombre. */
-export function historyCsvFilename(now: Date, tz: string, filtered: boolean): string {
-  return `historial_${localDate(now, tz)}${filtered ? '_filtrado' : ''}.csv`;
+export function historyCsvFilename(now: Date, tz: string, filtered: boolean, provisional = false): string {
+  return `historial_${localDate(now, tz)}${filtered ? '_filtrado' : ''}${provisional ? '_provisional' : ''}.csv`;
 }

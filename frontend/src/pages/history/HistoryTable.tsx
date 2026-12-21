@@ -15,7 +15,7 @@ import type { ColumnaHistorial } from '../../utils/historialColumnas'
 // (solo ordenando por fecha, con el total del día) y filas de transacción.
 // Anchos fijos por columna (#554): no cambian al paginar ni al filtrar.
 
-export function HistoryTable({ transactions, sort, onSort, currency, searchTerm, selectedId, deletingId, onOpen, onPrefetch, onDelete, onEdit, skipLink, balance, walletId, densidad = 'comoda', columnas = ['cantidad', 'valor', 'fee', 'wallet'] }: {
+export function HistoryTable({ transactions, sort, onSort, currency, searchTerm, selectedId, deletingId, onOpen, onPrefetch, onDelete, onEdit, skipLink, balance, walletId, densidad = 'comoda', columnas = ['cantidad', 'valor', 'fee', 'wallet'], recalculando = false }: {
   transactions: Transaction[]
   sort: SortState
   onSort: (col: SortKey) => void
@@ -24,6 +24,8 @@ export function HistoryTable({ transactions, sort, onSort, currency, searchTerm,
   /** Transacción con el panel de detalle abierto (#373). */
   selectedId: string | null
   deletingId: string | null
+  /** Con un recálculo en curso no se puede borrar (#713). */
+  recalculando?: boolean
   onOpen: (id: string) => void
   onPrefetch: (id: string) => void
   onDelete: (id: string) => void
@@ -124,7 +126,7 @@ export function HistoryTable({ transactions, sort, onSort, currency, searchTerm,
               )}
               {g.txs.map(tx => (
                 <TxRow key={tx.id} tx={tx} onDelete={onDelete} onEdit={onEdit} onOpen={onOpen} onPrefetch={onPrefetch}
-                  isDeleting={deletingId === tx.id} searchTerm={searchTerm} currency={currency} selected={tx.id === selectedId}
+                  isDeleting={deletingId === tx.id} recalculando={recalculando} searchTerm={searchTerm} currency={currency} selected={tx.id === selectedId}
                   columnas={columnas} mostrarFecha={!grouped}
                   balance={balance ? { asset: balance.asset, value: balance.byId.get(tx.id) } : undefined}
                   rowIndex={ids.indexOf(tx.id)} tabbable={tx.id === activeId} onActivate={setActiveState} walletId={walletId} />

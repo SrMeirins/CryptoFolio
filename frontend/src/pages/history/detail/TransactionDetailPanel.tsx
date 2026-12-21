@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, PenLine, Trash2, X } from 'lucide-react'
 import type { Transaction } from '../../../api/portfolio'
 import { Drawer } from '../../../components/ui/Drawer'
-import { Skeleton, SkeletonGroup, iconButtonClasses, QueryError } from '../../../components/ui'
+import { Hint, Skeleton, SkeletonGroup, iconButtonClasses, QueryError } from '../../../components/ui'
 import { opMetaOf } from '../../../constants/operations'
 import { formatAmount, type Currency } from '../../../utils/format'
-import { fmtDate } from '../helpers'
+import { ESPERA_BORRADO, fmtDate } from '../helpers'
+import { useRecalculo } from '../../../hooks/useRecalculo'
 import { isTypingTarget } from '../../../utils/fiscalHeader'
 import { DeleteConfirm } from '../DeleteConfirm'
 import { DetailBody } from './DetailBody'
@@ -33,6 +34,8 @@ export function TransactionDetailPanel({ id, currency, onClose, onOpen, prev, ne
   restoring: boolean
 }) {
   const titleId = useId()
+  // Con un recálculo en curso no se puede borrar (#713).
+  const { enCurso: recalculando } = useRecalculo()
   const closeRef = useRef<HTMLButtonElement>(null)
   // Confirmación de borrado ligada a la transacción: al navegar a otra se descarta.
   const [confirmFor, setConfirmFor] = useState<string | null>(null)
@@ -66,12 +69,14 @@ export function TransactionDetailPanel({ id, currency, onClose, onOpen, prev, ne
         <button type="button" onClick={next ?? undefined} disabled={!next} aria-label="Transacción siguiente" aria-keyshortcuts="ArrowRight" className={iconButtonClasses('md')}><ChevronRight size={15} aria-hidden="true" /></button>
         {tx && <button type="button" onClick={() => onEdit(tx)} aria-label="Editar transacción" className={iconButtonClasses('md', false, '', 'brand')}><PenLine size={14} aria-hidden="true" /></button>}
         {tx?.manually_added && !confirmDelete && (
-          <button type="button" onClick={() => setConfirmFor(id)} aria-label="Eliminar transacción" className={iconButtonClasses('md', false, '', 'danger')}><Trash2 size={14} aria-hidden="true" /></button>
+          <Hint label={recalculando ? ESPERA_BORRADO : 'Eliminar transacción'}>
+            <button type="button" onClick={() => setConfirmFor(id)} disabled={recalculando} aria-label="Eliminar transacción" className={iconButtonClasses('md', false, '', 'danger')}><Trash2 size={14} aria-hidden="true" /></button>
+          </Hint>
         )}
         <button ref={closeRef} type="button" onClick={onClose} aria-label="Cerrar el detalle" className={iconButtonClasses('md')}><X size={15} aria-hidden="true" /></button>
       </header>
       {tx?.manually_added && confirmDelete && (
-        <div className="px-5 pb-3"><DeleteConfirm onConfirm={() => onDelete(tx.id)} onCancel={() => setConfirmFor(null)} isDeleting={isDeleting} /></div>
+        <div className="px-5 pb-3"><DeleteConfirm onConfirm={() => onDelete(tx.id)} onCancel={() => setConfirmFor(null)} isDeleting={isDeleting} recalculando={recalculando} /></div>
       )}
 
       <div className="flex-1 overflow-y-auto">

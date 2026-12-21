@@ -11,7 +11,9 @@ import { OPS_RENTA_ESPECIE } from '../fiscal/clasificacionRentas';
 // precio», el mismo criterio que Fiscal y Pendientes.
 
 // Precios por guardar de cada ejecución, fuera del resultado (que se devuelve tal cual por la API).
-const pendientes = new WeakMap<FifoRunResult, Map<string, number>>();
+// Con lo leído de la operación para valorarla: si cambia durante el recálculo, el precio ya no es suyo (#713).
+interface PrecioAnotado { precio: number; tipo: string; activo: string; fecha: Date }
+const pendientes = new WeakMap<FifoRunResult, Map<string, PrecioAnotado>>();
 
 const esRendimiento = (operationType: string) => OPS_RENTA_ESPECIE.includes(operationType);
 
@@ -27,14 +29,16 @@ export function tienePrecioPropio(tx: { operation_type: string; price_per_unit: 
 
 /** Si la operación es un rendimiento sin precio propio, anota el precio con el que se valoró. */
 export function anotarPrecioRendimiento(
-  result: FifoRunResult, tx: { id: string; operation_type: string; price_per_unit: number | null }, precio: number,
+  result: FifoRunResult,
+  tx: { id: string; operation_type: string; asset: string; timestamp: Date; price_per_unit: number | null },
+  precio: number,
 ): void {
   if (!esRendimiento(tx.operation_type)) return;
   if (tx.price_per_unit != null) return;
   if (!(precio > 0)) return;
   let mapa = pendientes.get(result);
   if (!mapa) { mapa = new Map(); pendientes.set(result, mapa); }
-  mapa.set(tx.id, precio);
+  mapa.set(tx.id, { precio, tipo: tx.operation_type, activo: tx.asset, fecha: tx.timestamp });
 }
 
 /** Guarda en lotes de 500 filas los precios anotados, en la transacción del recálculo. */
@@ -46,15 +50,21 @@ export async function guardarPreciosRendimiento(result: FifoRunResult, client: P
   let guardados = 0;
   for (let i = 0; i < filas.length; i += CHUNK) {
     const params: unknown[] = [];
-    const values = filas.slice(i, i + CHUNK).map(([id, precio]) => {
-      params.push(id, precio);
-      return `($${params.length - 1}::uuid, $${params.length}::numeric)`;
+    const values = filas.slice(i, i + CHUNK).map(([id, a]) => {
+      params.push(id, a.precio, a.tipo, a.activo, a.fecha);
+      const n = params.length;
+      return `($${n - 4}::uuid, $${n - 3}::numeric, $${n - 2}::operation_type, $${n - 1}::text, $${n}::timestamptz)`;
     });
-    // Solo si sigue sin precio: una edición concurrente del autor manda.
+    // Solo si sigue sin precio y es la operación que se valoró: una edición o una
+    // restauración confirmadas durante el recálculo mandan, y si dejan otro activo
+    // o fecha sin precio, lo pone el recálculo siguiente (#713). La fecha se compara
+    // en milisegundos, que es lo que conserva la leída (Date).
     const r = await client.query(
       `UPDATE transactions t SET price_per_unit = v.precio
-       FROM (VALUES ${values.join(', ')}) AS v(id, precio)
-       WHERE t.id = v.id AND t.price_per_unit IS NULL`,
+       FROM (VALUES ${values.join(', ')}) AS v(id, precio, tipo, activo, fecha)
+       WHERE t.id = v.id AND t.price_per_unit IS NULL
+         AND t.operation_type = v.tipo AND t.asset = v.activo
+         AND date_trunc('milliseconds', t.timestamp) = v.fecha`,
       params,
     );
     guardados += r.rowCount ?? 0;

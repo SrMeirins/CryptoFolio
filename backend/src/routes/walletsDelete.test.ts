@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../test/setup-test-db';
@@ -88,5 +88,31 @@ describe('routes/wallets — borrado (#711)', () => {
     expect(res.body.error).toBe('La wallet tiene datos asociados: ejecuta el FIFO en Ajustes, Datos, Mantenimiento y vuelve a intentarlo');
     expect(JSON.stringify(res.body)).not.toMatch(/fifo_lots|constraint|foreign/i);
     expect(await existe(lotes)).toBe(true);
+  });
+
+  it('si sus lotes aún se están rehaciendo tras borrar operaciones, lo dice en lugar de pedir el FIFO (#713)', async () => {
+    const operaciones = await nueva('Con operación sintética 713');
+    const lotes = await nueva('Con lote sintético 713');
+    const tx = (await pool.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id)
+       VALUES ('BUY', '2025-01-01T10:00:00Z', 'SINT', 1, 1, $1) RETURNING id`, [operaciones])).rows[0].id;
+    await pool.query(
+      `INSERT INTO fifo_lots (asset, quantity_original, quantity_remaining, cost_basis_eur, price_per_unit_eur, open_transaction_id, opened_at, wallet_id)
+       VALUES ('SINT', 1, 1, 1, 1, $1, '2025-01-01T10:00:00Z', $2)`, [tx, lotes]);
+    // Sin red ni motor real: solo importa que el recálculo esté en marcha.
+    vi.stubEnv('PRICE_SOURCES_OFFLINE', 'true');
+    const engine = await import('../modules/fifo/engine');
+    const motor = vi.spyOn(engine, 'runFifoEngine').mockResolvedValue({ errors: [] } as never);
+    const recalculo = await import('../modules/fifo/recalculo');
+    const { marcarRecalculoPendiente } = await import('../modules/fifo/recalculoPendiente');
+    await marcarRecalculoPendiente(pool);
+    const hecha = recalculo.programarRecalculo('de prueba');
+    const res = await request(app).delete(`/api/wallets/${lotes}`);
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('Se están recalculando las cifras tras borrar sus operaciones: vuelve a intentarlo cuando termine');
+    await hecha;
+    motor.mockRestore();
+    vi.unstubAllEnvs();
+    await pool.query(`DELETE FROM app_config WHERE key = 'fifo_recalculo_pendiente'`);
   });
 });

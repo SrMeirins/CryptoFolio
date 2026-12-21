@@ -17,6 +17,16 @@ export async function consultarRecalculo(queryClient: QueryClient): Promise<Esta
   return estado
 }
 
+/**
+ * Tras una escritura que recalcula en segundo plano (#713): el aviso pasa a «en
+ * curso» al momento, sin esperar al sondeo, y al volver a «ok» las páginas se
+ * recargan con las cifras nuevas (ver `consultarRecalculo`).
+ */
+export function recalculoProgramado(queryClient: QueryClient): void {
+  queryClient.setQueryData<EstadoRecalculo>([CLAVE], { estado: 'en-curso', fase: 'precios', done: 0, total: 0 })
+  void queryClient.invalidateQueries({ queryKey: [CLAVE] })
+}
+
 /** True si la última respuesta conocida es un recálculo en marcha: restaurar y deshacer esperan. */
 export function recalculoEnCurso(queryClient: QueryClient): boolean {
   return queryClient.getQueryData<EstadoRecalculo>([CLAVE])?.estado === 'en-curso'
@@ -35,6 +45,8 @@ export function useRecalculo() {
     // Sin respuesta tampoco se sabe si las cifras valen: ni ceros ni vacíos.
     ocultar: data?.estado !== 'ok',
     error: data === undefined && isError ? error : null,
+    /** La última consulta falló: `estado` puede estar anticuado. */
+    sinRespuesta: isError,
     reintentar: () => void refetch(),
   }
 }

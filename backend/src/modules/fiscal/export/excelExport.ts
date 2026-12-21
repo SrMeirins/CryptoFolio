@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import ExcelJS from 'exceljs';
 import { escaparFormula } from '../../csv/csvSafety';
-import { TITULO_SECCION, type DatosExport, type LoteExport, type OperacionExport, type Seccion } from './datosExport';
+import { avisoRecalculo, nombreFichero, TITULO_SECCION, type DatosExport, type LoteExport, type OperacionExport, type Seccion } from './datosExport';
 
 // Excel del ejercicio (#547): una hoja por sección elegida (Resumen,
 // Compensación, Por activo, Operaciones, Rendimientos y Lotes FIFO). Fechas
@@ -90,6 +90,17 @@ export async function excelBuffer(d: DatosExport, secciones: readonly Seccion[])
   wb.created = new Date();
   const r = d.resumen;
 
+  // Cifras provisionales (#713): el aviso es la primera hoja, la que se ve al abrir.
+  const aviso = avisoRecalculo(d.recalculo);
+  if (aviso) {
+    const ws = wb.addWorksheet('Aviso');
+    ws.columns = [{ width: 90 }];
+    const celda = ws.addRow([aviso]).getCell(1);
+    celda.font = { bold: true };
+    celda.alignment = { wrapText: true, vertical: 'top' };
+    ws.getRow(1).height = 48;
+  }
+
   for (const s of secciones) {
     const nombre = TITULO_SECCION[s];
     if (s === 'resumen') {
@@ -163,6 +174,6 @@ export async function excelBuffer(d: DatosExport, secciones: readonly Seccion[])
 export async function writeExcelExport(res: Response, d: DatosExport, secciones: readonly Seccion[]): Promise<void> {
   const buf = await excelBuffer(d, secciones);
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  res.setHeader('Content-Disposition', `attachment; filename="fiscal_${d.year}.xlsx"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${nombreFichero(d, '', 'xlsx')}"`);
   res.send(buf);
 }

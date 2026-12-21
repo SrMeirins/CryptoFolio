@@ -4,6 +4,8 @@ import { Download } from 'lucide-react'
 import { descargarFichero } from '../../../api/client'
 import { portfolioApi } from '../../../api/portfolio'
 import { buttonClasses, Dropdown, Modal, ModalBody, ModalFooter, ModalHeader, Notice, QueryError } from '../../../components/ui'
+import { cifrasProvisionales, textoProvisional } from '../../../components/recalculo/textoAvance'
+import { useRecalculo } from '../../../hooks/useRecalculo'
 import { useToast } from '../../../hooks/useToast'
 import { usePrivacyStore } from '../../../store/privacyStore'
 import { EXPORT_PREFS_KEY, leerPrefs, nombrePorDefecto, rutaExport, type PrefsExport } from '../../../utils/exportFiscal'
@@ -18,6 +20,7 @@ export function ExportDialog({ year, onClose }: { year: number; onClose: () => v
   const titleId = useId()
   const qc = useQueryClient()
   const toast = useToast()
+  const { estado: recalculo } = useRecalculo()
   const privacy = usePrivacyStore(s => s.hidden)
   const yearsQ = useQuery({ queryKey: ['fiscal-years'], queryFn: portfolioApi.getFiscalYears })
   const configQ = useQuery({ queryKey: ['config'], queryFn: portfolioApi.getConfig })
@@ -59,6 +62,8 @@ export function ExportDialog({ year, onClose }: { year: number; onClose: () => v
             options={(years.includes(ejercicio) ? years : [ejercicio, ...years]).map(y => ({ value: y, label: String(y) }))} />
         </div>
         <SeleccionExport prefs={prefs} onChange={setElegidas} />
+        {/* Como las operaciones sin precio (#706): avisa y no bloquea (#713). */}
+        {cifrasProvisionales(recalculo) && <Notice tipo="aviso" compact>{textoProvisional(recalculo)}</Notice>}
         {privacy && <Notice tipo="aviso" compact>Desactiva el modo privacidad para exportar: el fichero lleva todos los importes.</Notice>}
         {error !== null && <QueryError what="la exportación" error={error} onRetry={() => void descargar()} />}
       </ModalBody>

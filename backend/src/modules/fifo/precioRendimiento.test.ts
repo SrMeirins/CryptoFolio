@@ -7,10 +7,12 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // con el que abre el lote, Fiscal deja de sumarlos a 0 € y los cuenta aparte, y
 // Pendientes permite indicar el precio. Precios simulados: los activos de
 // `sinPrecio` no tienen precio en ninguna fuente. Datos sintéticos.
-const estado = vi.hoisted(() => ({ sinPrecio: new Set<string>() }));
+const estado = vi.hoisted(() => ({ sinPrecio: new Set<string>(), precios: new Map<string, number>() }));
 vi.mock('../prices/binance', () => ({
   getHistoricalPriceEur: vi.fn((asset: string) => Promise.resolve(
-    asset === 'EUR' ? 1 : estado.sinPrecio.has(asset) ? null : 100)),
+    asset === 'EUR' ? 1 : estado.sinPrecio.has(asset) ? null : estado.precios.get(asset) ?? 100)),
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
 }));
 
 let testDb: TestDatabase;
@@ -32,12 +34,15 @@ beforeAll(async () => {
 }, 30000);
 
 afterAll(async () => {
+  await (await import('./recalculo')).recalculosTerminados();
   await pool.end();
   await testDb.teardown();
 });
 
 beforeEach(async () => {
+  await (await import('./recalculo')).recalculosTerminados();
   estado.sinPrecio.clear();
+  estado.precios.clear();
   await db.query('DELETE FROM fifo_lot_consumptions');
   await db.query('DELETE FROM fifo_lots');
   await db.query('DELETE FROM fifo_shortfalls');
@@ -82,6 +87,93 @@ describe('precio de los rendimientos en la transacción (#707)', () => {
     const ev = (await request(app).get('/api/fiscal/2024/events')).body;
     expect(ev.rendimientos.map((r: { valorEur: number; sinPrecio: boolean }) => [r.valorEur, r.sinPrecio]))
       .toEqual([[200, false], [500, false]]);
+  });
+
+  it('guarda el precio aunque la fecha tenga microsegundos, que se pierden al leerla', async () => {
+    const id = await tx('AIRDROP', '2024-02-01T10:00:00.123987Z', 'BBB', 2);
+    await runFifoEngine();
+    expect(await precio(id)).toBe(100);
+  });
+
+  describe('si la operación cambia durante el recálculo (#713)', () => {
+    /** Deja el motor real detenido justo antes de guardar los precios, aplica `cambio` y lo suelta. */
+    async function cambiarDurante(cambio: () => Promise<unknown>) {
+      const modulo = await import('./precioRendimiento');
+      const original = modulo.guardarPreciosRendimiento;
+      let soltar!: () => void;
+      const parado = new Promise<void>(r => { soltar = r; });
+      let llegado = false;
+      const espia = vi.spyOn(modulo, 'guardarPreciosRendimiento').mockImplementationOnce(async (...args) => {
+        llegado = true;
+        await parado;
+        return original(...args);
+      });
+      const enMarcha = runFifoEngine();
+      try {
+        await vi.waitFor(() => expect(llegado).toBe(true), { timeout: 10000 });
+        await cambio();
+      } finally {
+        soltar();
+        await enMarcha;
+        espia.mockRestore();
+      }
+    }
+    const alDia = async () => (await import('./recalculo')).recalculosTerminados();
+    const editar = async (id: string, over: Record<string, unknown>) => {
+      const r = await request(app).put(`/api/transactions/${id}`).send({
+        operationType: 'STAKING_REWARD', asset: 'AAA', amount: 5, amountNet: 5, wallet_id: walletId, timestamp: '2024-02-01T10:00:00.000Z', ...over,
+      });
+      expect(r.status).toBe(200);
+    };
+
+    it('editada a otro activo sin precio: no hereda el del anterior y el siguiente recálculo pone el suyo', async () => {
+      estado.precios.set('BBB', 7);
+      const id = await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'AAA', 5);
+      await cambiarDurante(async () => {
+        // Al editar aún no hay precio de BBB (si lo hubiera, lo guardaría la propia edición); llega después.
+        estado.sinPrecio.add('BBB');
+        await editar(id, { asset: 'BBB' });
+        estado.sinPrecio.delete('BBB');
+      });
+      await alDia();
+      expect(await precio(id)).toBe(7);
+      expect(await lote(id)).toEqual({ coste: 35, precio: 7 });
+    });
+
+    it('editada a otra fecha, o a otro activo que no tiene precio: queda sin precio, no con el anterior', async () => {
+      estado.sinPrecio.add('ZZZ');
+      const id = await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'AAA', 5);
+      await cambiarDurante(() => editar(id, { asset: 'ZZZ' }));
+      await alDia();
+      expect(await precio(id)).toBeNull();
+      expect((await db.query('SELECT 1 FROM fifo_sin_precio WHERE transaction_id = $1', [id])).rows).toHaveLength(1);
+
+      // Solo cambia la fecha: el precio del primer día no vale para el segundo.
+      const otra = await tx('AIRDROP', '2024-03-01T10:00:00Z', 'AAA', 5);
+      await cambiarDurante(async () => {
+        estado.sinPrecio.add('AAA');
+        await editar(otra, { operationType: 'AIRDROP', timestamp: '2024-03-02T10:00:00.000Z' });
+      });
+      await alDia();
+      expect(await precio(otra)).toBeNull();
+    });
+
+    it('restaurada a un original sin precio: no hereda el del activo editado', async () => {
+      estado.precios.set('AAA', 7);
+      const id = await tx('STAKING_REWARD', '2024-02-01T10:00:00Z', 'AAA', 5);
+      // Edición a BBB sin precio, con la importada (AAA, precio NULL) como original.
+      await editar(id, { asset: 'BBB' });
+      await alDia();
+      await db.query('UPDATE transactions SET price_per_unit = NULL WHERE id = $1', [id]);
+      await cambiarDurante(async () => {
+        expect((await request(app).post(`/api/v1/transactions/${id}/restaurar`)).status).toBe(200);
+      });
+      await alDia();
+      const fila = (await db.query('SELECT asset, original_import FROM transactions WHERE id = $1', [id])).rows[0];
+      expect(fila).toEqual({ asset: 'AAA', original_import: null });
+      expect(await precio(id)).toBe(7);
+      expect(await lote(id)).toEqual({ coste: 35, precio: 7 });
+    });
   });
 
   it('respeta el precio ya registrado y no escribe precio en depósitos ni préstamos', async () => {

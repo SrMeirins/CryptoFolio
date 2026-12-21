@@ -28,6 +28,14 @@ describe('TxRow (#346)', () => {
     expect(html).not.toContain('focus-visible:outline-2')
   })
 
+  it('con un recálculo en curso el botón de borrar está desactivado; editar sigue activo (#713)', () => {
+    const boton = (html: string, nombre: string) => html.match(new RegExp(`<button[^>]*aria-label="${nombre}"[^>]*>`))?.[0] ?? ''
+    const manual = tx({ manually_added: true })
+    expect(boton(render(manual, 'EUR', false, undefined, { recalculando: true }), 'Eliminar transacción')).toMatch(/ disabled=""/)
+    expect(boton(render(manual, 'EUR', false, undefined, { recalculando: true }), 'Editar transacción')).not.toMatch(/ disabled=""/)
+    expect(boton(render(manual), 'Eliminar transacción')).not.toMatch(/ disabled=""/)
+  })
+
   it('un valor estimado lleva «≈» y el motivo como texto accesible', () => {
     const html = render(tx({}))
     expect(html).toContain('≈ ')

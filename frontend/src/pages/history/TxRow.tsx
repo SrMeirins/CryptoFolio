@@ -4,7 +4,7 @@ import type { Transaction } from '../../api/portfolio'
 import { CryptoIcon } from '../../components/CryptoIcon'
 import { formatMoney, formatAmount, type Currency } from '../../utils/format'
 import { opMetaOf, type OpLike } from '../../constants/operations'
-import { fmtDate, calcEurValue, parDeActivos, formatPriceLine, toDisplayAmount, valuationHint, rowFlowSign, walletFlow, fiatSideNote, traspasoNote } from './helpers'
+import { ESPERA_BORRADO, fmtDate, calcEurValue, parDeActivos, formatPriceLine, toDisplayAmount, valuationHint, rowFlowSign, walletFlow, fiatSideNote, traspasoNote } from './helpers'
 import { T, alpha, ink } from '../../utils/colors'
 import { iconButtonClasses, Hint, TextTooltip } from '../../components/ui'
 import { DeleteConfirm } from './DeleteConfirm'
@@ -58,7 +58,7 @@ function OpChip({ tx }: { tx: OpLike }) {
 }
 
 export function TxRow({
-  tx, onDelete, onEdit, onOpen, onPrefetch, isDeleting, searchTerm, currency, selected = false, balance, rowIndex, tabbable = true, onActivate, walletId, columnas = ['cantidad', 'valor', 'fee', 'wallet'], mostrarFecha = true,
+  tx, onDelete, onEdit, onOpen, onPrefetch, isDeleting, searchTerm, currency, selected = false, balance, rowIndex, tabbable = true, onActivate, walletId, columnas = ['cantidad', 'valor', 'fee', 'wallet'], mostrarFecha = true, recalculando = false,
 }: {
   tx: Transaction
   currency: Currency
@@ -83,6 +83,8 @@ export function TxRow({
   onDelete: (id: string) => void
   onEdit:   (tx: Transaction) => void
   isDeleting: boolean
+  /** Con un recálculo en curso no se puede borrar (#713). */
+  recalculando?: boolean
   searchTerm: string
 }) {
   const rowRef = useRef<HTMLTableRowElement>(null)
@@ -240,8 +242,8 @@ export function TxRow({
                   </button>
                 </Hint>
                 {tx.manually_added && (
-                  <Hint label="Eliminar transacción">
-                    <button type="button" ref={deleteRef} onClick={() => setConfirmDelete(true)} tabIndex={tabbable ? undefined : -1}
+                  <Hint label={recalculando ? ESPERA_BORRADO : 'Eliminar transacción'}>
+                    <button type="button" ref={deleteRef} disabled={recalculando} onClick={() => setConfirmDelete(true)} tabIndex={tabbable ? undefined : -1}
                       className={iconButtonClasses('md', false, '', 'danger')}
   aria-label="Eliminar transacción">
                       <Trash2 size={12} aria-hidden="true" />
@@ -251,7 +253,7 @@ export function TxRow({
               </div>
             )}
             {tx.manually_added && confirmDelete && (
-              <DeleteConfirm onConfirm={() => onDelete(tx.id)} onCancel={cancelDelete} isDeleting={isDeleting} />
+              <DeleteConfirm onConfirm={() => onDelete(tx.id)} onCancel={cancelDelete} isDeleting={isDeleting} recalculando={recalculando} />
             )}
             <Hint label="Ver detalle">
               <button type="button" onClick={() => onOpen(tx.id)} aria-haspopup="dialog" tabIndex={tabbable ? undefined : -1}

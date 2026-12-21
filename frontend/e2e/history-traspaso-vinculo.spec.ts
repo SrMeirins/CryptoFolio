@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from './base'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Vínculo entre la salida y la llegada de un traspaso (#693). Crea sus propios
 // datos por API (dos wallets y un activo inventado) y los borra al terminar: no
@@ -21,13 +22,15 @@ async function crearEscenario(request: APIRequestContext) {
   await op({ operationType: 'BUY_FIAT', amount: 10, costAsset: 'EUR', costAmount: 1000, pricePerUnit: 100, wallet_id: origen, timestamp: '2024-01-10T12:00:00.000Z' })
   await op({ operationType: 'WITHDRAW', amount: 4, wallet_id: origen, destinationWalletId: destino, timestamp: '2024-02-01T10:00:00.000Z' })
   await op({ operationType: 'DEPOSIT_CRYPTO', amount: 4, pricePerUnit: 100, costAsset: 'EUR', costAmount: 400, wallet_id: destino, timestamp: '2024-02-01T10:20:00.000Z' })
+  await esperarRecalculo(request)
   return [origen, destino]
 }
 
 async function limpiar(request: APIRequestContext, wallets: string[]) {
   const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
-  for (const f of filas) await request.delete(`/api/transactions/${f.id}`)
+  for (const f of filas) await borrarOperacion(request, f.id)
+  await esperarRecalculo(request)
   for (const w of wallets) await request.delete(`/api/wallets/${w}`)
 }
 

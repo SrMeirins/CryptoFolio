@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { sanitizeCsvField } from '../../csv/csvSafety';
-import { fechaEs, type DatosExport } from './datosExport';
+import { nombreFichero, fechaEs, type DatosExport } from './datosExport';
 
 // CSV general del ejercicio (#547): una sola tabla que abre bien en hojas de
 // cálculo en castellano. Separador punto y coma, coma decimal sin miles,
@@ -42,6 +42,6 @@ export function csvGeneral(d: DatosExport): string {
 
 export function writeCsvGeneral(res: Response, d: DatosExport): void {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="fiscal_${d.year}.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${nombreFichero(d, '', 'csv')}"`);
   res.send(csvGeneral(d));
 }

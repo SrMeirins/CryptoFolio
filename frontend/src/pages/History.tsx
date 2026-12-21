@@ -1,3 +1,5 @@
+import { useRecalculo } from '../hooks/useRecalculo'
+import { cifrasProvisionales, textoProvisional } from '../components/recalculo/textoAvance'
 import { useState, useRef, useCallback, useMemo } from 'react'
 import type { Transaction } from '../api/portfolio'
 import { ManualTxModal } from '../components/ManualTxModal'
@@ -35,6 +37,7 @@ import { useShortcutsStore } from '../store/shortcutsStore'
 // Pestaña Historial: orquesta el estado de filtros (useHistoryFilters), los
 // datos (useHistoryData) y los bloques de UI de pages/history/ (#351).
 export function History() {
+  const recalculo = useRecalculo()
   const searchRef = useRef<HTMLInputElement>(null)
   const paginationRef = useRef<HTMLElement>(null)
   const [editingTx, setEditingTx] = useState<Transaction | null>(null)
@@ -113,6 +116,8 @@ export function History() {
     a.href = exportCsvUrl(f.queryParams)
     a.download = ''
     a.click()
+    // Sin bloquear la descarga (#713): el CSV lleva valores que salen de los lotes.
+    if (cifrasProvisionales(recalculo.estado)) toast.warning('Exportación con cifras provisionales', textoProvisional(recalculo.estado))
   }
 
   const refreshing = d.isFetching && !!d.data
@@ -172,7 +177,7 @@ export function History() {
               : <FirstUseEmpty what="aquí todas tus operaciones" />
           ) : (
             <HistoryTable transactions={d.transactions} sort={f.sort} onSort={f.toggleSort} currency={currency}
-              searchTerm={f.filters.search} selectedId={f.focusTx} deletingId={d.deletingId}
+              searchTerm={f.filters.search} selectedId={f.focusTx} deletingId={d.deletingId} recalculando={recalculo.enCurso}
               onOpen={f.openTx} onPrefetch={nav.prefetch} onDelete={id => { void d.deleteTx(id) }} onEdit={setEditingTx}
               balance={balance} walletId={f.filters.wallet_id || undefined} densidad={densidad} columnas={columnas}
               skipLink={total > PAGE_SIZE ? { href: `#${PAGINATION_ID}`, onActivate: () => paginationRef.current?.focus() } : undefined} />

@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from './base'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // «Nueva operación» (#551): botón y atajo N, buscador de tipos, resumen en vivo
 // con el efecto fiscal, saldo con «Máx.» y que lo estimado coincida con Fiscal
@@ -16,6 +17,7 @@ async function crearEscenario(request: APIRequestContext) {
     data: { operationType: 'BUY_FIAT', asset: ACTIVO, amount: 10, costAsset: 'EUR', costAmount: 1000, pricePerUnit: 100, wallet_id: walletId, timestamp: `${ANIO}-01-10T12:00:00.000Z` },
   })
   expect(compra.ok()).toBe(true)
+  await esperarRecalculo(request)
   return walletId
 }
 
@@ -44,7 +46,8 @@ async function elegirWallet(dialog: Locator, etiqueta: RegExp, nombre: string) {
 async function limpiar(request: APIRequestContext, walletId: string) {
   const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
-  for (const f of filas) await request.delete(`/api/transactions/${f.id}`)
+  for (const f of filas) await borrarOperacion(request, f.id)
+  await esperarRecalculo(request)
   await request.delete(`/api/wallets/${walletId}`)
 }
 
@@ -275,6 +278,8 @@ test('traspaso: no ofrece el origen como destino y mueve el saldo entre las dos 
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
     await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
+    // Los saldos salen de los lotes, que se rehacen en segundo plano (#713).
+    await esperarRecalculo(request)
 
     const saldos = await (await request.get('/api/v1/saldos-wallet')).json() as { asset: string; wallet_id: string; saldo: number }[]
     const de = (id: string) => saldos.filter(s => s.asset === ACTIVO && s.wallet_id === id).reduce((t, s) => t + s.saldo, 0)
@@ -338,7 +343,8 @@ test('activo nuevo del catálogo: se busca con una acción, se distingue y se re
     expect(despues.find(a => a.symbol === simbolo)?.coingecko_id).toBe('e2e-moneda-buena')
   } finally {
     const lista = await (await request.get(`/api/transactions?search=${simbolo}&limit=50`)).json() as { transactions: { id: string }[] }
-    for (const t of lista.transactions) await request.delete(`/api/transactions/${t.id}`)
+    for (const t of lista.transactions) await borrarOperacion(request, t.id)
+    await esperarRecalculo(request)
     await request.delete(`/api/settings/assets/${simbolo}`)
     await request.delete(`/api/wallets/${walletId}`)
   }
@@ -418,7 +424,8 @@ test('si falla el guardado, mensaje propio con «Reintentar»; un depósito de E
     await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
   } finally {
     const propias = await (await request.get(`/api/transactions?wallet_id=${walletId}&limit=50`)).json() as { transactions: { id: string; wallet_id: string }[] }
-    for (const t of propias.transactions.filter(x => x.wallet_id === walletId)) await request.delete(`/api/transactions/${t.id}`)
+    for (const t of propias.transactions.filter(x => x.wallet_id === walletId)) await borrarOperacion(request, t.id)
+    await esperarRecalculo(request)
     await request.delete(`/api/wallets/${walletId}`)
   }
 })

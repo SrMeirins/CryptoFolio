@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 // transactionsShared.ts no tenía ningún test propio — las funciones de
 // derivación vivían duplicadas inline en POST /manual y PUT /:id, sin
 // extraer ni testear. getHistoricalPriceEur se mockea para no depender de
-// red; runFifoEngine se mockea para probar respondWithFifoRecalc sin BD.
+// red; programarRecalculo se mockea para probar responderRecalculando sin BD.
 const { getHistoricalPriceEurMock } = vi.hoisted(() => ({
   getHistoricalPriceEurMock: vi.fn(),
 }));
@@ -11,15 +11,13 @@ vi.mock('../../modules/prices/binance', () => ({
   getHistoricalPriceEur: getHistoricalPriceEurMock,
 }));
 
-const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn() }));
-vi.mock('../../modules/fifo/engine', () => ({
-  runFifoEngine: runFifoEngineMock,
-  RecalculoFallido: class RecalculoFallido extends Error {},
-}));
+const { programarRecalculoMock } = vi.hoisted(() => ({ programarRecalculoMock: vi.fn() }));
+vi.mock('../../modules/fifo/recalculo', () => ({ programarRecalculo: programarRecalculoMock }));
+vi.mock('../../modules/fifo/engine', () => ({ RecalculoFallido: class RecalculoFallido extends Error {} }));
 
 import {
   resolveFinalAssetAmount, resolveFinalPricePerUnit, resolveCostAsset,
-  resolveFinalCostAmount, respondWithFifoRecalc,
+  resolveFinalCostAmount, responderRecalculando,
 } from './transactionsShared';
 
 describe('resolveFinalAssetAmount', () => {
@@ -105,47 +103,12 @@ describe('resolveFinalCostAmount', () => {
   });
 });
 
-describe('respondWithFifoRecalc', () => {
-  function fakeRes() {
-    const body: { status?: number; json?: unknown } = {};
-    return {
-      json: (payload: unknown) => { body.json = payload; },
-      get body() { return body; },
-    };
-  }
-
-  it('éxito: success:true con el resultado real del motor', async () => {
-    runFifoEngineMock.mockResolvedValueOnce({ lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] });
-    const res = fakeRes();
-    await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context');
-    expect(res.body.json).toEqual({ success: true, fifo: { lotsCreated: 1, lotsConsumed: 0, errors: [], warnings: [] }, avisos: [] });
-  });
-
-  it('avisa de la comisión mayor que lo cobrado solo de la operación guardada (#704)', async () => {
-    const comisionesMayores = [
-      { txId: 'guardada', asset: 'DUST', fecha: '2024-02-01', excesoEur: 4.5 },
-      { txId: 'otra', asset: 'SHIB', fecha: '2023-05-01', excesoEur: 1 },
-    ];
-    runFifoEngineMock.mockResolvedValueOnce({ errors: [], warnings: [], comisionesMayores });
-    const res = fakeRes();
-    await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context', 'guardada');
-    const avisos = (res.body.json as { avisos: string[] }).avisos;
-    expect(avisos).toHaveLength(1);
-    expect(avisos[0]).toContain('DUST, 1 feb 2024');
-    expect(avisos[0]).toContain('4,50\u00a0€');
-    expect(avisos[0]).not.toContain('guardada');
-  });
-
-  it('fallo: success:false, fifo:null y aviso de que se guardó sin recalcular, nunca el mensaje crudo del motor (#703)', async () => {
-    runFifoEngineMock.mockRejectedValueOnce(new Error('detalle interno sensible: fallo de Postgres en fifo_lots'));
-    const res = fakeRes();
-    await respondWithFifoRecalc(res as unknown as import('express').Response, 'test context');
-    const payload = res.body.json as { success: boolean; fifo: null; fifoError: string };
-    expect(payload.success).toBe(false);
-    expect(payload.fifo).toBeNull();
-    expect(payload.fifoError).toMatch(/se guardó, pero no se pudo recalcular el FIFO/);
-    expect(payload.fifoError).not.toContain('detalle interno sensible');
-    expect(payload.fifoError).not.toContain('fifo_lots');
+describe('responderRecalculando (#713)', () => {
+  it('responde al momento con success y recalculando, y programa el recálculo sin esperarlo', () => {
+    programarRecalculoMock.mockReturnValue(new Promise(() => {}));
+    const res = { json: vi.fn() };
+    responderRecalculando(res as unknown as import('express').Response, 'test context', 'guardada');
+    expect(programarRecalculoMock).toHaveBeenCalledWith('test context');
+    expect(res.json).toHaveBeenCalledWith({ success: true, recalculando: true, id: 'guardada' });
   });
 });
-

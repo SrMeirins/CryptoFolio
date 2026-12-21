@@ -1,6 +1,6 @@
 import { Response } from 'express';
 import { sanitizeCsvField } from '../../csv/csvSafety';
-import { fechaEs, type DatosExport } from './datosExport';
+import { nombreFichero, fechaEs, type DatosExport } from './datosExport';
 
 // Datos para la casilla 1800 de Renta WEB (#313, #547): una fila por lote
 // consumido, como siempre ha sido este fichero (los totales son los mismos que
@@ -31,6 +31,6 @@ export function csvRentaWeb(d: DatosExport): string {
 
 export function writeRentaWebCsv(res: Response, d: DatosExport): void {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="fiscal_${d.year}_rentaweb.csv"`);
+  res.setHeader('Content-Disposition', `attachment; filename="${nombreFichero(d, '_rentaweb', 'csv')}"`);
   res.send(csvRentaWeb(d));
 }

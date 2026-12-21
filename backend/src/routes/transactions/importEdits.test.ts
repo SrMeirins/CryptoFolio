@@ -7,10 +7,14 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // Edición de transacciones importadas (#378): copia del original en la primera
 // edición, notas que no cuentan, vuelta al original, restauración, filtro y
 // validación del PUT. Datos sintéticos; precios simulados (sin red).
-vi.mock('../../modules/prices/binance', () => ({ getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)) }));
+vi.mock('../../modules/prices/binance', () => ({
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
+  prefetchHistoricalPrices: vi.fn(() => Promise.resolve()), getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)) }));
 
 let testDb: TestDatabase;
 let pool: Pool;
+// El recálculo va en segundo plano (#713): se espera antes de mirar los lotes.
+const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
 let otherWalletId: string;
@@ -45,6 +49,7 @@ describe('edición de importadas (#378)', () => {
   });
 
   afterAll(async () => {
+    await alDia();
     if (testDb) await testDb.teardown();
   });
 
@@ -76,6 +81,43 @@ describe('edición de importadas (#378)', () => {
     expect(second.original_import.wallet_id).toBe(walletId);
   });
 
+  it('editar y restaurar durante un recálculo no esperan a que termine (#713)', async () => {
+    await alDia();
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ amount: 12, amountNet: 11.9 }));
+    await alDia();
+    const recalculo = await import('../../modules/fifo/recalculo');
+    const rendimiento = await import('../../modules/fifo/precioRendimiento');
+    const guardar = rendimiento.guardarPreciosRendimiento;
+    let soltar!: () => void;
+    const parado = new Promise<void>(r => { soltar = r; });
+    let llegado = false;
+    // El motor real se detiene con sus lotes ya creados: retiene las filas de sus operaciones.
+    const espia = vi.spyOn(rendimiento, 'guardarPreciosRendimiento').mockImplementationOnce(async (...args) => {
+      llegado = true;
+      await parado;
+      return guardar(...args);
+    });
+    const enMarcha = recalculo.recalcular();
+    try {
+      await vi.waitFor(() => expect(llegado).toBe(true), { timeout: 10000 });
+      const inicio = Date.now();
+      const plazo = { response: 2000 };
+      expect((await request(app).post(`/api/v1/transactions/${importedId}/restaurar`).timeout(plazo)).status).toBe(200);
+      expect((await request(app).put(`/api/transactions/${importedId}`).timeout(plazo).send(body({ amount: 15, amountNet: 14.9 }))).status).toBe(200);
+      expect((await request(app).put(`/api/transactions/${manualId}`).timeout(plazo).send(body({ operationType: 'DEPOSIT_CRYPTO', amount: 7, amountNet: 7 }))).status).toBe(200);
+      expect(Date.now() - inicio).toBeLessThan(4000);
+    } finally {
+      soltar();
+      await enMarcha;
+      espia.mockRestore();
+    }
+    await alDia();
+    // El recálculo siguiente ve las ediciones.
+    const lote = await pool.query('SELECT quantity_original FROM fifo_lots WHERE open_transaction_id = $1', [importedId]);
+    expect(Number(lote.rows[0].quantity_original)).toBe(14.9);
+    expect(await recalculo.estadoRecalculo()).toEqual({ estado: 'ok' });
+  }, 30000);
+
   it('cambiar solo las notas no la marca como editada', async () => {
     await request(app).put(`/api/transactions/${importedId}`).send(body({ notes: 'revisada' }));
     const r = await original(importedId);
@@ -93,6 +135,7 @@ describe('edición de importadas (#378)', () => {
   it('una manual se edita sin guardar original', async () => {
     const res = await request(app).put(`/api/transactions/${manualId}`).send(body({ operationType: 'DEPOSIT_CRYPTO', amount: 7, amountNet: 7, costAsset: null, costAmount: null, pricePerUnit: 1, feeAsset: null, feeAmount: null }));
     expect(res.status).toBe(200);
+    await alDia();
     expect((await original(manualId)).original_import).toBeNull();
   });
 
@@ -100,7 +143,9 @@ describe('edición de importadas (#378)', () => {
     await request(app).put(`/api/transactions/${importedId}`).send(body({ amount: 12, amountNet: 11.9, wallet_id: otherWalletId, notes: 'cambio' }));
     const res = await request(app).post(`/api/v1/transactions/${importedId}/restaurar`);
     expect(res.status).toBe(200);
-    expect(res.body.fifo).toBeTruthy();
+    await alDia();
+    expect(res.body).toEqual({ success: true, recalculando: true, id: importedId });
+    await alDia();
     const r = await original(importedId);
     expect(r.original_import).toBeNull();
     expect(Number(r.amount)).toBe(10);

@@ -1,4 +1,5 @@
 import { expect, test } from './base'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Pérdidas no computables (#708, art. 33.5 LIRPF): donar con pérdida no resta
 // del neto de Fiscal y se ve aparte como «No computable»; una pérdida (LOST)
@@ -23,6 +24,8 @@ async function alta(request: Api, data: Record<string, unknown>) {
 }
 
 async function resumen(request: Api, anio: number) {
+  // Las altas recalculan en segundo plano (#713).
+  await esperarRecalculo(request)
   const r = await request.get(`/api/fiscal/${anio}/summary`)
   expect(r.ok()).toBe(true)
   return await r.json() as { netoPatrimonial: number; totalPerdidas: number; totalNoComputable: number }
@@ -35,9 +38,10 @@ test.describe('pérdidas no computables (#708)', () => {
     for (const activo of [DONADO, PERDIDO]) {
       const lista = await request.get(`/api/transactions?search=${activo}&limit=50`)
       if (lista.ok()) {
-        for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
+        for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
       }
     }
+    await esperarRecalculo(request)
     const wallets = await request.get('/api/wallets')
     if (wallets.ok()) {
       for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)) await request.delete(`/api/wallets/${w.id}`)

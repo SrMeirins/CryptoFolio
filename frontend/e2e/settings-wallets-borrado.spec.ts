@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Borrado de wallets y direcciones en Ajustes (#711). Crea sus propios datos por
 // API (wallets y un activo inventado) y los borra al terminar.
@@ -14,7 +15,8 @@ async function crearWallet(request: APIRequestContext, name: string) {
 async function borrarDatos(request: APIRequestContext, wallets: string[]) {
   const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
   const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
-  for (const f of filas) await request.delete(`/api/transactions/${f.id}`)
+  for (const f of filas) await borrarOperacion(request, f.id)
+  await esperarRecalculo(request)
   for (const w of wallets) await request.delete(`/api/wallets/${w}`)
   // La operación manual dio de alta el activo en el catálogo: fuera también (404 si no llegó a crearse).
   await request.delete(`/api/settings/assets/${ACTIVO}`)

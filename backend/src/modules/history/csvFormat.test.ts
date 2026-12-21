@@ -61,6 +61,7 @@ describe('csvFormat (#349)', () => {
     // 23:30Z del 31/12 ya es 1 de enero en Madrid.
     expect(historyCsvFilename(new Date('2025-12-31T23:30:00Z'), TZ, false)).toBe('historial_2026-01-01.csv');
     expect(historyCsvFilename(new Date('2026-05-01T10:00:00Z'), TZ, true)).toBe('historial_2026-05-01_filtrado.csv');
+    expect(historyCsvFilename(new Date('2026-05-01T10:00:00Z'), TZ, true, true)).toBe('historial_2026-05-01_filtrado_provisional.csv');
   });
 });
 
