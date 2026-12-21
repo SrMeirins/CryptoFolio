@@ -47,6 +47,9 @@ describe('migraciones 036 y 037: pérdidas no computables', () => {
     await consumo(await tx('GIFT_SENT', 'SINT'), loteSint, 'GAIN', 30);
     await consumo(await tx('LOST', 'SINT'), loteSint, 'LOSS', -100);
     await consumo(await tx('SELL', 'SINT'), loteSint, 'LOSS', -20);
+    // Resultado 0 (lote de coste 0): el motor lo guardaba como GAIN.
+    await consumo(await tx('LOST', 'SINT'), loteSint, 'GAIN', 0);
+    await consumo(await tx('GIFT_SENT', 'SINT'), loteSint, 'GAIN', 0);
   });
 
   afterAll(async () => {
@@ -62,9 +65,11 @@ describe('migraciones 036 y 037: pérdidas no computables', () => {
     }
     expect(await tipos()).toEqual([
       'GIFT_SENT:BNB:LOSS:-1',
+      'GIFT_SENT:SINT:GAIN:0',
       'GIFT_SENT:SINT:GAIN:30',
       'GIFT_SENT:SINT:NO_COMPUTABLE:-40',
       'LOST:SINT:NO_COMPUTABLE:-100',
+      'LOST:SINT:NO_COMPUTABLE:0',
       'SELL:SINT:LOSS:-20',
     ]);
     // La nota no justifica la pérdida: «pérdida justificada» nace en false.
@@ -77,6 +82,7 @@ describe('migraciones 036 y 037: pérdidas no computables', () => {
     await pool.query(`UPDATE transactions SET perdida_justificada = TRUE WHERE operation_type = 'LOST'`);
     await pool.query(up037);
     expect(await tipos()).toContain('LOST:SINT:LOSS:-100');
+    expect(await tipos()).toContain('LOST:SINT:GAIN:0');
   });
 
   it('la reversión deja todo como antes y volver a aplicarla lo restaura', async () => {

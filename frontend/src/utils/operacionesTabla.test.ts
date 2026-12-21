@@ -106,3 +106,13 @@ describe('pérdidas no computables en la tabla (#708)', () => {
     expect([seDeclara(a), seDeclara(b)]).toEqual([false, true])
   })
 })
+
+describe('donación mixta (#708)', () => {
+  it('la contraprestación es la del lote que se declara', () => {
+    const [d] = agruparOperaciones([
+      ev({ txId: 'm', tipo: 'GIFT_SENT', gananciaPerdidaEur: -4, noComputable: true, contrapartidaClave: '', contrapartidaDescripcion: 'No computa' }),
+      ev({ txId: 'm', tipo: 'GIFT_SENT', gananciaPerdidaEur: 4, contrapartidaClave: '', contrapartidaDescripcion: 'Donación' }),
+    ])
+    expect(d.contrapartidaDescripcion).toBe('Donación')
+  })
+})

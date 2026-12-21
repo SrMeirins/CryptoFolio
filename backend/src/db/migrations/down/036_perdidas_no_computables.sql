@@ -1,7 +1,9 @@
 -- Reversión de 036: quita «pérdida justificada» y el valor NO_COMPUTABLE. Las
 -- pérdidas no computables vuelven a ser LOSS (la regla anterior). Postgres no
 -- borra valores de un enum: se recrea el tipo y, con él, la vista que lo usa.
-UPDATE fifo_lot_consumptions SET fiscal_event_type = 'LOSS' WHERE fiscal_event_type = 'NO_COMPUTABLE';
+UPDATE fifo_lot_consumptions
+SET fiscal_event_type = (CASE WHEN gain_loss_eur < 0 THEN 'LOSS' ELSE 'GAIN' END)::fiscal_event_type
+WHERE fiscal_event_type = 'NO_COMPUTABLE';
 ALTER TABLE transactions DROP COLUMN IF EXISTS perdida_justificada;
 
 DROP VIEW IF EXISTS v_fiscal_year;

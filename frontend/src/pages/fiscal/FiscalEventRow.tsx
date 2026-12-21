@@ -14,6 +14,8 @@ import { Tooltip, TextTooltip } from '../../components/ui'
 /** Clave de la casilla 1800 (#531): la letra, o «Revisar» si no hay una segura; el significado, en el tooltip. */
 export function ClaveCell({ e }: { e: FiscalEvent }) {
   const revisar = necesitaRevision(e)
+  // No computa (#708): no se declara, así que no hay clave que mostrar ni revisar.
+  if (!revisar && !e.contrapartidaClave) return <span className="text-xs text-fg-subtle"><span aria-hidden="true">-</span><span className="sr-only">Sin clave: no se declara</span></span>
   return (
     <Tooltip label={revisar ? 'Clave por revisar' : `Clave ${e.contrapartidaClave}`}
       triggerLabel={revisar ? `Clave por revisar: ${e.contrapartidaDescripcion}` : `Clave ${e.contrapartidaClave}: ${e.contrapartidaDescripcion}`}

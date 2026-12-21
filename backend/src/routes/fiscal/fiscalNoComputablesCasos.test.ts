@@ -10,6 +10,7 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // - 2023: donar 2 DDD, un lote en ganancia (+100, computa) y otro en pérdida
 //   (-100, no computa), y donar EEE con la comisión en BNB (la pérdida de EEE
 //   no computa; la del BNB entregado como pago, sí).
+// - 2021: perder sin justificar 2 HHH, uno de coste 0, y 1 JJJ de coste 0.
 // Compensación de 2023: solo los -100 de FFF de 2022, nunca los de GGG.
 const PRECIOS: Record<string, Record<string, number>> = {
   '2022-01': { DDD: 100, FFF: 200, GGG: 100, EEE: 100, BNB: 100 },
@@ -34,6 +35,8 @@ let app: import('express').Express;
 let walletId: string;
 let donacionDDD: string;
 let donacionEEE: string;
+let perdidaHHH: string;
+let perdidaJJJ: string;
 
 async function tx(
   operation_type: string, timestamp: string, asset: string, amount: number,
@@ -72,6 +75,11 @@ beforeAll(async () => {
   await tx('LOST', '2022-08-01T10:00:00Z', 'GGG', 1);
   donacionDDD = await tx('GIFT_SENT', '2023-03-01T10:00:00Z', 'DDD', 2);
   donacionEEE = await tx('GIFT_SENT', '2023-04-01T10:00:00Z', 'EEE', 1, { fee: ['BNB', 0.1] });
+  await tx('BUY', '2021-01-10T10:00:00Z', 'HHH', 1, { cost: ['EUR', 0] });
+  await tx('BUY', '2021-02-10T10:00:00Z', 'HHH', 1, { cost: ['EUR', 40] });
+  await tx('BUY', '2021-01-10T10:00:00Z', 'JJJ', 1, { cost: ['EUR', 0] });
+  perdidaHHH = await tx('LOST', '2021-08-01T10:00:00Z', 'HHH', 2);
+  perdidaJJJ = await tx('LOST', '2021-08-02T10:00:00Z', 'JJJ', 1);
   await runFifoEngine();
 }, 30000);
 
@@ -94,6 +102,24 @@ describe('Pérdidas no computables: casos de borde (#708)', () => {
     expect(c).toEqual([{ asset: 'BNB', t: 'LOSS', g: -5 }, { asset: 'EEE', t: 'NO_COMPUTABLE', g: -55 }]);
   });
 
+  it('una pérdida sin justificar no computa tampoco por sus lotes de coste 0: no va a Renta WEB ni pide clave', async () => {
+    expect(await consumos(perdidaHHH)).toEqual([
+      { asset: 'HHH', t: 'NO_COMPUTABLE', g: 0 },
+      { asset: 'HHH', t: 'NO_COMPUTABLE', g: -40 },
+    ]);
+    expect(await consumos(perdidaJJJ)).toEqual([{ asset: 'JJJ', t: 'NO_COMPUTABLE', g: 0 }]);
+    const ev = (await request(app).get('/api/fiscal/2021/events')).body.fiscalEvents as
+      { txId: string; noComputable: boolean; contrapartidaRevisar: boolean; contrapartidaDescripcion: string }[];
+    expect(ev).toHaveLength(3);
+    expect(ev.every(e => e.noComputable && !e.contrapartidaRevisar)).toBe(true);
+    expect(ev[0].contrapartidaDescripcion).not.toContain('revisar');
+    const exporta = async (formato: string) => (await request(app).get(`/api/fiscal/2021/export?format=${formato}`)).text;
+    expect((await exporta('rentaweb')).split('\r\n')).toHaveLength(1); // solo la cabecera
+    const csv = await exporta('csv');
+    expect(csv).toContain('JJJ');
+    expect(csv).not.toContain('revisar');
+  });
+
   it('el resumen de 2023 separa la parte que computa de la que no', async () => {
     const s = (await request(app).get('/api/fiscal/2023/summary')).body;
     expect(s.totalGanancias).toBeCloseTo(100);
@@ -107,7 +133,7 @@ describe('Pérdidas no computables: casos de borde (#708)', () => {
     const p = (await request(app).get('/api/fifo/realized-pnl')).body;
     const ggg = p.byAsset.find((a: { asset: string }) => a.asset === 'GGG');
     expect([Number(ggg.net_pnl), Number(ggg.no_computable)]).toEqual([-100, -100]);
-    expect(p.totalNoComputable).toBeCloseTo(-255);
+    expect(p.totalNoComputable).toBeCloseTo(-295);
     const partes = (await request(app).get('/api/fifo/realized-by-asset')).body.filter((r: { asset: string }) => r.asset === 'DDD');
     expect(partes.map((r: { categoria: string; net_eur: number }) => [r.categoria, r.net_eur])).toEqual([['no_computables', -100], ['otros', 100]]);
     const s = (await request(app).get('/api/v1/fifo/sales/DDD')).body;

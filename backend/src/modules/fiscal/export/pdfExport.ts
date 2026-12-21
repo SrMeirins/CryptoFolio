@@ -59,7 +59,7 @@ export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | 
  * null si no hay.
  */
 export function notaNoComputable(d: Pick<DatosExport, 'resumen'>): string | null {
-  if (!d.resumen.noComputable) return null;
+  if (!d.resumen.operacionesNoComputables) return null;
   return `Pérdidas no computables: ${eur(d.resumen.noComputable)}. Son las de donaciones y las de pérdidas sin justificar `
     + '(art. 33.5 LIRPF): van en esta tabla aparte, con su resultado, y no restan del neto, la compensación ni la cuota.';
 }
@@ -183,9 +183,9 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
     } else if (s === 'activos') {
       tabla([
         { titulo: 'Activo', ancho: 1.2 }, { titulo: 'Operaciones', ancho: 1, alin: 'right' }, { titulo: 'Ganancias', ancho: 1.4, alin: 'right' },
-        { titulo: 'Pérdidas', ancho: 1.4, alin: 'right' }, { titulo: 'Neto', ancho: 1.4, alin: 'right' },
-      ], d.activos.map(a => [{ texto: a.activo }, { texto: String(a.operaciones) }, imp(a.ganancias), imp(a.perdidas), imp(a.neto)]),
-      [{ texto: 'Total' }, { texto: String(r.operaciones) }, imp(r.ganancias), imp(r.perdidas), imp(r.neto)]);
+        { titulo: 'Pérdidas', ancho: 1.4, alin: 'right' }, { titulo: 'Neto', ancho: 1.4, alin: 'right' }, { titulo: 'No computable', ancho: 1.4, alin: 'right' },
+      ], d.activos.map(a => [{ texto: a.activo }, { texto: String(a.operaciones) }, imp(a.ganancias), imp(a.perdidas), imp(a.neto), imp(a.noComputable)]),
+      [{ texto: 'Total' }, { texto: String(r.operaciones) }, imp(r.ganancias), imp(r.perdidas), imp(r.neto), imp(r.noComputable)]);
     } else if (s === 'operaciones') {
       const filasOp = (ops: DatosExport['operaciones']) => ops.map(o => [
         { texto: fechaEs(o.fecha) }, { texto: o.tipo }, { texto: o.activo }, { texto: cant(o.cantidad) }, { texto: o.wallet }, { texto: o.canal },

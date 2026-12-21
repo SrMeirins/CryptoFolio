@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { formatEur } from '../../../utils/format'
 import { formatFiscalDate, formatFiscalQty } from '../../../utils/fiscalTable'
+import { necesitaRevision } from '../../../utils/fiscalOperations'
 import { seDeclara, type Operacion } from '../../../utils/operacionesTabla'
 import { tableRowClasses } from '../../../components/ui'
 import { EventWarnings } from '../EventWarnings'
@@ -109,7 +110,7 @@ export function FilaOperacion({ op, columnas, densidad }: {
                 ))}
               </tbody>
             </table>
-            <p className="mt-1.5 text-[11px] text-fg-subtle">{op.wallet} · clave {op.contrapartidaClave || 'por revisar'}: {op.contrapartidaDescripcion}</p>
+            <p className="mt-1.5 text-[11px] text-fg-subtle">{op.wallet}{necesitaRevision(op) || op.contrapartidaClave ? ` · clave ${op.contrapartidaClave || 'por revisar'}: ${op.contrapartidaDescripcion}` : ''}</p>
             {textoNota(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoNota(op)}</p>}
             {textoValoracion(op) && <p className="mt-1 text-[11px] text-fg-muted">{textoValoracion(op)}</p>}
             <div className="mt-1"><PerdidaNoComputable op={op} /></div>

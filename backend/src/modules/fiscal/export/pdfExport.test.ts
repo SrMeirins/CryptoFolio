@@ -107,9 +107,19 @@ describe('pdfExport', () => {
 
 describe('notaNoComputable (#708)', () => {
   it('explica las pérdidas no computables con su total y no sale si no hay', () => {
-    const r = { noComputable: -40 } as Parameters<typeof notaNoComputable>[0]['resumen'];
+    const r = { noComputable: -40, operacionesNoComputables: 1 } as Parameters<typeof notaNoComputable>[0]['resumen'];
     expect(notaNoComputable({ resumen: r })).toContain(`Pérdidas no computables: ${eur(-40)}`);
-    expect(notaNoComputable({ resumen: { ...r, noComputable: 0 } })).toBeNull();
+    // Una pérdida sin justificar de coste 0 también se explica: sale en su tabla.
+    expect(notaNoComputable({ resumen: { ...r, noComputable: 0 } })).toContain('0,00');
+    expect(notaNoComputable({ resumen: { ...r, noComputable: 0, operacionesNoComputables: 0 } })).toBeNull();
+  });
+
+  it('«Por activo» lleva su columna, por fila y en el total', async () => {
+    const nc: EventoFiscal = { ...ev(2), activoTransmitido: 'CCC', tipo: 'LOST', gananciaPerdidaEur: -41.5, noComputable: true };
+    const d = construirExport({ year: 2025, eventos: [ev(1), nc], rendimientos: [], anios: [], tipos: [19, 21, 23, 27, 30] });
+    const texto = textoPaginas(await pdfBuffer(d, ['activos'], '15/12/2026')).join(' ');
+    expect(texto).toContain('No computable');
+    expect(texto.match(/-41,50/g)).toHaveLength(2);
   });
 
   it('las lista en una tabla aparte, y sin ellas no hay tabla', async () => {

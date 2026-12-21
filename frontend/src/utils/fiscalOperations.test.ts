@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildEventsCsv, EMPTY_FILTERS, filterEvents, isFiltered, recompraSummary, sortEvents, toneCounts } from './fiscalOperations'
+import { buildEventsCsv, EMPTY_FILTERS, filterEvents, isFiltered, necesitaRevision, recompraSummary, sortEvents, toneCounts } from './fiscalOperations'
 import type { FiscalEvent } from '../pages/fiscal/types'
 
 // Operaciones de Fiscal (#299). Datos sintéticos.
@@ -69,5 +69,18 @@ describe('buildEventsCsv', () => {
     const line = buildEventsCsv([ev({ wallet: '=HYPERLINK("http://x")', activoTransmitido: 'A;B' })]).split('\n')[1]
     expect(line).toContain(`"'=HYPERLINK(""http://x"")"`)
     expect(line).toContain('"A;B"')
+  })
+})
+
+describe('necesitaRevision con lo no computable (#708)', () => {
+  const sinClave = { contrapartidaClave: '', contrapartidaRevisar: true }
+  it('no cuenta lo que no se declara', () => {
+    expect(necesitaRevision(ev(sinClave))).toBe(true)
+    expect(necesitaRevision(ev({ ...sinClave, noComputable: true }))).toBe(false)
+  })
+  it('una donación mixta sí, por su parte que computa', () => {
+    const nc = ev({ ...sinClave, noComputable: true })
+    expect(necesitaRevision({ ...nc, lotes: [nc, ev(sinClave)] })).toBe(true)
+    expect(necesitaRevision({ ...nc, lotes: [nc, nc] })).toBe(false)
   })
 })

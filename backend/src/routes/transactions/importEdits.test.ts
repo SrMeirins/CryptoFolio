@@ -119,6 +119,17 @@ describe('edición de importadas (#378)', () => {
     expect((await marca()).perdida_justificada).toBe(false);
   });
 
+  it('editar a pérdida sin enviar la marca no hereda una suelta de otro tipo; en una pérdida, se conserva (#708)', async () => {
+    const marca = async () => (await pool.query('SELECT perdida_justificada AS j FROM transactions WHERE id = $1', [importedId])).rows[0].j;
+    await pool.query('UPDATE transactions SET perdida_justificada = TRUE WHERE id = $1', [importedId]);
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ operationType: 'LOST' }));
+    expect(await marca()).toBe(false);
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ operationType: 'LOST', perdidaJustificada: true }));
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ operationType: 'LOST', notes: 'otra' }));
+    expect(await marca()).toBe(true);
+    await request(app).post(`/api/v1/transactions/${importedId}/restaurar`);
+  });
+
   it('restaurar: 409 si no está editada, 404 si no existe, 400 con un id inválido', async () => {
     expect((await request(app).post(`/api/v1/transactions/${importedId}/restaurar`)).status).toBe(409);
     expect((await request(app).post(`/api/v1/transactions/${manualId}/restaurar`)).status).toBe(409);

@@ -35,6 +35,9 @@ export function canalDe(desdeCsv: string | null, notas: string | null): CanalOpe
   return null;
 }
 
+/** Contraprestación de lo que no computa (#708): no se declara, así que no lleva clave. */
+const DESCRIPCION_NO_COMPUTABLE = 'No computa: no se declara y no necesita clave';
+
 export interface EventoFiscal {
   /** Día de la operación en la zona de la aplicación (AAAA-MM-DD, #295, #388). */
   fecha: string;
@@ -284,6 +287,8 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       // y descontar el exceso dejaría la transmisión en negativo.
       const excesoAplicado = excesoComision > EXCESO_EPSILON_EUR ? Math.min(excesoComision, gastosTransmision) : 0;
 
+      const noComputable = row.fiscal_event_type === 'NO_COMPUTABLE';
+
       return {
         fecha:                    localDate(tz, new Date(row.fecha as string)),
         fechaHora:                new Date(row.fecha as string).toISOString(),
@@ -291,9 +296,10 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         activoTransmitido:        asset,
         activoRecibido:           activoRecibido,
         cantidadTransmitida:      parseFloat(row.cantidad as string),
-        contrapartidaClave:       contrapartida.clave,
-        contrapartidaDescripcion: contrapartida.descripcion,
-        contrapartidaRevisar:     contrapartida.revisar,
+        contrapartidaClave:       noComputable ? '' : contrapartida.clave,
+        // Lo que no computa (#708) no va a Renta WEB: no necesita clave ni revisarla.
+        contrapartidaDescripcion: noComputable ? DESCRIPCION_NO_COMPUTABLE : contrapartida.descripcion,
+        contrapartidaRevisar:     !noComputable && contrapartida.revisar,
         // Bruto: lo recibido más la comisión que el FIFO restó.
         valorTransmisionEur:      transmisionNeta + gastosTransmision - excesoAplicado,
         gastosTransmisionEur:     gastosTransmision,
@@ -318,7 +324,7 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         // Aviso, no bloqueo: el wrap ETH↔BETH de staking se trata como permuta
         // imponible (criterio conservador; sin doctrina DGT específica).
         permutaWrapStaking:       String(row.tx_notes ?? '').startsWith('ETH 2.0 Staking'),
-        noComputable:             row.fiscal_event_type === 'NO_COMPUTABLE',
+        noComputable,
         perdidaJustificada:       opType === 'LOST' && row.perdida_justificada === true,
         // Aviso, no bloqueo: pérdida con recompra del mismo activo en ±2 meses.
         // Una pérdida que no computa no se difiere.

@@ -212,6 +212,10 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
             <label htmlFor="applyToAll" className="text-sm text-fg-muted">
               Aplicar a todas las operaciones del tipo <span className="text-warning-ink mono">{aplicarATodas.etiqueta}</span>
               {aplicarATodas.filas !== undefined && <span className="text-fg-subtle"> ({textoFilas(aplicarATodas.filas)} de este tipo)</span>}
+              {/* Cada pérdida se justifica por separado (#708): la marca no pasa a las demás filas. */}
+              {aplicarATodas.valor && valores.perdida_justificada === true && (
+                <span className="block text-warning-ink">«Pérdida justificada» solo se aplica a la primera fila: marca las demás en Fiscal, Operaciones, tras importar.</span>
+              )}
             </label>
           </div>
         )}

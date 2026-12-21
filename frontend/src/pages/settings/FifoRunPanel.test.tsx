@@ -40,3 +40,9 @@ describe('FifoRunPanel: operaciones sin precio (#706)', () => {
     expect(html).toMatch(/data-fifo="sinPrecio".*?Sin precio.*?>0<.*?>3<.*?>\+3</s)
   })
 })
+
+describe('FifoRunPanel: plusvalía económica (#708)', () => {
+  it('la rotula como económica: incluye las pérdidas que en Fiscal no computan', () => {
+    expect(renderToStaticMarkup(<FifoRunPanel state={hecho([])} />)).toContain('Plusvalía neta (económica)')
+  })
+})

@@ -143,3 +143,13 @@ describe('aggregateLogicalLot (#556)', () => {
     expect(l.route.slice(1).map(s => [s.kind, s.quantity])).toEqual([['reubicacion', 0.4], ['traspaso', 100]]);
   });
 });
+
+describe('usos no computables (#708)', () => {
+  it('una pérdida sin justificar de un lote de coste 0 sigue sin computar; una venta a 0, no', () => {
+    const uso = (tipo: string) => aggregateLogicalLot('r', [compra()], [
+      cons('r', 'uso', 100, { operation_type: tipo === 'NO_COMPUTABLE' ? 'LOST' : 'SELL', gain_loss_eur: 0, fiscal_event_type: tipo, destination_name: null }),
+    ])!.uses[0].fiscal_event_type;
+    expect(uso('NO_COMPUTABLE')).toBe('NO_COMPUTABLE');
+    expect(uso('GAIN')).toBe('GAIN');
+  });
+});

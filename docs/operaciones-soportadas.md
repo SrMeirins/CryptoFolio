@@ -812,12 +812,13 @@ El día de cada aviso es el de la zona horaria de la app, como en Fiscal, y el d
 El art. 33.5 LIRPF no deja computar ciertas pérdidas patrimoniales (#708):
 
 - **Donación enviada** (`GIFT_SENT`, letra c: transmisión lucrativa inter vivos). Se valora a mercado como una venta. Si da ganancia, computa; si da pérdida, no.
-- **Pérdida o robo** (`LOST`, letra a: pérdidas no justificadas). No computa salvo que se marque como **pérdida justificada** (robo denunciado, exchange insolvente, estafa acreditada). La marca se pone al dar de alta la pérdida (formulario o `perdidaJustificada` en la API) o después, en el detalle de la operación en Fiscal, Operaciones; sin ella, la pérdida no resta. Una nota en la operación no basta.
+- **Pérdida o robo** (`LOST`, letra a: pérdidas no justificadas). No computa salvo que se marque como **pérdida justificada** (robo denunciado, exchange insolvente, estafa acreditada). La marca se pone al dar de alta la pérdida (formulario o `perdidaJustificada` en la API) o después, en el detalle de la operación en Fiscal, Operaciones; sin ella, la pérdida no resta. Al catalogar una fila de un CSV con «Aplicar a todas las operaciones del tipo», la marca vale solo para la primera fila: cada pérdida se justifica por separado. Una nota en la operación no basta.
 
 Cómo se ve:
 
-- El motor FIFO decide lote a lote: el consumo con pérdida de esas operaciones se guarda como `NO_COMPUTABLE` (en lugar de `LOSS`). La comisión de una donación pagada en otro activo es una transmisión aparte y computa.
+- El motor FIFO decide lote a lote: el consumo con pérdida de esas operaciones se guarda como `NO_COMPUTABLE` (en lugar de `LOSS`). Una pérdida sin justificar no computa entera, también si su lote tenía coste 0; una donación con resultado 0 sigue como ganancia de 0. La comisión de una donación pagada en otro activo es una transmisión aparte y computa.
 - Fiscal lista la operación con su resultado y el aviso «Pérdida no computable», pero esa pérdida no entra en las pérdidas, el neto, la compensación de años anteriores ni la cuota. El resumen y la tabla de Operaciones la muestran aparte como «No computable».
+- Lo no computable no lleva clave de contraprestación ni cuenta como «clave por revisar»: no se declara.
 - El recuento de operaciones de Fiscal las incluye, igual que la tabla de Operaciones.
 - Las exportaciones CSV, Excel y PDF las listan aparte, marcadas y fuera de los totales: al final del CSV con «Sí» en la columna «No computable», en las hojas «Operaciones no computables» y «Lotes no computables» del Excel y en tablas propias del PDF. Cada fila conserva su resultado real: (transmisión - gastos) - (adquisición + gastos) = resultado. Una donación con lotes en ganancia y en pérdida da dos filas. El fichero de Renta WEB no las incluye.
 - El realizado de Portfolio y el detalle de la operación en Historial son el resultado económico: incluyen estas pérdidas e indican qué parte no computa.

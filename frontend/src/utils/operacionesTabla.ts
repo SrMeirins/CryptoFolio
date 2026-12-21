@@ -32,8 +32,11 @@ export function agruparOperaciones(events: readonly FiscalEvent[]): Operacion[] 
     const [p] = lotes
     const suma = (k: 'cantidadTransmitida' | 'valorTransmisionEur' | 'gastosTransmisionEur' | 'valorAdquisicionEur' | 'gastosAdquisicionEur' | 'gananciaPerdidaEur' | 'comisionCompraEur') =>
       lotes.reduce((t, e) => t + (e[k] ?? 0), 0)
+    // La contraprestación, de un lote que se declare: los no computables (#708) no llevan clave.
+    const { contrapartidaClave, contrapartidaDescripcion } = lotes.find(e => !e.noComputable) ?? p
     return {
       ...p,
+      contrapartidaClave, contrapartidaDescripcion,
       eventId: `${p.txId}|${p.activoTransmitido}`,
       cantidadTransmitida: suma('cantidadTransmitida'),
       valorTransmisionEur: suma('valorTransmisionEur'),

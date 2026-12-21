@@ -33,8 +33,16 @@ export function hasWarning(e: FiscalEvent): boolean {
   return !!(e.posiblePerdidaDiferida || e.permutaWrapStaking || e.noComputable)
 }
 
-/** Clave de contrapartida por revisar (#531): sin clave segura o marcada para revisar. */
-export function necesitaRevision(e: Pick<FiscalEvent, 'contrapartidaRevisar' | 'contrapartidaClave'>): boolean {
+type ConClave = Pick<FiscalEvent, 'contrapartidaRevisar' | 'contrapartidaClave' | 'noComputable'>
+
+/**
+ * Clave de contrapartida por revisar (#531): sin clave segura o marcada para
+ * revisar. Lo que no computa (#708) no se declara y no la necesita; una
+ * operación con varios lotes, solo si alguno computa.
+ */
+export function necesitaRevision(e: ConClave & { lotes?: readonly ConClave[] }): boolean {
+  if (e.lotes) return e.lotes.some(l => necesitaRevision(l))
+  if (e.noComputable) return false
   return !!e.contrapartidaRevisar || !e.contrapartidaClave
 }
 

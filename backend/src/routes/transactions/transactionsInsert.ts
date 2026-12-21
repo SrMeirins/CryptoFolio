@@ -171,8 +171,8 @@ async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Pr
        wallet_id = $11, destination_wallet_id = $12, notes = $13,
        destination_pending = $15::boolean,
        -- «Pérdida justificada» (#708) solo vale en una pérdida: si deja de serlo, se quita;
-       -- sin enviarla, se conserva la actual.
-       perdida_justificada = COALESCE($18::boolean, perdida_justificada) AND $1::operation_type = 'LOST',
+       -- sin enviarla, se conserva solo si la fila ya era una pérdida.
+       perdida_justificada = COALESCE($18::boolean, perdida_justificada AND operation_type = 'LOST') AND $1::operation_type = 'LOST',
        tx_hash = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
        updated_at = NOW()
      WHERE id = $14`,

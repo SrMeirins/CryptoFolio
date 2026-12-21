@@ -206,8 +206,10 @@ export function aggregateLogicalLot(rootId: string, lots: readonly TreeLot[], co
   // Tipo del uso por su resultado sumado; una pérdida no computable (#708) lo sigue siendo.
   for (const u of useList) {
     if (u.fiscal_event_type === 'NONE') continue;
-    const perdida = (u.gain_loss_eur ?? 0) < 0;
-    u.fiscal_event_type = !perdida ? 'GAIN' : noComputables.has(`${u.transaction_id}|${u.role}`) ? 'NO_COMPUTABLE' : 'LOSS';
+    const resultado = u.gain_loss_eur ?? 0;
+    // Con resultado 0 también: una pérdida sin justificar de un lote de coste 0.
+    if (resultado <= 0 && noComputables.has(`${u.transaction_id}|${u.role}`)) u.fiscal_event_type = 'NO_COMPUTABLE';
+    else u.fiscal_event_type = resultado < 0 ? 'LOSS' : 'GAIN';
   }
   const used = useList.reduce((s, u) => s + u.quantity, 0);
 
