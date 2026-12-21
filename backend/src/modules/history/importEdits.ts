@@ -4,6 +4,11 @@
 // copia se borra (deja de estar «editada»). Las notas no cuentan. Las manuales
 // no se siguen: no tienen original.
 
+// El bloqueo de la fila es FOR NO KEY UPDATE, no FOR UPDATE (#713): un recálculo
+// en marcha retiene FOR KEY SHARE sobre las operaciones de sus lotes (clave
+// ajena) hasta confirmar, y con FOR UPDATE la edición lo esperaría. Entre
+// ediciones serializa igual, y ninguna cambia el id.
+
 /** Lo mínimo para consultar dentro de una transacción de BD. */
 type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
@@ -32,7 +37,7 @@ export async function updateTrackingOriginal(
 ): Promise<boolean> {
   const before = await client.query(
     `SELECT manually_added, original_import, ${snapshotSql()} AS current
-     FROM transactions t WHERE id = $1 FOR UPDATE`, [id]);
+     FROM transactions t WHERE id = $1 FOR NO KEY UPDATE`, [id]);
   if (before.rows.length === 0) return false;
   await update();
   const row = before.rows[0];
@@ -49,7 +54,7 @@ export type RestoreResult = 'restaurada' | 'no_encontrada' | 'no_editada';
 
 /** Repone los campos seguidos tal como se importaron y borra la copia. */
 export async function restoreOriginal(client: Queryable, id: string): Promise<RestoreResult> {
-  const r = await client.query('SELECT original_import FROM transactions WHERE id = $1 FOR UPDATE', [id]);
+  const r = await client.query('SELECT original_import FROM transactions WHERE id = $1 FOR NO KEY UPDATE', [id]);
   if (r.rows.length === 0) return 'no_encontrada';
   if (r.rows[0].original_import === null) return 'no_editada';
   await client.query(

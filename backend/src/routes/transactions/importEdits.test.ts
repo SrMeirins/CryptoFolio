@@ -81,6 +81,43 @@ describe('edición de importadas (#378)', () => {
     expect(second.original_import.wallet_id).toBe(walletId);
   });
 
+  it('editar y restaurar durante un recálculo no esperan a que termine (#713)', async () => {
+    await alDia();
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ amount: 12, amountNet: 11.9 }));
+    await alDia();
+    const recalculo = await import('../../modules/fifo/recalculo');
+    const rendimiento = await import('../../modules/fifo/precioRendimiento');
+    const guardar = rendimiento.guardarPreciosRendimiento;
+    let soltar!: () => void;
+    const parado = new Promise<void>(r => { soltar = r; });
+    let llegado = false;
+    // El motor real se detiene con sus lotes ya creados: retiene las filas de sus operaciones.
+    const espia = vi.spyOn(rendimiento, 'guardarPreciosRendimiento').mockImplementationOnce(async (...args) => {
+      llegado = true;
+      await parado;
+      return guardar(...args);
+    });
+    const enMarcha = recalculo.recalcular();
+    try {
+      await vi.waitFor(() => expect(llegado).toBe(true), { timeout: 10000 });
+      const inicio = Date.now();
+      const plazo = { response: 2000 };
+      expect((await request(app).post(`/api/v1/transactions/${importedId}/restaurar`).timeout(plazo)).status).toBe(200);
+      expect((await request(app).put(`/api/transactions/${importedId}`).timeout(plazo).send(body({ amount: 15, amountNet: 14.9 }))).status).toBe(200);
+      expect((await request(app).put(`/api/transactions/${manualId}`).timeout(plazo).send(body({ operationType: 'DEPOSIT_CRYPTO', amount: 7, amountNet: 7 }))).status).toBe(200);
+      expect(Date.now() - inicio).toBeLessThan(4000);
+    } finally {
+      soltar();
+      await enMarcha;
+      espia.mockRestore();
+    }
+    await alDia();
+    // El recálculo siguiente ve las ediciones.
+    const lote = await pool.query('SELECT quantity_original FROM fifo_lots WHERE open_transaction_id = $1', [importedId]);
+    expect(Number(lote.rows[0].quantity_original)).toBe(14.9);
+    expect(await recalculo.estadoRecalculo()).toEqual({ estado: 'ok' });
+  }, 30000);
+
   it('cambiar solo las notas no la marca como editada', async () => {
     await request(app).put(`/api/transactions/${importedId}`).send(body({ notes: 'revisada' }));
     const r = await original(importedId);

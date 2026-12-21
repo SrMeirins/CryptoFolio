@@ -57,8 +57,11 @@ async function validarSaldos(v: Conversion): Promise<string | null> {
 
 /** Con los lotes sin rehacer, los saldos y las bases no valen (#713): 409 y no se sigue. */
 async function rechazarSiRecalcula(res: Response): Promise<boolean> {
-  if ((await estadoRecalculo()).estado === 'ok') return false;
-  res.status(409).json({ error: 'Se están recalculando las cifras: vuelve a intentarlo cuando terminen' });
+  const { estado } = await estadoRecalculo();
+  if (estado === 'ok') return false;
+  res.status(409).json({ error: estado === 'en-curso'
+    ? 'Se están recalculando las cifras: vuelve a intentarlo cuando terminen'
+    : 'No se han podido recalcular las cifras: pulsa «Recalcular las cifras» y vuelve a intentarlo' });
   return true;
 }
 
