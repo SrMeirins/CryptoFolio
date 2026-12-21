@@ -9,6 +9,8 @@ import { fechaEs, type DatosExport } from './datosExport';
 // B pago de un bien o servicio; vacía si hay que revisarla) y los nombres de
 // #488. Valores y gastos por separado (#543):
 // (transmisión - gastos) - (adquisición + gastos) = resultado.
+// Solo los lotes que computan: las pérdidas no computables (#708, art. 33.5
+// LIRPF) no se declaran aquí; las demás exportaciones las listan aparte.
 // Coma decimal, fecha DD/MM/AAAA y textos sin tildes, que es lo que importa la
 // herramienta de la AEAT.
 

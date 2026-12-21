@@ -125,7 +125,10 @@ export interface EstadoUnidades {
   /** Lo que salió sin efecto fiscal: devolución de un préstamo de margen o comisión de red al coste. */
   sinEfecto: number
   transmitida: number
+  /** Resultado económico, con las pérdidas no computables (#708). */
   resultadoEur: number
+  /** Parte de `resultadoEur` que no computa en Fiscal (#708). */
+  noComputableEur?: number
   anios: number[]
 }
 
@@ -241,7 +244,10 @@ export interface YearOverview {
   totalGanancias: number
   totalPerdidas: number
   netoPatrimonial: number
+  /** Con las no computables (#708): cuadra con la tabla de Operaciones. */
   numOperaciones: number
+  /** Pérdidas no computables (#708): negativo o 0; fuera del neto. */
+  totalNoComputable?: number
   totalRendimientos: number
   /** Base del ahorro tras compensar y cuota estimada con la escala del año (#539). */
   base: number

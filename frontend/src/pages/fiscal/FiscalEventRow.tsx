@@ -53,7 +53,18 @@ export function ParCell({ e }: { e: Pick<FiscalEvent, 'activoTransmitido' | 'act
   )
 }
 
-export function Resultado({ gp }: { gp: number }) {
+/**
+ * Resultado con su tono. `noComputa` (#708): tono neutro y la etiqueta junto al
+ * importe, porque esa pérdida no resta en Fiscal.
+ */
+export function Resultado({ gp, noComputa }: { gp: number; noComputa?: string | null }) {
+  if (noComputa) {
+    return (
+      <span className="text-fg-muted">
+        <span className="mr-1.5 font-sans text-[10.5px] font-normal">{noComputa}</span>{gp > 0 ? '+' : ''}{formatEur(gp)}
+      </span>
+    )
+  }
   return Math.abs(gp) < PNL_THRESHOLD
     ? <span className="text-fg-subtle font-normal">0,00 €</span>
     : <span className={pnlColor(gp)}>{gp > 0 ? '+' : ''}{formatEur(gp)}</span>

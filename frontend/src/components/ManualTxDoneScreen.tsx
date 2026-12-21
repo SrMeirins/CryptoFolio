@@ -65,7 +65,16 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, fi
                 ))}
               </ul>
             )}
-            {g !== null && (
+            {/* Con una pérdida no computable (#708): lo que computa y lo que no, como el resumen vivo. */}
+            {g !== null && resumen && preview?.efecto?.consumos.some(c => c.tipoFiscal === 'NO_COMPUTABLE') ? (
+              <div className="border-t border-border pt-2 text-sm text-fg-muted space-y-1">
+                <p className="flex items-baseline justify-between gap-3">
+                  {resumen.fiscal.titulo}
+                  <span className={`mono text-lg font-semibold ${COLOR[resumen.fiscal.tono]}`}>{resumen.fiscal.valor}</span>
+                </p>
+                <p>{resumen.fiscal.detalle}</p>
+              </div>
+            ) : g !== null && (
               <p className="flex items-baseline justify-between gap-3 border-t border-border pt-2 text-sm text-fg-muted">
                 {tipo && TRASLADA_LOTES.has(tipo.id) ? 'Ganancia o pérdida de la comisión' : 'Ganancia o pérdida'}
                 <span className={`mono text-lg font-semibold ${g > 0.004 ? COLOR.positivo : g < -0.004 ? COLOR.negativo : COLOR.neutro}`}>{conSigno(g)}</span>

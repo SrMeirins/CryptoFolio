@@ -32,6 +32,6 @@ export const FATE_CHIP: Record<Fate, string> = {
 }
 
 /** Destino de un consumo: con efecto fiscal es transmisión; sin él, solo se mueve. */
-export function fateOf(c: { fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' }): Fate {
+export function fateOf(c: { fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE' }): Fate {
   return c.fiscal_event_type === 'NONE' ? 'move' : 'tax'
 }

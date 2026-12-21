@@ -122,7 +122,7 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
   // Pérdidas no computables (#708, art. 33.5 LIRPF): se informan aparte y no
   // entran en el neto, la compensación ni la cuota.
   const ncRes = await db.query(`
-    SELECT COALESCE(SUM(flc.gain_loss_eur), 0) AS total, COUNT(DISTINCT flc.consuming_transaction_id) AS operaciones
+    SELECT COALESCE(SUM(flc.gain_loss_eur), 0) AS total, COUNT(DISTINCT flc.consuming_transaction_id) AS operaciones, COUNT(*) AS consumos
     FROM fifo_lot_consumptions flc
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
       AND flc.fiscal_event_type = 'NO_COMPUTABLE'
@@ -156,7 +156,8 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     totalGanancias:              parseFloat(gpRes.rows[0].total_ganancias),
     totalPerdidas:               parseFloat(gpRes.rows[0].total_perdidas),
     netoPatrimonial:             parseFloat(gpRes.rows[0].neto),
-    numOperacionesPatrimoniales: parseInt(gpRes.rows[0].num_operaciones),
+    // Con las no computables (#708): el recuento cuadra con la tabla de Operaciones, que también las lista.
+    numOperacionesPatrimoniales: parseInt(gpRes.rows[0].num_operaciones) + parseInt(ncRes.rows[0].consumos),
     // Negativo: pérdidas que no restan (donaciones y pérdidas sin justificar, #708).
     totalNoComputable:           parseFloat(ncRes.rows[0].total),
     numNoComputables:            parseInt(ncRes.rows[0].operaciones),

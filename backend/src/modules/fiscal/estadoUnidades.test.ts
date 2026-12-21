@@ -64,7 +64,7 @@ describe('estado de las unidades de un rendimiento (#544)', () => {
   });
 
   it('las que no se han tocado: conservadas, sin resultado ni años', () => {
-    expect(rend.find(x => x.txId === ids.airdrop)!.estado).toEqual({ cantidad: 4, conservada: 4, transmitida: 0, sinEfecto: 0, resultadoEur: 0, anios: [] });
+    expect(rend.find(x => x.txId === ids.airdrop)!.estado).toEqual({ cantidad: 4, conservada: 4, transmitida: 0, sinEfecto: 0, resultadoEur: 0, noComputableEur: 0, anios: [] });
   });
 
   it('lo que devuelve un préstamo de margen ya no se conserva, aunque no se transmita', () => {

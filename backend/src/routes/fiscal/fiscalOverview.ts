@@ -48,7 +48,8 @@ router.get('/overview', async (_req: Request, res: Response) => {
         COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'GAIN'), 0) AS total_ganancias,
         COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'LOSS'), 0) AS total_perdidas,
         COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS neto,
-        COUNT(*) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE') AS num_operaciones,
+        -- Con las no computables (#708): cuadra con la tabla de Operaciones.
+        COUNT(*) AS num_operaciones,
         -- Pérdidas no computables (#708): aparte, fuera del neto y de la cuota.
         COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'NO_COMPUTABLE'), 0) AS no_computable
       FROM fifo_lot_consumptions flc

@@ -21,6 +21,8 @@ export interface EfectoFiscal {
   valor: string | null
   tono: Tono
   detalle: string
+  /** Lo que no computa (#708): `todo` si es toda la operación; si no, su importe junto al que computa. Siempre a la vista. */
+  noComputa?: { todo: boolean; texto: string }
 }
 
 export interface Resumen {
@@ -235,12 +237,25 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
   if (t.fiscalTreatment === 'CAPITAL_GAIN_LOSS') {
     const g = efecto.gananciaPerdidaEur ?? preview.estimatedGainLoss
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Se calculará al guardar.' }
-    // Pérdida no computable (#708, art. 33.5 LIRPF): se ve, pero no resta en Fiscal.
+    // Pérdida no computable (#708, art. 33.5 LIRPF): se separa de lo que
+    // computa (GAIN y LOSS, también la comisión pagada en otro activo) y se
+    // enseñan las dos; «no computa» va en el título, no solo en el detalle.
+    const suma = (tipos: readonly string[]) => efecto.consumos.filter(x => tipos.includes(x.tipoFiscal)).reduce((s, x) => s + x.gananciaPerdidaEur, 0)
     if (efecto.consumos.some(x => x.tipoFiscal === 'NO_COMPUTABLE')) {
-      const detalle = t.id === 'GIFT_SENT'
-        ? 'La pérdida de una donación no computa: no restará del neto ni de la cuota. Calculado igual que al guardar.'
-        : 'Una pérdida no computa salvo que la marques como justificada en Fiscal, Operaciones. Calculado igual que al guardar.'
-      return { titulo, valor: conSigno(g), tono: 'neutro', detalle }
+      const noComputa = suma(['NO_COMPUTABLE'])
+      const porque = t.id === 'GIFT_SENT'
+        ? 'la pérdida de una donación no computa'
+        : 'una pérdida no computa salvo que la marques como «Pérdida justificada»'
+      if (!efecto.consumos.some(x => x.tipoFiscal === 'GAIN' || x.tipoFiscal === 'LOSS')) {
+        return { titulo: 'Pérdida que no computa', valor: conSigno(noComputa), tono: 'neutro', noComputa: { todo: true, texto: 'no computa' }, detalle: `No restará del neto ni de la cuota: ${porque}. Calculado igual que al guardar.` }
+      }
+      const computa = suma(['GAIN', 'LOSS'])
+      return {
+        titulo: 'Ganancia o pérdida que computa', valor: conSigno(computa),
+        tono: computa > 0.004 ? 'positivo' : computa < -0.004 ? 'negativo' : 'neutro',
+        noComputa: { todo: false, texto: `${conSigno(noComputa)} no computa` },
+        detalle: `Además, ${conSigno(noComputa)} no computa: ${porque}. Calculado igual que al guardar.`,
+      }
     }
     return { titulo, valor: conSigno(g), tono: g > 0.004 ? 'positivo' : g < -0.004 ? 'negativo' : 'neutro', detalle: 'Calculado igual que al guardar, con tus lotes en esa fecha.' }
   }

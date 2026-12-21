@@ -99,6 +99,15 @@ describe('importar lo catalogado en el asistente (#829)', () => {
     expect(filas.map(f => f.amount)).toEqual([5, 7]);
   });
 
+  it('una pérdida catalogada como justificada conserva la marca; las demás filas del tipo no la heredan (#708)', async () => {
+    // ABC ya está en cartera por los casos anteriores.
+    const res = await confirmar(binance(['1,2024-05-11 09:00:00,Spot,Deposit,EUR,100,', '1,2024-05-12 10:00:00,Spot,Mystery Loss,ABC,-1,', '1,2024-05-13 10:00:00,Spot,Mystery Loss,ABC,-2,']), 'binance',
+      { 'Mystery Loss': { applyToAll: true, data: datos({ operationType: 'LOST', amount: 1, pricePerUnit: null, timestamp: '2024-05-12T10:00:00.000Z', perdidaJustificada: true }) } }, 'bn-perdida.csv');
+    expect(eventos(res.text).at(-1)?.phase).toBe('done');
+    const { rows } = await pool.query(`SELECT amount::float AS amount, perdida_justificada FROM transactions WHERE operation_type = 'LOST' ORDER BY timestamp`);
+    expect(rows).toEqual([{ amount: 1, perdida_justificada: true }, { amount: 2, perdida_justificada: false }]);
+  });
+
   it('con «aplicar a todas», las demás filas no heredan comisión, hash ni notas de la primera; wallet sí', async () => {
     const res = await confirmar(binance(['1,2024-05-10 09:00:00,Spot,Deposit,EUR,100,', DESCONOCIDA_BN.replace('ABC', 'HER'), DESCONOCIDA_BN_2.replace('ABC', 'HER')]), 'binance',
       { 'Mystery Bonus': { applyToAll: true, data: datos({ asset: 'HER', feeAsset: 'HER', feeAmount: 0.5, txHash: 'abc123', notes: 'solo la primera' }) } }, 'bn-herencia.csv');

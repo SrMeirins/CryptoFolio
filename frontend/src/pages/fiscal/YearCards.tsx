@@ -134,6 +134,10 @@ export function YearCards({ years, activeYear, overview, declarados, onSelect }:
                   {formatNumber(ov?.numOperaciones ?? 0, 0)} {(ov?.numOperaciones ?? 0) === 1 ? 'operación' : 'operaciones'}
                 </span>
               </span>
+              {/* Pérdidas que no restan (#708): solo si las hay. */}
+              {(ov?.totalNoComputable ?? 0) < -0.005 && (
+                <span className="block text-[11px] text-fg-muted">No computable: <span className="mono">{formatEur(ov?.totalNoComputable ?? 0)}</span></span>
+              )}
               {reparto ? (
                 <span className="block space-y-1">
                   <span aria-hidden="true" className="flex h-1.5 rounded-full overflow-hidden bg-overlay/6 gap-px">

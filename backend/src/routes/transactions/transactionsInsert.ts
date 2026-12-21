@@ -29,6 +29,8 @@ export interface FilaManual {
   notes: string | null
   /** undefined: no se envió (al editar se conserva el actual); null: se borra. */
   txHash?: string | null
+  /** «Pérdida justificada» (#708), solo en LOST; undefined: no se envió (al editar se conserva). */
+  perdidaJustificada?: boolean
 }
 
 /** Comisión con importe y sin activo (#679): qué pasó y qué hacer, también en la vista previa. */
@@ -64,6 +66,7 @@ export async function resolverFilaManual(data: TransactionFields, walletId: stri
     destinationWalletId: destinoId !== undefined ? destinoId : (data.destinationWalletId ?? null),
     notes: data.notes ?? null,
     txHash: data.txHash,
+    perdidaJustificada: data.perdidaJustificada,
   };
 }
 
@@ -135,18 +138,21 @@ async function insertarFilaManual(q: Queryable, f: FilaManual): Promise<string> 
        operation_type, timestamp, asset, amount, amount_net,
        cost_asset, cost_amount, price_per_unit,
        fee_asset, fee_amount,
-       wallet_id, destination_wallet_id, destination_pending, account, notes, manually_added, tx_hash
+       wallet_id, destination_wallet_id, destination_pending, account, notes, manually_added, tx_hash,
+       perdida_justificada
      ) VALUES (
        $1::operation_type, $2, $3, $4, $5,
        $6, $7, $8,
        $9, $10,
-       $11, $12, $15, 'Manual', $13, true, $14
+       $11, $12, $15, 'Manual', $13, true, $14,
+       $16::boolean AND $1::operation_type = 'LOST'
      ) RETURNING id`,
     [
       f.operationType, f.timestamp, f.asset, f.amount, f.amountNet,
       f.costAsset, f.costAmount, f.pricePerUnit,
       f.feeAsset, f.feeAmount,
       f.walletId, f.destinationWalletId, f.notes, f.txHash ?? null, pendienteDeDestino(f),
+      f.perdidaJustificada === true,
     ],
   );
   return rows[0].id as string;
@@ -164,14 +170,15 @@ async function actualizarFilaManual(q: Queryable, id: string, f: FilaManual): Pr
        cost_asset = $6, cost_amount = $7, price_per_unit = $8, fee_asset = $9, fee_amount = $10,
        wallet_id = $11, destination_wallet_id = $12, notes = $13,
        destination_pending = $15::boolean,
-       -- «Pérdida justificada» (#708) solo vale en una pérdida: si deja de serlo, se quita.
-       perdida_justificada = perdida_justificada AND $1::operation_type = 'LOST',
+       -- «Pérdida justificada» (#708) solo vale en una pérdida: si deja de serlo, se quita;
+       -- sin enviarla, se conserva la actual.
+       perdida_justificada = COALESCE($18::boolean, perdida_justificada) AND $1::operation_type = 'LOST',
        tx_hash = CASE WHEN $16::boolean THEN $17 ELSE tx_hash END,
        updated_at = NOW()
      WHERE id = $14`,
     [f.operationType, f.timestamp, f.asset, f.amount, f.amountNet, f.costAsset, f.costAmount, f.pricePerUnit,
       f.feeAsset, f.feeAmount, f.walletId, f.destinationWalletId, f.notes, id,
-      pendienteDeDestino(f), f.txHash !== undefined, f.txHash ?? null],
+      pendienteDeDestino(f), f.txHash !== undefined, f.txHash ?? null, f.perdidaJustificada ?? null],
   );
 }
 

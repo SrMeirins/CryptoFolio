@@ -111,7 +111,17 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
         </div>
       )}
 
-      {g !== null && consumos.some(c => c.tipoFiscal !== 'NONE') && (
+      {/* Con una pérdida no computable (#708), lo que computa y lo que no, como el resumen vivo. */}
+      {g !== null && resumen && consumos.some(c => c.tipoFiscal === 'NO_COMPUTABLE') && (
+        <div className="p-3 rounded-lg text-sm border border-border bg-background-tertiary/50 space-y-1">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-fg-muted text-base">{resumen.fiscal.titulo}</span>
+            <span className={`mono text-xl font-semibold ${resumen.fiscal.tono === 'positivo' ? 'text-positive-ink' : resumen.fiscal.tono === 'negativo' ? 'text-negative-ink' : 'text-fg'}`}>{resumen.fiscal.valor}</span>
+          </div>
+          <p className="text-fg-muted">{resumen.fiscal.detalle}</p>
+        </div>
+      )}
+      {g !== null && consumos.some(c => c.tipoFiscal !== 'NONE') && !consumos.some(c => c.tipoFiscal === 'NO_COMPUTABLE') && (
         <div className={`flex items-center justify-between p-3 rounded-lg text-sm border ${g >= 0 ? 'bg-positive/5 border-positive/20' : 'bg-negative/5 border-negative/20'}`}>
           <span className="flex items-center gap-2 text-fg-muted text-base">
             {g >= 0 ? <TrendingUp size={16} aria-hidden="true" className="text-positive-ink" /> : <TrendingDown size={16} aria-hidden="true" className="text-negative-ink" />}
@@ -130,7 +140,9 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
               <div className="flex flex-wrap gap-x-4 gap-y-1 items-center justify-end">
                 <span className="mono text-fg">{formatAmount(c.cantidad)}</span>
                 <span className="mono text-fg-muted">coste {formatEur(c.costeEur)}</span>
-                <span className={`mono ${pnlColor(c.gananciaPerdidaEur)}`}>{conSigno(c.gananciaPerdidaEur)}</span>
+                {c.tipoFiscal === 'NO_COMPUTABLE'
+                  ? <span className="mono text-fg-muted">{conSigno(c.gananciaPerdidaEur)} <span className="font-sans">no computa</span></span>
+                  : <span className={`mono ${pnlColor(c.gananciaPerdidaEur)}`}>{conSigno(c.gananciaPerdidaEur)}</span>}
               </div>
             </div>
           ))}

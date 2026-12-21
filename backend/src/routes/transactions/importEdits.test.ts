@@ -111,6 +111,14 @@ describe('edición de importadas (#378)', () => {
     expect(Number(lot.quantity_original)).toBe(9.9);
   });
 
+  it('restaurar una importada que se editó como pérdida justificada quita la marca (#708)', async () => {
+    await request(app).put(`/api/transactions/${importedId}`).send(body({ operationType: 'LOST', perdidaJustificada: true }));
+    const marca = async () => (await pool.query('SELECT operation_type, perdida_justificada FROM transactions WHERE id = $1', [importedId])).rows[0];
+    expect(await marca()).toEqual({ operation_type: 'LOST', perdida_justificada: true });
+    expect((await request(app).post(`/api/v1/transactions/${importedId}/restaurar`)).status).toBe(200);
+    expect((await marca()).perdida_justificada).toBe(false);
+  });
+
   it('restaurar: 409 si no está editada, 404 si no existe, 400 con un id inválido', async () => {
     expect((await request(app).post(`/api/v1/transactions/${importedId}/restaurar`)).status).toBe(409);
     expect((await request(app).post(`/api/v1/transactions/${manualId}/restaurar`)).status).toBe(409);

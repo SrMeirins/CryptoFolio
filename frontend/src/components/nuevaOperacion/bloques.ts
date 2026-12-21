@@ -8,7 +8,7 @@ export type Bloque = 'que' | 'cuanto' | 'cuando' | 'donde' | 'mas'
 const POR_NOMBRE: Record<string, Bloque> = {
   asset: 'que', cost_asset: 'que', fee_asset: 'que', income_type: 'que',
   amount: 'cuanto', cost_amount: 'cuanto', price_eur: 'cuanto', fee_amount: 'cuanto',
-  timestamp: 'cuando', from_wallet: 'donde', to_wallet: 'donde',
+  timestamp: 'cuando', perdida_justificada: 'cuando', from_wallet: 'donde', to_wallet: 'donde',
 }
 /** En traspasos y retiradas la comisión de red cambia lo que sale y su efecto fiscal: siempre a la vista (#676). */
 const COMISION_A_LA_VISTA = new Set(['TRANSFER', 'WITHDRAW'])

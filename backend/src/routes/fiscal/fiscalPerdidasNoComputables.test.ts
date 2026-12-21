@@ -51,6 +51,7 @@ beforeAll(async () => {
   await tx('BUY', '2024-01-10T10:00:00Z', 'AAA', 2, { asset: 'EUR', amount: 200 });
   await tx('BUY', '2024-01-10T10:00:00Z', 'BBB', 1, { asset: 'EUR', amount: 100 });
   await tx('BUY', '2024-01-10T10:00:00Z', 'CCC', 1, { asset: 'EUR', amount: 100 });
+  await tx('BUY', '2024-01-10T10:00:00Z', 'HHH', 3, { asset: 'EUR', amount: 300 });
   donacionAAA = await tx('GIFT_SENT', '2025-03-01T10:00:00Z', 'AAA', 1);
   await tx('GIFT_SENT', '2025-03-01T10:00:00Z', 'BBB', 1);
   perdida = await tx('LOST', '2025-04-01T10:00:00Z', 'CCC', 1);
@@ -74,7 +75,8 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
     expect(s.totalGanancias).toBeCloseTo(100);
     expect(s.totalPerdidas).toBeCloseTo(-20);
     expect(s.netoPatrimonial).toBeCloseTo(80);
-    expect(s.numOperacionesPatrimoniales).toBe(2);
+    // El recuento incluye las no computables: cuadra con la tabla de Operaciones.
+    expect(s.numOperacionesPatrimoniales).toBe(4);
     expect(s.totalNoComputable).toBeCloseTo(-150);
     expect(s.numNoComputables).toBe(2);
 
@@ -82,6 +84,7 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
     expect(o.netoPatrimonial).toBeCloseTo(80);
     expect(o.totalPerdidas).toBeCloseTo(-20);
     expect(o.totalNoComputable).toBeCloseTo(-150);
+    expect(o.numOperaciones).toBe(4);
     expect(o.base).toBeCloseTo(80);
 
     const cf = (await request(app).get('/api/fiscal/carryforward')).body;
@@ -107,14 +110,15 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
     expect(ev.find(e => e.txId === perdida)!.perdidaJustificada).toBe(false);
   });
 
-  it('las exportaciones separan la pérdida no computable de los totales', async () => {
+  it('las exportaciones listan la pérdida no computable aparte, marcada, y Renta WEB no la incluye', async () => {
     const csv = (await request(app).get('/api/fiscal/2025/export?format=csv')).text;
     const cab = csv.split('\r\n')[0];
-    expect(cab).toContain('Pérdida no computable EUR');
+    expect(cab.endsWith(';Resultado EUR;No computable')).toBe(true);
     const fila = csv.split('\r\n').find(l => l.includes(';CCC;'))!;
-    expect(fila.split(';').slice(-2)).toEqual(['0,00', '-100,00']);
+    // Resultado real (la regla de la fila se cumple) y marcada como no computable.
+    expect(fila.split(';').slice(-6)).toEqual(['0,00', '0,00', '100,00', '0,00', '-100,00', 'Sí']);
     const rw = (await request(app).get('/api/fiscal/2025/export?format=rentaweb')).text;
-    expect(rw.split('\r\n').find(l => l.includes(';CCC;'))!.endsWith(';0,00')).toBe(true);
+    expect(rw).not.toContain(';CCC;');
   });
 
   it('«pérdida justificada» hace computable un LOST y se puede quitar', async () => {
@@ -139,6 +143,26 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
     expect((await request(app).patch(`/api/transactions/${perdida}/perdida-justificada`).send({ justificada: true, extra: 1 })).status).toBe(400);
     expect((await request(app).patch(`/api/transactions/${randomUUID()}/perdida-justificada`).send({ justificada: true })).status).toBe(404);
     expect((await request(app).patch('/api/transactions/abc/perdida-justificada').send({ justificada: true })).status).toBe(400);
+    // El 400 de una no pérdida no deja la marca puesta.
+    expect((await db.query('SELECT perdida_justificada FROM transactions WHERE id = $1', [donacionAAA])).rows[0].perdida_justificada).toBe(false);
+  });
+
+  it('una pérdida se puede dar de alta ya justificada; en otro tipo la marca no se guarda (decisión D)', async () => {
+    const alta = (operationType: string, perdidaJustificada: boolean) => request(app).post('/api/transactions/manual')
+      .send({ operationType, asset: 'HHH', amount: 1, wallet_id: walletId, timestamp: '2026-02-01T10:00:00Z', perdidaJustificada });
+    const r = await alta('LOST', true);
+    expect(r.status).toBe(200);
+    const id = (await db.query(`SELECT id FROM transactions WHERE asset = 'HHH' AND operation_type = 'LOST'`)).rows[0].id;
+    expect((await tipos(id))[0].t).toBe('LOSS');
+    // Al editar sin enviar la marca, se conserva.
+    expect((await request(app).put(`/api/transactions/${id}`)
+      .send({ operationType: 'LOST', asset: 'HHH', amount: 1, wallet_id: walletId, timestamp: '2026-02-01T10:00:00Z', notes: 'robo denunciado' })).status).toBe(200);
+    expect((await tipos(id))[0].t).toBe('LOSS');
+    const d = await alta('GIFT_SENT', true);
+    expect(d.status).toBe(200);
+    expect((await db.query(`SELECT perdida_justificada FROM transactions WHERE asset = 'HHH' AND operation_type = 'GIFT_SENT'`)).rows[0].perdida_justificada).toBe(false);
+    expect((await request(app).post('/api/transactions/manual')
+      .send({ operationType: 'LOST', asset: 'HHH', amount: 1, wallet_id: walletId, timestamp: '2026-02-01T10:00:00Z', perdidaJustificada: 'si' })).status).toBe(400);
   });
 
   it('editar un LOST a otro tipo quita la marca', async () => {

@@ -9,7 +9,8 @@ export function Switch({ id, checked, onChange, describedBy, disabled }: {
   disabled?: boolean
 }) {
   return (
-    <span className="inline-flex items-center cursor-pointer shrink-0">
+    // Foco visible (WCAG 2.4.7): un contorno fuera del interruptor, que no depende del anillo interior.
+    <span className="inline-flex items-center cursor-pointer shrink-0 rounded-full has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand">
       <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled} aria-describedby={describedBy}
         className="peer sr-only" onChange={e => onChange(e.target.checked)} />
       <label htmlFor={id} aria-hidden="true"

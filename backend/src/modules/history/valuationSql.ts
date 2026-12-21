@@ -24,7 +24,9 @@ import { cardSql } from './summaryCards';
 // - fifo_lots.cost_basis_eur NO sirve: las transferencias lo reducen al mover
 //   parte del lote. price_per_unit_eur × quantity_original es el coste de apertura.
 // - Los consumos 'NONE' (transferencias, devoluciones de margen) llevan como
-//   proceeds el coste, no el valor de mercado: se excluyen.
+//   proceeds el coste, no el valor de mercado: se excluyen. Los no
+//   computables (#708) sí cuentan: su proceeds es el valor de mercado y aquí
+//   se valora la operación, no su efecto fiscal.
 // - Agregados con GROUP BY + hash join en vez de LATERAL: no hay índice por
 //   open_transaction_id y así se recorre cada tabla una sola vez.
 

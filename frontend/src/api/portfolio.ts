@@ -119,7 +119,8 @@ export interface LiveDayBase {
 /** Realizado de un activo en un tipo de operación (#527), en EUR. */
 export interface RealizedByAsset {
   asset: string
-  categoria: 'ventas' | 'permutas' | 'comisiones' | 'otros'
+  /** `no_computables` (#708): pérdidas de donaciones y pérdidas sin justificar; cuentan aquí, no en Fiscal. */
+  categoria: 'ventas' | 'permutas' | 'comisiones' | 'otros' | 'no_computables'
   operations: number
   net_eur: number
 }
@@ -185,8 +186,13 @@ export interface AssetSales {
   asset: string
   /** Ventas y permutas (una por operación). */
   count: number
-  /** Realizado fiscal en EUR: coincide con Fiscal (incluye comisiones pagadas con el activo). */
+  /**
+   * Realizado económico en EUR (incluye comisiones pagadas con el activo y las
+   * pérdidas no computables, #708): coincide con Fiscal salvo por `noComputableEur`.
+   */
   realizedEur: number
+  /** Pérdidas no computables incluidas en `realizedEur` (#708): en Fiscal no restan. */
+  noComputableEur?: number
   /** Parte del realizado que no viene de ventas ni permutas (comisiones, margen…). */
   otherRealizedEur: number
   lastSaleAt: string | null
@@ -439,6 +445,8 @@ export interface Transaction {
   import_id: string | null
   import_filename: string | null
   tx_hash: string | null
+  /** «Pérdida justificada» (#708): solo en una pérdida (LOST), la hace computar en Fiscal. */
+  perdida_justificada?: boolean
   /** En un depósito de cripto: la salida del traspaso del que es la llegada (#681), si está registrada. */
   traspaso_salida_id?: string | null
   traspaso_origen_wallet_name?: string | null
@@ -497,7 +505,7 @@ export interface TransactionDetail {
       id: string; lot_id: string; asset: string; wallet_name: string; opened_at: string
       origin: { id: string; operation_type: string; timestamp: string }
       quantity: number | null; cost_eur: number | null; proceeds_eur: number | null; gain_loss_eur: number | null
-      fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'
+      fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE'
       /** Papel del consumo en esta operación y destino de un traslado (#405). */
       role: ConsumptionRole; destination_name: string | null
       /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
@@ -552,7 +560,7 @@ export interface LogicalRouteStep {
 export interface LogicalLotUse {
   transaction_id: string; operation_type: string; tx_asset: string | null; timestamp: string
   tx_wallet_name: string | null; quantity: number; gain_loss_eur: number | null
-  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE'; role: ConsumptionRole; destination_name: string | null
   /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
   fee_payment?: FeePaymentEffect | null
 }
@@ -591,7 +599,7 @@ export interface LotUse {
   /** Wallet de la operación que consume: con el FIFO global puede no ser la del lote. */
   tx_wallet_name?: string | null
   quantity: number | null; gain_loss_eur?: number | null
-  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE'; role: ConsumptionRole; destination_name: string | null
+  fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE'; role: ConsumptionRole; destination_name: string | null
 }
 
 /** Uso de un lote FIFO (#556). */
@@ -608,6 +616,8 @@ export interface FiscalBreakdownRow {
   transmission_eur: number; transmission_fees_eur: number
   acquisition_eur: number; acquisition_fees_eur: number
   gain_loss_eur: number
+  /** Pérdida no computable (#708): resultado real que en Fiscal no resta. */
+  no_computable?: boolean
 }
 
 /** Importe en ambas monedas (#376): el cambio EUR ↔ USD no pide nada nuevo. */
@@ -854,7 +864,7 @@ export interface FieldDefinition {
   label: string
   required: boolean
   auto?: boolean
-  type: 'asset' | 'number' | 'wallet' | 'datetime' | 'text' | 'select'
+  type: 'asset' | 'number' | 'wallet' | 'datetime' | 'text' | 'select' | 'boolean'
   placeholder?: string
   hint?: string
   options?: { value: string; label: string }[]
@@ -1072,12 +1082,15 @@ export const portfolioApi = {
     totalGains:  number
     totalLosses: number
     netPnl:      number
+    /** Pérdidas no computables incluidas en el resultado económico (#708). */
+    totalNoComputable: number
     byAsset: {
       asset:          string
       operations:     number
       realized_gains: string
       realized_losses:string
       net_pnl:        string
+      no_computable:  string
       total_sold:     string
       first_sale:     string
       last_sale:      string

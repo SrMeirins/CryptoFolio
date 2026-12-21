@@ -6,9 +6,11 @@ import { sendInternalError } from '../../middleware/errorHandler';
 
 // Ventas y permutas de un activo (#284), para el gráfico y la rentabilidad
 // total del panel de detalle. Los consumos FIFO se agrupan por operación: una
-// venta que consume varios lotes cuenta como una sola. El realizado usa el
-// mismo filtro que /api/fifo/realized-pnl (todo consumo con efecto fiscal),
-// para que coincida con Fiscal; la lista y el recuento solo incluyen ventas
+// venta que consume varios lotes cuenta como una sola. El realizado es el
+// resultado económico, con el mismo filtro que /api/fifo/realized-pnl (todo
+// consumo que transmite): incluye las pérdidas no computables (#708, donaciones
+// y pérdidas sin justificar), que van también aparte en `noComputableEur`
+// porque en Fiscal no restan. La lista y el recuento solo incluyen ventas
 // (SELL) y permutas (BUY de otro activo pagado con este). Comisiones pagadas
 // con el activo, devoluciones de margen o pérdidas suman al realizado aparte.
 const SALE_KINDS: Readonly<Record<string, 'venta' | 'permuta'>> = { SELL: 'venta', BUY: 'permuta' };
@@ -21,6 +23,7 @@ interface SaleRow {
   quantity: string;
   proceeds_eur: string;
   gain_loss_eur: string;
+  no_computable_eur: string;
 }
 
 // GET /api/v1/fifo/sales/:asset
@@ -38,7 +41,8 @@ router.get('/sales/:asset', async (req, res) => {
          t.operation_type::text       AS operation_type,
          SUM(flc.quantity_consumed)   AS quantity,
          SUM(flc.proceeds_eur)        AS proceeds_eur,
-         SUM(flc.gain_loss_eur)       AS gain_loss_eur
+         SUM(flc.gain_loss_eur)       AS gain_loss_eur,
+         COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type = 'NO_COMPUTABLE'), 0) AS no_computable_eur
        FROM fifo_lot_consumptions flc
        JOIN fifo_lots fl   ON fl.id = flc.lot_id
        JOIN transactions t ON t.id = flc.consuming_transaction_id
@@ -67,10 +71,12 @@ router.get('/sales/:asset', async (req, res) => {
     const round2 = (n: number) => Math.round(n * 100) / 100;
     let realized = 0;
     let other = 0;
+    let noComputable = 0;
     const sales = [];
     for (const r of result.rows) {
       const gainLossEur = parseFloat(r.gain_loss_eur);
       realized += gainLossEur;
+      noComputable += parseFloat(r.no_computable_eur);
       const kind = SALE_KINDS[r.operation_type];
       if (!kind) { other += gainLossEur; continue; }
       const quantity = parseFloat(r.quantity);
@@ -90,6 +96,7 @@ router.get('/sales/:asset', async (req, res) => {
       count: sales.length,
       realizedEur: round2(realized),
       otherRealizedEur: round2(other),
+      noComputableEur: round2(noComputable),
       lastSaleAt: sales.at(-1)?.soldAt ?? null,
       firstAcquiredAt: first.rows[0]?.first ? new Date(first.rows[0].first).toISOString() : null,
       sales,

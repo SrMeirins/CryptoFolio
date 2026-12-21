@@ -111,4 +111,14 @@ describe('notaNoComputable (#708)', () => {
     expect(notaNoComputable({ resumen: r })).toContain(`Pérdidas no computables: ${eur(-40)}`);
     expect(notaNoComputable({ resumen: { ...r, noComputable: 0 } })).toBeNull();
   });
+
+  it('las lista en una tabla aparte, y sin ellas no hay tabla', async () => {
+    const nc: EventoFiscal = { ...ev(2), tipo: 'GIFT_SENT', gananciaPerdidaEur: -40, noComputable: true };
+    const pdf = async (eventos: EventoFiscal[]) => textoPaginas(await pdfBuffer(
+      construirExport({ year: 2025, eventos, rendimientos: [], anios: [], tipos: [19, 21, 23, 27, 30] }), ['operaciones', 'lotes'], '15/12/2026')).join(' ');
+    const con = await pdf([ev(1), nc]);
+    expect(con).toContain('Operaciones no computables');
+    expect(con).toContain('Lotes no computables');
+    expect(await pdf([ev(1)])).not.toContain('no computables');
+  });
 });

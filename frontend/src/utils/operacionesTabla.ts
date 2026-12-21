@@ -57,6 +57,11 @@ export function sinEfecto(o: Pick<FiscalEvent, 'gananciaPerdidaEur' | 'valorTran
   return Math.abs(o.gananciaPerdidaEur ?? 0) < EPS && Math.abs(o.valorTransmisionEur) < EPS
 }
 
+/** Va en la Renta: con efecto fiscal y con algún lote que compute (#708: lo no computable no va a Renta WEB). */
+export function seDeclara(o: Pick<Operacion, 'gananciaPerdidaEur' | 'valorTransmisionEur' | 'lotes'>): boolean {
+  return !sinEfecto(o) && o.lotes.some(l => !l.noComputable)
+}
+
 /** «BTC por EUR», «ETH por USDC»; sin contrapartida, el destino según el tipo («BNB en comisión»). */
 export function parTexto(o: Pick<FiscalEvent, 'activoTransmitido' | 'activoRecibido' | 'tipo' | 'pagoComision'>): string {
   if (o.activoRecibido) return `${o.activoTransmitido} por ${o.activoRecibido}`
@@ -84,10 +89,12 @@ export const UMBRAL_MICRO = 1
 /**
  * Filas de la tabla: cada operación, salvo las microoperaciones del mismo día
  * y activo (dos o más), que se agrupan en una fila con sus totales. Mantiene
- * el orden: el grupo ocupa el lugar de su primera operación.
+ * el orden: el grupo ocupa el lugar de su primera operación. Una pérdida no
+ * computable o justificada (#708) no se agrupa: se transmite por 0 €, pero no es
+ * una operación menor y su interruptor está en la fila.
  */
 export function filasTabla(ops: readonly Operacion[], umbral = UMBRAL_MICRO): FilaTabla[] {
-  const micro = (o: Operacion) => o.valorTransmisionEur < umbral
+  const micro = (o: Operacion) => o.valorTransmisionEur < umbral && !o.noComputable && !o.perdidaJustificada
   const claveDe = (o: Operacion) => `${o.fecha}|${o.activoTransmitido}`
   const cuenta = new Map<string, number>()
   for (const o of ops) if (micro(o)) cuenta.set(claveDe(o), (cuenta.get(claveDe(o)) ?? 0) + 1)

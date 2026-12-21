@@ -20,8 +20,9 @@ export const CATEGORIA_LABEL: Record<CategoriaRealizado, string> = {
   permutas: 'Permutas (pagos con este activo)',
   comisiones: 'Comisiones pagadas con este activo',
   otros: 'Otras (pérdidas, devolución de margen...)',
+  no_computables: 'Pérdidas que no computan en Fiscal',
 }
-const ORDEN_CATEGORIAS: readonly CategoriaRealizado[] = ['ventas', 'permutas', 'comisiones', 'otros']
+const ORDEN_CATEGORIAS: readonly CategoriaRealizado[] = ['ventas', 'permutas', 'comisiones', 'otros', 'no_computables']
 
 /** Agrupa las filas de la API por activo, en EUR. */
 export function realizadoPorActivo(rows: readonly RealizedByAsset[]): Map<string, { categoria: CategoriaRealizado; eur: number; operations: number }[]> {

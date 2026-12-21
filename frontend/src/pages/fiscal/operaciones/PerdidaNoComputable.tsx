@@ -16,7 +16,7 @@ export function PerdidaNoComputable({ op }: { op: Operacion }) {
   if (!texto && !esPerdida) return null
   return (
     <div className="space-y-1.5">
-      {texto && <p className="text-[11px] text-fg-muted">{texto}</p>}
+      {texto && <p className="text-[11px] text-fg">{texto}</p>}
       {esPerdida && op.txId && <InterruptorJustificada txId={op.txId} activo={op.activoTransmitido} justificada={!!op.perdidaJustificada} />}
     </div>
   )
@@ -46,8 +46,8 @@ function InterruptorJustificada({ txId, activo, justificada }: { txId: string; a
       <Switch id={id} checked={justificada} disabled={guardando} onChange={v => void cambiar(v)} describedBy={`${id}-pista`} />
       <span className="text-[11px] leading-5">
         <label htmlFor={id} className="text-fg cursor-pointer">Pérdida justificada</label>
-        <span id={`${id}-pista`} className="block text-fg-subtle">
-          Márcala si puedes acreditar la pérdida de {activo} (robo denunciado, exchange insolvente): entonces resta como pérdida patrimonial.
+        <span id={`${id}-pista`} className="block text-fg-muted">
+          Si puedes acreditar la pérdida de {activo} (robo denunciado, exchange insolvente), computa y resta.
         </span>
       </span>
     </div>

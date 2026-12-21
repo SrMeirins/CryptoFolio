@@ -41,7 +41,8 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
         <span className="text-sm font-medium text-fg-muted shrink-0">Resumen</span>
         <span className="min-w-0 flex-1 truncate text-right">
           {dato
-            ? <><span className="sr-only">{dato.etiqueta}: </span><span className={`mono text-base font-semibold ${COLOR[dato.tono]}`}>{dato.texto}</span></>
+            ? <><span className="sr-only">{dato.etiqueta}: </span><span className={`mono text-base font-semibold ${COLOR[dato.tono]}`}>{dato.texto}</span>
+              {resumen.fiscal.noComputa && <span className="ml-1.5 text-sm text-fg-muted">{resumen.fiscal.noComputa.todo ? resumen.fiscal.noComputa.texto : `(${resumen.fiscal.noComputa.texto})`}</span>}</>
             : <span className="text-sm text-fg-muted">{calculando ? 'Calculando…' : 'Completa los datos'}</span>}
           {resumen.avisos.length > 0 && <AlertCircle size={16} aria-label="Con avisos" className="inline ml-2 -mt-0.5 text-warning-ink" />}
         </span>
@@ -73,6 +74,7 @@ export function ResumenVivo({ resumen, calculando, ayuda, sinCambios = false }: 
               : calculando
                 ? <div data-testid="efecto-fiscal" className="py-1"><Skeleton className="h-7 w-32" /><span className="sr-only">Calculando…</span></div>
                 : <p data-testid="efecto-fiscal" className="sr-only">Sin cifra</p>}
+            {resumen.fiscal.noComputa && !resumen.fiscal.noComputa.todo && <p className="mono text-sm text-fg-muted">{resumen.fiscal.noComputa.texto}</p>}
             {(resumen.fiscal.valor === null && !calculando) && <p className="text-sm text-fg-muted leading-snug">{resumen.fiscal.detalle}</p>}
           </section>
 

@@ -49,10 +49,10 @@ export interface OperacionExport {
   gastosTransmision: number;
   valorAdquisicion: number;
   gastosAdquisicion: number;
-  /** Resultado que computa: sin la pérdida no computable (#708). */
+  /** (transmisión - gastos) - (adquisición + gastos), también en las no computables. */
   resultado: number;
-  /** Pérdida no computable de la operación (#708, art. 33.5 LIRPF): negativa o 0; no suma en los totales. */
-  noComputable: number;
+  /** Pérdida no computable (#708, art. 33.5 LIRPF): va en `operacionesNoComputables` y no suma en los totales. */
+  noComputable: boolean;
   lotes: number;
 }
 
@@ -68,10 +68,9 @@ export interface LoteExport {
   gastosTransmision: number;
   valorAdquisicion: number;
   gastosAdquisicion: number;
-  /** Resultado que computa: 0 si la pérdida del lote no computa (#708). */
   resultado: number;
-  /** Pérdida no computable del lote (#708): negativa o 0. */
-  noComputable: number;
+  /** Pérdida no computable (#708): va en `lotesNoComputables`, nunca en Renta WEB. */
+  noComputable: boolean;
 }
 
 /** `sinPrecio` (#707): sin precio registrado; `valor` es 0 y no suma, y la exportación lo marca en lugar de mostrar 0 €. */
@@ -101,7 +100,10 @@ export interface ResumenExport {
   compensado: number;
   baseAhorro: number;
   cuota: number;
+  /** Filas de operaciones, computables y no computables. */
   operaciones: number;
+  /** De ellas, las no computables (#708). */
+  operacionesNoComputables: number;
   rendimientos: number;
 }
 
@@ -110,9 +112,13 @@ export interface DatosExport {
   resumen: ResumenExport;
   compensacion: CompensacionExport[];
   activos: ActivoExport[];
+  /** Operaciones que computan; las no computables van aparte (#708). */
   operaciones: OperacionExport[];
+  operacionesNoComputables: OperacionExport[];
   rendimientos: RendimientoExport[];
+  /** Lotes que computan: lo único que va a Renta WEB. */
   lotes: LoteExport[];
+  lotesNoComputables: LoteExport[];
   /** Operaciones del ejercicio valoradas a 0 € por falta de precio (#706); el PDF lo avisa en la primera página. */
   sinPrecio?: number;
 }
@@ -125,14 +131,12 @@ export function construirExport(e: {
   anios: readonly AnioFiscal[];
   tipos: readonly number[] | Escala;
 }): DatosExport {
-  // Pérdida no computable (#708): el lote conserva sus valores, pero su
-  // resultado no suma; va aparte en «No computable».
-  const computa = (ev: EventoFiscal) => ev.noComputable ? 0 : ev.gananciaPerdidaEur;
-  const noComputa = (ev: EventoFiscal) => ev.noComputable ? ev.gananciaPerdidaEur : 0;
-  // Operaciones: una fila por transacción y activo, sumando sus lotes.
+  // Pérdida no computable (#708): sus lotes van en filas aparte, con su
+  // resultado real (la regla de cada fila se cumple), y no suman en los
+  // totales. Una donación con lotes en ganancia y en pérdida da dos filas.
   const porTxActivo = new Map<string, OperacionExport>();
   for (const ev of e.eventos) {
-    const clave = `${ev.txId}|${ev.activoTransmitido}`;
+    const clave = `${ev.txId}|${ev.activoTransmitido}|${ev.noComputable}`;
     const op = porTxActivo.get(clave);
     if (op) {
       op.cantidad += ev.cantidadTransmitida;
@@ -140,8 +144,7 @@ export function construirExport(e: {
       op.gastosTransmision += ev.gastosTransmisionEur;
       op.valorAdquisicion += ev.valorAdquisicionEur;
       op.gastosAdquisicion += ev.gastosAdquisicionEur;
-      op.resultado += computa(ev);
-      op.noComputable += noComputa(ev);
+      op.resultado += ev.gananciaPerdidaEur;
       op.lotes += 1;
       op.revisar ||= ev.contrapartidaRevisar;
     } else {
@@ -151,23 +154,26 @@ export function construirExport(e: {
         revisar: ev.contrapartidaRevisar,
         valorTransmision: ev.valorTransmisionEur, gastosTransmision: ev.gastosTransmisionEur,
         valorAdquisicion: ev.valorAdquisicionEur, gastosAdquisicion: ev.gastosAdquisicionEur,
-        resultado: computa(ev), noComputable: noComputa(ev), lotes: 1,
+        resultado: ev.gananciaPerdidaEur, noComputable: ev.noComputable, lotes: 1,
       });
     }
   }
-  const operaciones = [...porTxActivo.values()].map(o => ({
+  const todas = [...porTxActivo.values()].map(o => ({
     ...o,
     valorTransmision: round2(o.valorTransmision), gastosTransmision: round2(o.gastosTransmision),
     valorAdquisicion: round2(o.valorAdquisicion), gastosAdquisicion: round2(o.gastosAdquisicion), resultado: round2(o.resultado),
-    noComputable: round2(o.noComputable),
   }));
+  const operaciones = todas.filter(o => !o.noComputable);
+  const operacionesNoComputables = todas.filter(o => o.noComputable);
 
-  const lotes: LoteExport[] = e.eventos.map(ev => ({
+  const todosLotes: LoteExport[] = e.eventos.map(ev => ({
     fecha: ev.fecha, activo: ev.activoTransmitido, clave: ev.contrapartidaClave, descripcion: ev.contrapartidaDescripcion, cantidad: ev.cantidadTransmitida, fechaAdquisicion: ev.fechaAdquisicion, wallet: ev.wallet,
     valorTransmision: round2(ev.valorTransmisionEur), gastosTransmision: round2(ev.gastosTransmisionEur),
     valorAdquisicion: round2(ev.valorAdquisicionEur), gastosAdquisicion: round2(ev.gastosAdquisicionEur),
-    resultado: round2(computa(ev)), noComputable: round2(noComputa(ev)),
+    resultado: round2(ev.gananciaPerdidaEur), noComputable: ev.noComputable,
   }));
+  const lotes = todosLotes.filter(l => !l.noComputable);
+  const lotesNoComputables = todosLotes.filter(l => l.noComputable);
 
   const rendimientos: RendimientoExport[] = e.rendimientos.map(r => ({
     fecha: r.fecha, tipo: r.tipo, base: r.base === 'general' ? 'General' : 'Ahorro', activo: r.activo, cantidad: r.cantidad, wallet: r.wallet, valor: round2(r.valorEur),
@@ -177,7 +183,7 @@ export function construirExport(e: {
   // Ganancias y pérdidas por lote consumido, como el resumen y el desglose de
   // la pantalla: una venta con lotes en ganancia y en pérdida suma a los dos.
   const porActivo = new Map<string, ActivoExport>();
-  for (const o of operaciones) {
+  for (const o of todas) {
     const a = porActivo.get(o.activo) ?? { activo: o.activo, operaciones: 0, ganancias: 0, perdidas: 0, neto: 0, noComputable: 0 };
     a.operaciones += 1;
     porActivo.set(o.activo, a);
@@ -204,21 +210,23 @@ export function construirExport(e: {
     })
     .filter(c => c.aplicadaEnEjercicio > 0.005 || c.pendiente > 0.005);
 
-  const ganancias = round2(e.eventos.reduce((s, l) => s + Math.max(0, computa(l)), 0));
-  const perdidas = round2(e.eventos.reduce((s, l) => s + Math.min(0, computa(l)), 0));
+  const computables = e.eventos.filter(l => !l.noComputable);
+  const ganancias = round2(computables.reduce((s, l) => s + Math.max(0, l.gananciaPerdidaEur), 0));
+  const perdidas = round2(computables.reduce((s, l) => s + Math.min(0, l.gananciaPerdidaEur), 0));
   const resumen: ResumenExport = {
     ganancias, perdidas, neto: round2(ganancias + perdidas),
-    noComputable: round2(e.eventos.reduce((s, l) => s + noComputa(l), 0)),
+    noComputable: round2(e.eventos.reduce((s, l) => s + (l.noComputable ? l.gananciaPerdidaEur : 0), 0)),
     rendimientosAhorro: round2(rendimientos.filter(r => r.base === 'Ahorro').reduce((s, r) => s + r.valor, 0)),
     rendimientosGeneral: round2(rendimientos.filter(r => r.base === 'General').reduce((s, r) => s + r.valor, 0)),
     compensado: round2(compensacion.reduce((s, c) => s + c.aplicadaEnEjercicio, 0)),
     baseAhorro: round2(base),
     cuota: round2(calcularIrpfAhorro(base, e.tipos)),
-    operaciones: operaciones.length,
+    operaciones: todas.length,
+    operacionesNoComputables: operacionesNoComputables.length,
     rendimientos: rendimientos.length,
   };
 
-  return { year: e.year, resumen, compensacion, activos, operaciones, rendimientos, lotes };
+  return { year: e.year, resumen, compensacion, activos, operaciones, operacionesNoComputables, rendimientos, lotes, lotesNoComputables };
 }
 
 /** Fecha AAAA-MM-DD en DD/MM/AAAA. */

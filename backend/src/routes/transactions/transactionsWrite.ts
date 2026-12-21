@@ -83,15 +83,20 @@ router.patch('/:id/perdida-justificada', async (req: Request, res: Response) => 
   const body = perdidaJustificadaSchema.safeParse(req.body);
   if (!body.success) { sendZodError(res, body.error); return; }
 
-  const tx = await db.query('SELECT operation_type FROM transactions WHERE id = $1', [idCheck.data]);
-  if (tx.rows.length === 0) { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
-  if (tx.rows[0].operation_type !== 'LOST') {
-    res.status(400).json({ error: 'Solo una pérdida se puede marcar como justificada' });
-    return;
-  }
   try {
-    const { fifo } = await conRecalculo(client => client.query(
-      'UPDATE transactions SET perdida_justificada = $2, updated_at = NOW() WHERE id = $1', [idCheck.data, body.data.justificada]));
+    // Un único UPDATE condicionado a LOST, dentro de la transacción del
+    // recálculo: sin una lectura previa que otra petición pueda adelantar.
+    // Si no toca ninguna fila no se recalcula y se dice por qué.
+    const { valor, fifo } = await conRecalculo(async client => {
+      const r = await client.query(
+        `UPDATE transactions SET perdida_justificada = $2, updated_at = NOW() WHERE id = $1 AND operation_type = 'LOST'`,
+        [idCheck.data, body.data.justificada]);
+      if (r.rowCount) return 'ok' as const;
+      const existe = await client.query('SELECT 1 FROM transactions WHERE id = $1', [idCheck.data]);
+      return existe.rows.length === 0 ? 'no-existe' as const : 'no-lost' as const;
+    }, async v => v === 'ok');
+    if (valor === 'no-existe') { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
+    if (valor === 'no-lost') { res.status(400).json({ error: 'Solo una pérdida se puede marcar como justificada' }); return; }
     res.json({ success: true, fifo });
   } catch (err) {
     if (!(err instanceof RecalculoFallido)) throw err;
