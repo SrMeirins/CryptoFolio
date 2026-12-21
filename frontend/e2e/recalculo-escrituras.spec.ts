@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from './base'
-import { esperarRecalculo } from './recalculo'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Escrituras sin esperar al FIFO (#713): el alta responde al guardar, el
 // recálculo va en segundo plano agrupando las escrituras seguidas, reintentar
@@ -16,7 +16,7 @@ async function limpiar(request: APIRequestContext) {
   const wallets = ((await (await request.get('/api/wallets')).json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)
   for (const w of wallets) {
     const lista = await (await request.get(`/api/transactions?wallet_id=${w.id}&limit=50`)).json() as { transactions: { id: string; wallet_id: string }[] }
-    for (const t of lista.transactions.filter(x => x.wallet_id === w.id)) await request.delete(`/api/transactions/${t.id}`)
+    for (const t of lista.transactions.filter(x => x.wallet_id === w.id)) await borrarOperacion(request, t.id)
   }
   await esperarRecalculo(request)
   for (const w of wallets) await request.delete(`/api/wallets/${w.id}`)
@@ -66,7 +66,8 @@ test('tras guardar, la pantalla final y el aviso global muestran el recálculo h
   await crearWallet(request)
   // El estado se sirve en curso hasta que la prueba lo suelta: no depende de cuánto tarde el motor.
   let soltar = false
-  await page.route('**/api/fifo/estado', r => (soltar ? r.fallback() : r.fulfill({ json: { estado: 'en-curso', fase: 'fifo', done: 1, total: 2 } })))
+  let fallido = false
+  await page.route('**/api/fifo/estado', r => (soltar ? r.fallback() : r.fulfill({ json: fallido ? { estado: 'fallido' } : { estado: 'en-curso', fase: 'fifo', done: 1, total: 2 } })))
   await page.goto('/history')
   await expect(page.getByRole('button', { name: 'Nueva operación' }).first()).toBeVisible()
   await page.keyboard.press('n')
@@ -88,9 +89,46 @@ test('tras guardar, la pantalla final y el aviso global muestran el recálculo h
   await expect(dialog.getByText('Recalculando tus ganancias y pérdidas con esta operación.')).toBeVisible()
   await expect(page.getByText(BANNER)).toBeVisible()
 
+  // Si falla, se recalcula desde la propia pantalla: el aviso global queda detrás del diálogo.
+  fallido = true
+  const recalcular = dialog.getByRole('button', { name: 'Recalcular las cifras' })
+  await expect(recalcular).toBeVisible({ timeout: 15_000 })
   soltar = true
+  await recalcular.click()
+  await expect(recalcular).toHaveCount(0, { timeout: 30_000 })
   // El sondeo del estado es de 1,5 s: margen de varios ciclos.
   await expect(page.getByText(BANNER)).toHaveCount(0, { timeout: 30_000 })
   await expect(dialog.getByText('Recalculando tus ganancias y pérdidas con esta operación.')).toHaveCount(0)
   await expect(page.locator('[data-anuncio="recalculo"]')).toHaveText('Recálculo terminado: las cifras ya son definitivas.')
+})
+
+test('con un recálculo en curso no se puede borrar y Historial muestra el aviso (#713)', async ({ page, request }) => {
+  const walletId = await crearWallet(request)
+  await request.post('/api/transactions/manual', { data: compra(walletId, 1, '13') })
+  await esperarRecalculo(request)
+  let estado: object = { estado: 'en-curso', fase: 'fifo', done: 1, total: 2 }
+  await page.route('**/api/fifo/estado', r => r.fulfill({ json: estado }))
+  await page.goto('/history')
+  const borrar = page.getByRole('button', { name: 'Eliminar transacción' }).first()
+  await expect(page.getByText(BANNER)).toBeVisible()
+  await expect(borrar).toBeDisabled()
+  // Al pasar a fallido, el aviso global también se ve aquí.
+  estado = { estado: 'fallido' }
+  await expect(page.getByRole('button', { name: 'Recalcular las cifras' })).toBeVisible({ timeout: 15_000 })
+  await expect(borrar).toBeEnabled()
+})
+
+test('exportar con un recálculo fallido avisa y no bloquea la descarga (#713)', async ({ page }) => {
+  const years = await (await page.request.get('/api/fiscal/years')).json() as number[]
+  test.skip(years.length === 0, 'Sin ejercicios en estos datos')
+  await page.route('**/api/fifo/estado', r => r.fulfill({ json: { estado: 'fallido' } }))
+  await page.route('**/api/settings/config', r => (r.request().method() === 'PUT' ? r.fulfill({ json: { success: true } }) : r.fallback()))
+  await page.goto(`/fiscal?anio=${years[0]}`)
+  await page.getByRole('button', { name: 'Exportar' }).click()
+  const dialogo = page.getByRole('dialog', { name: 'Exportar el ejercicio' })
+  await expect(dialogo).toContainText('las cifras del fichero no son definitivas')
+  await dialogo.getByRole('radio', { name: /^PDF/ }).check()
+  const descarga = page.waitForEvent('download')
+  await dialogo.getByRole('button', { name: 'Descargar' }).click()
+  expect((await descarga).suggestedFilename()).toBe(`fiscal_${years[0]}.pdf`)
 })

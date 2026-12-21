@@ -1,5 +1,5 @@
 import { expect, test } from './base'
-import { esperarRecalculo } from './recalculo'
+import { borrarOperacion, esperarRecalculo } from './recalculo'
 
 // Rendimientos sin precio (#707): un rendimiento de un activo sin precio de
 // mercado no se suma a 0 € en silencio. Se lista en el aviso de Fiscal, se
@@ -33,7 +33,7 @@ test.describe('rendimiento sin precio (#707)', () => {
   async function limpiar(request: import('@playwright/test').APIRequestContext) {
     const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
     if (lista.ok()) {
-      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await request.delete(`/api/transactions/${f.id}`)
+      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
     }
     await esperarRecalculo(request)
     const wallets = await request.get('/api/wallets')
