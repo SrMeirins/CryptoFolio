@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "GHSA-rwwr-mcmf-whxp",
+    "paquete": "plist",
+    "motivo": "Solo llega por electron-builder (empaquetado y firma en macOS, herramienta de desarrollo que no va en la app instalada) y solo leería listas que genera la propia compilación. La versión corregida es solo ESM y electron-builder la carga con require. Se quita cuando electron-builder use plist >= 5.0.1.",
+    "caduca": "2027-01-20",
+    "issue": "#849"
+  }
+]
