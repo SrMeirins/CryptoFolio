@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import PDFDocument from 'pdfkit';
 import { inflateSync } from 'zlib';
 import { anchoCelda, avisoSinPrecioPdf, cant, COLS_OPERACIONES, eur, notaNoComputable, notaPagoComision, pdfBuffer } from './pdfExport';
-import { avisoRecalculo, construirExport } from './datosExport';
+import { avisoDeficit, avisoRecalculo, construirExport } from './datosExport';
 import { csvGeneral } from './csvExport';
 import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 
@@ -70,6 +70,20 @@ describe('pdfExport', () => {
   it('sin pagos de comisión no hay nota', () => {
     const d = construirExport({ year: 2025, eventos: [ev(0)], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     expect(notaPagoComision(d)).toBeNull();
+  });
+
+  it('avisa en la primera página de las operaciones con lotes insuficientes (#709)', async () => {
+    expect(avisoDeficit(undefined)).toBeNull();
+    expect(avisoDeficit({ total: 0, costeCero: 0 })).toBeNull();
+    expect(avisoDeficit({ total: 1, costeCero: 0 })).toMatch(/^Aviso: 1 operación con lotes insuficientes en el ejercicio: el resultado puede estar infravalorado/);
+    expect(avisoDeficit({ total: 3, costeCero: 1 })).toContain('En 1 de ellas se ha computado con coste 0');
+    const prudente = avisoDeficit({ total: 2, costeCero: 2 });
+    expect(prudente).toContain('computado con coste 0 (opción prudente), así que el resultado puede estar sobrevalorado');
+    expect(prudente).not.toContain('infravalorado');
+    const d = construirExport({ year: 2025, eventos: [], rendimientos: [], anios: [], tipos: [19, 21, 23, 27, 30] });
+    const paginas = textoPaginas(await pdfBuffer({ ...d, sinPrecio: 1, deficits: { total: 2, costeCero: 0 } }, ['resumen'], '13/11/2026'));
+    expect(paginas[0]).toContain('2 operaciones con lotes insuficientes');
+    expect(paginas[0]).toContain('1 operación se ha valorado a 0');
   });
 
   it('avisa en la primera página de las operaciones sin precio, sin bloquear la exportación (#706)', async () => {

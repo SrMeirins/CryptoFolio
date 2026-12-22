@@ -42,7 +42,7 @@ router.get('/planificador', async (_req: Request, res: Response) => {
     // Adquisiciones de los últimos 2 meses (regla de recompra, art. 33.5 LIRPF).
     const recientes = await db.query(
       `SELECT asset, MAX(opened_at) AS ultima
-       FROM fifo_lots WHERE opened_at >= now() - INTERVAL '2 months'
+       FROM fifo_lots WHERE opened_at >= now() - INTERVAL '2 months' AND NOT por_deficit
        GROUP BY asset`,
     );
     res.json({

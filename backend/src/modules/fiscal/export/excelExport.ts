@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import ExcelJS from 'exceljs';
 import { escaparFormula } from '../../csv/csvSafety';
-import { avisoRecalculo, nombreFichero, TITULO_SECCION, type DatosExport, type LoteExport, type OperacionExport, type Seccion } from './datosExport';
+import { avisoDeficit, avisoRecalculo, nombreFichero, TITULO_SECCION, type DatosExport, type LoteExport, type OperacionExport, type Seccion } from './datosExport';
 
 // Excel del ejercicio (#547): una hoja por sección elegida (Resumen,
 // Compensación, Por activo, Operaciones, Rendimientos y Lotes FIFO). Fechas
@@ -79,7 +79,7 @@ function hojaLotes(wb: ExcelJS.Workbook, nombre: string, lotes: readonly LoteExp
     { header: 'Resultado', key: 'res', width: 16, fmt: EUR },
     { header: 'No computable', key: 'nc', width: 14 },
   ], lotes.map(l => ({
-    fecha: fecha(l.fecha), activo: texto(l.activo), cantidad: l.cantidad, fadq: fecha(l.fechaAdquisicion), wallet: texto(l.wallet),
+    fecha: fecha(l.fecha), activo: texto(l.activo), cantidad: l.cantidad, fadq: l.fechaAdquisicion ? fecha(l.fechaAdquisicion) : 'Sin lote', wallet: texto(l.wallet),
     vt: l.valorTransmision, gt: l.gastosTransmision, va: l.valorAdquisicion, ga: l.gastosAdquisicion, res: l.resultado, nc: l.noComputable ? 'Sí' : '',
   })), { fecha: 'Total', res: total });
 }
@@ -90,15 +90,17 @@ export async function excelBuffer(d: DatosExport, secciones: readonly Seccion[])
   wb.created = new Date();
   const r = d.resumen;
 
-  // Cifras provisionales (#713): el aviso es la primera hoja, la que se ve al abrir.
-  const aviso = avisoRecalculo(d.recalculo);
-  if (aviso) {
+  // Cifras provisionales (#713) y lotes insuficientes (#709): una sola hoja «Aviso», la primera, la que se ve al abrir.
+  const avisos = [avisoRecalculo(d.recalculo), avisoDeficit(d.deficits)].filter(a => a !== null);
+  if (avisos.length > 0) {
     const ws = wb.addWorksheet('Aviso');
     ws.columns = [{ width: 90 }];
-    const celda = ws.addRow([aviso]).getCell(1);
-    celda.font = { bold: true };
-    celda.alignment = { wrapText: true, vertical: 'top' };
-    ws.getRow(1).height = 48;
+    for (const aviso of avisos) {
+      const fila = ws.addRow([aviso]);
+      fila.height = 64;
+      fila.getCell(1).font = { bold: true };
+      fila.getCell(1).alignment = { wrapText: true, vertical: 'top' };
+    }
   }
 
   for (const s of secciones) {

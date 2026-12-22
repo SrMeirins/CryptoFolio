@@ -71,7 +71,7 @@ function ByLot({ rows }: { rows: readonly FiscalBreakdownRow[] }) {
           <tbody className="mono">
             {rows.map(r => (
               <tr key={r.consumption_id} className="border-t border-border">
-                <td className="py-1.5 pr-2">{fmtDate(r.acquired_at).date}</td>
+                <td className="py-1.5 pr-2">{r.acquired_at ? fmtDate(r.acquired_at).date : <span className="font-sans">Sin lote</span>}</td>
                 <td className="text-right py-1.5 px-2">{formatAmount(r.quantity, 8)}</td>
                 <td className="text-right py-1.5 px-2">{preciseEur(r.transmission_eur - r.transmission_fees_eur)}</td>
                 <td className="text-right py-1.5 px-2">{preciseEur(r.acquisition_eur + r.acquisition_fees_eur)}</td>

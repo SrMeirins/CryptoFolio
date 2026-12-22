@@ -136,7 +136,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
           <p className="text-sm font-medium text-fg-muted">Lotes que se consumen (los más antiguos primero)</p>
           {consumos.map((c, i) => (
             <div key={i} className="flex items-center justify-between gap-3 p-2.5 bg-background-tertiary rounded-lg text-sm">
-              <span className="text-fg-muted mono">{fecha(c.loteAbiertoEn)}</span>
+              {c.sinLote ? <span className="text-warning-ink">Sin lote</span> : <span className="text-fg-muted mono">{fecha(c.loteAbiertoEn)}</span>}
               <div className="flex flex-wrap gap-x-4 gap-y-1 items-center justify-end">
                 <span className="mono text-fg">{formatAmount(c.cantidad)}</span>
                 <span className="mono text-fg-muted">coste {formatEur(c.costeEur)}</span>

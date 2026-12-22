@@ -54,7 +54,7 @@ router.get('/sales/:asset', async (req, res) => {
     );
     // Primera adquisición del activo, con lotes ya cerrados incluidos (#523): el
     // rango «Todo» del gráfico empieza ahí y muestra todas sus ventas.
-    const first = await db.query<{ first: Date | null }>(`SELECT MIN(opened_at) AS first FROM fifo_lots WHERE asset = $1`, [asset]);
+    const first = await db.query<{ first: Date | null }>(`SELECT MIN(opened_at) AS first FROM fifo_lots WHERE asset = $1 AND NOT por_deficit`, [asset]);
     // Compras ya vendidas del todo (#528), para dibujarlas huecas en el gráfico.
     // Un traspaso abre en destino un lote con la misma fecha que el original, así
     // que se agrupa por fecha de apertura: la compra está cerrada si ninguno de
@@ -62,7 +62,7 @@ router.get('/sales/:asset', async (req, res) => {
     const closed = await db.query<{ opened_at: Date; quantity: string; price_eur: string }>(
       `SELECT opened_at, MAX(quantity_original) AS quantity, MAX(price_per_unit_eur) AS price_eur
        FROM fifo_lots
-       WHERE asset = $1
+       WHERE asset = $1 AND NOT por_deficit
        GROUP BY opened_at
        HAVING BOOL_AND(is_closed OR quantity_remaining <= $2)
        ORDER BY opened_at ASC`,

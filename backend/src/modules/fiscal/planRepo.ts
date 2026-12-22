@@ -75,7 +75,7 @@ export async function comprasRecientesReales(assets: readonly string[]): Promise
   const r = await db.query(
     `SELECT DISTINCT fl.asset, to_char(fl.opened_at, 'YYYY-MM-DD') AS fecha
      FROM fifo_lots fl JOIN transactions t ON t.id = fl.open_transaction_id
-     WHERE fl.asset = ANY($1)
+     WHERE fl.asset = ANY($1) AND NOT fl.por_deficit
        AND t.operation_type NOT IN ('TRANSFER_INTERNAL', 'WITHDRAW', 'DEPOSIT_CRYPTO', 'MARGIN_BORROW')
        AND fl.opened_at >= NOW() - INTERVAL '2 months'
      ORDER BY fl.asset, fecha DESC`, [assets]);

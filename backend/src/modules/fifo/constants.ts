@@ -57,7 +57,16 @@ export interface FifoShortfall {
   walletId: string;
   requested: number;
   missing: number;
+  /** Efecto en Fiscal (#709); sin él, ninguno. */
+  efecto?: EfectoDeficit;
 }
+
+/**
+ * Qué pasa en Fiscal con la parte sin lote (#709): `ninguno` en un traspaso o
+ * una pérdida, `sin_computar` si falta en la ganancia y `coste_cero` si se
+ * computó con coste 0 (opción prudente).
+ */
+export type EfectoDeficit = 'ninguno' | 'sin_computar' | 'coste_cero';
 
 export interface FifoRunResult {
   lotsCreated: number;
@@ -77,6 +86,8 @@ export interface FifoRunResult {
   pendingWithdrawals: number;
   /** Déficits de esta ejecución (#380), además del texto en `errors`. */
   shortfalls: FifoShortfall[];
+  /** Opción prudente (#709) con la que se calculó: la parte sin lote computa con coste 0. */
+  deficitCosteCero?: boolean;
   /** Operaciones cuya comisión superó lo cobrado (#704), además del texto en `warnings`. */
   comisionesMayores: ComisionMayor[];
   /** Operaciones valoradas sin precio de mercado (#706), además del texto en `warnings`. */
@@ -103,10 +114,16 @@ export const COMISION_RED_KEY = 'fifo_comision_red_traspaso';
 export const COMISION_RED_CRITERIOS = ['transmision', 'coste'] as const;
 export type ComisionRedCriterio = typeof COMISION_RED_CRITERIOS[number];
 
+// Opción prudente (#709): la parte de una transmisión sin lotes suficientes
+// computa con coste 0 en lugar de quedar fuera. Desactivada por defecto.
+export const DEFICIT_COSTE_CERO_KEY = 'fifo_deficit_coste_cero';
+
 export interface OpcionesMotor {
   comisionRed: ComisionRedCriterio;
   /** «Wallets externas»: no es una wallet propia registrada, siempre transmisión. */
   walletExterna: string | null;
+  /** Opción prudente (#709). */
+  deficitCosteCero: boolean;
 }
 
 // Activos fiat: nunca tienen lotes FIFO, las transferencias internas son no-ops silenciosas

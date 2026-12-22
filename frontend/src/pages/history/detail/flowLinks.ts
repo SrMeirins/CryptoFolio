@@ -26,6 +26,8 @@ export interface FlowSource {
   /** Resultado de lo que tiene efecto fiscal; null si nada lo tiene. */
   result: number | null
   consumed: Consumed[]
+  /** Parte sin lote computada con coste 0 (#709): no hay compra que enseñar. */
+  sinLote: boolean
   fates: SourceFate[]
 }
 
@@ -54,7 +56,7 @@ export function flowSources(fifo: Fifo): FlowSource[] {
     const q = c.quantity ?? 0
     const s = m.get(c.lot_id) ?? {
       lotId: c.lot_id, asset: c.asset, wallet: c.wallet_name, acquiredAt: c.opened_at, origin: c.origin,
-      quantity: 0, cost: 0, result: null, consumed: [], fates: [], building: [],
+      quantity: 0, cost: 0, result: null, consumed: [], sinLote: c.sin_lote === true, fates: [], building: [],
     }
     s.quantity += q
     s.cost += c.cost_eur ?? 0

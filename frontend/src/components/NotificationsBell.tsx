@@ -103,7 +103,7 @@ export function NotificationsBell() {
               <ul className="divide-y divide-border/50">
                 {notifications.map(n => {
                   const { icon: Icon, color, label } = NOTIFICATION_TYPE_META[n.type]
-                  const dest = rutaAviso(n.id)
+                  const dest = rutaAviso(n.id, n.txId)
                   return (
                     <li key={n.id} className="flex gap-3 px-4 py-3.5" style={{ backgroundColor: alpha(color, 3) }}>
                       <Icon size={15} aria-hidden="true" className="shrink-0 mt-0.5" style={{ color }} />

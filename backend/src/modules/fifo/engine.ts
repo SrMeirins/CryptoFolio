@@ -1,6 +1,6 @@
 import { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, FIFO_DUST_EPSILON, type OpcionesMotor } from './constants';
+import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, DEFICIT_COSTE_CERO_KEY, FIFO_DUST_EPSILON, type OpcionesMotor } from './constants';
 import { getOpenLots } from './lotPrimitives';
 import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
@@ -58,6 +58,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   await bloquearMotor(client);
 
   const opciones = await cargarOpciones(client);
+  result.deficitCosteCero = opciones.deficitCosteCero;
 
   await client.query('DELETE FROM fifo_shortfalls');
   await client.query('DELETE FROM fifo_sin_precio');
@@ -324,12 +325,12 @@ async function saveShortfalls(shortfalls: readonly FifoShortfall[], client: Pool
     const chunk = shortfalls.slice(i, i + CHUNK);
     const params: unknown[] = [];
     const values = chunk.map(s => {
-      params.push(s.txId, s.asset, s.walletId, s.requested, Math.min(s.missing, s.requested));
-      const b = params.length - 5;
-      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5})`;
+      params.push(s.txId, s.asset, s.walletId, s.requested, Math.min(s.missing, s.requested), s.efecto ?? 'ninguno');
+      const b = params.length - 6;
+      return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`;
     });
     await client.query(
-      `INSERT INTO fifo_shortfalls (transaction_id, asset, wallet_id, requested, missing) VALUES ${values.join(', ')}`,
+      `INSERT INTO fifo_shortfalls (transaction_id, asset, wallet_id, requested, missing, efecto_fiscal) VALUES ${values.join(', ')}`,
       params,
     );
   }
@@ -338,10 +339,13 @@ async function saveShortfalls(shortfalls: readonly FifoShortfall[], client: Pool
 /** Ajustes que cambian el cálculo, leídos en la misma transacción que el recálculo. */
 async function cargarOpciones(client: PoolClient): Promise<OpcionesMotor> {
   const criterio = await client.query(`SELECT value FROM app_config WHERE key = $1`, [COMISION_RED_KEY]);
+  const prudente = await client.query(`SELECT value FROM app_config WHERE key = $1`, [DEFICIT_COSTE_CERO_KEY]);
   const externa = await client.query(`SELECT id FROM wallets WHERE name = 'Wallets externas' LIMIT 1`);
   return {
     // Cualquier valor distinto de «coste» cuenta como el criterio por defecto.
     comisionRed: criterio.rows[0]?.value === 'coste' ? 'coste' : 'transmision',
+    // Solo «true» la activa: por defecto el resultado no cambia (#709).
+    deficitCosteCero: prudente.rows[0]?.value === 'true',
     walletExterna: (externa.rows[0]?.id as string | undefined) ?? null,
   };
 }

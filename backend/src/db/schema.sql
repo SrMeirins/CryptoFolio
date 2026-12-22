@@ -397,7 +397,10 @@ CREATE TABLE fifo_lots (
   CONSTRAINT chk_fifo_lots_closed_no_remaining CHECK (NOT is_closed OR quantity_remaining <= 0.000001),
   CONSTRAINT chk_fifo_lots_usd_per_eur_pos CHECK (usd_per_eur IS NULL OR usd_per_eur > 0),
   -- Lote del que viene un traslado entre wallets (#544), para seguir unas unidades.
-  origin_lot_id       UUID REFERENCES fifo_lots(id) ON DELETE SET NULL
+  origin_lot_id       UUID REFERENCES fifo_lots(id) ON DELETE SET NULL,
+  -- Lote propio, con coste 0, de la parte de una transmisión sin lotes (#709,
+  -- opción prudente). Nace cerrado: no es una compra.
+  por_deficit         BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX idx_fifo_lots_asset      ON fifo_lots(asset);
@@ -442,6 +445,9 @@ CREATE TABLE fifo_shortfalls (
   wallet_id      UUID NOT NULL REFERENCES wallets(id) ON DELETE CASCADE,
   requested      NUMERIC(38, 18) NOT NULL CHECK (requested > 0),
   missing        NUMERIC(38, 18) NOT NULL CHECK (missing > 0 AND missing <= requested),
+  -- Efecto en Fiscal (#709): 'ninguno' (traspaso o pérdida), 'sin_computar' (la
+  -- ganancia no incluye la parte sin lote) o 'coste_cero' (opción prudente).
+  efecto_fiscal  TEXT NOT NULL DEFAULT 'ninguno' CHECK (efecto_fiscal IN ('ninguno', 'sin_computar', 'coste_cero')),
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

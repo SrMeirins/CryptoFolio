@@ -97,7 +97,7 @@ export function FilaOperacion({ op, columnas, densidad }: {
               <tbody className="divide-y divide-border/60">
                 {op.lotes.map(l => (
                   <tr key={l.eventId}>
-                    <th scope="row" className="px-3 py-1.5 text-left font-normal text-fg-muted">{l.fechaAdquisicion ? formatFiscalDate(l.fechaAdquisicion) : 'Sin fecha'}</th>
+                    <th scope="row" className="px-3 py-1.5 text-left font-normal text-fg-muted">{l.sinLote ? 'Sin lote, coste 0' : l.fechaAdquisicion ? formatFiscalDate(l.fechaAdquisicion) : 'Sin fecha'}</th>
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{formatFiscalQty(l.cantidadTransmitida)}</td>
                     <td className="px-3 py-1.5 text-right mono">{formatEur(l.valorTransmisionEur)}</td>
                     <td className="px-3 py-1.5 text-right mono text-fg-muted">{l.gastosTransmisionEur > 0.005 ? formatEur(l.gastosTransmisionEur) : ''}</td>

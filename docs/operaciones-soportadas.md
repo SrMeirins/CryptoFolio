@@ -807,6 +807,26 @@ Qué se valora así: las permutas, las comisiones pagadas en cripto (en especie,
 
 El día de cada aviso es el de la zona horaria de la app, como en Fiscal, y el detalle de la transmisión no la marca como valorada en el momento ni con el precio del día. Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
 
+**Lotes insuficientes** (#709): si una transmisión (venta, permuta, donación o pago de una comisión) supera las unidades que la wallet tiene registradas, el recálculo no se detiene. Computa la parte con lote y anota lo que falta. Se avisa:
+
+- en Fiscal, con el recuento del ejercicio y la lista de operaciones enlazadas a Historial, cuyo detalle dice cuántas unidades faltan;
+- al exportar: en el diálogo, en la primera página del PDF y en la hoja «Aviso» del Excel. El CSV y el fichero de Renta WEB no lo llevan dentro. La exportación no se bloquea;
+- en la campana, tras cada recálculo con déficit, también el de un alta manual, con el efecto que ha tenido en las ganancias. Aquí cuentan además los traspasos y las pérdidas, porque el hueco de datos es el mismo. Si se descarta, vuelve a salir cuando cambian el recuento, los activos o ese efecto.
+
+En Fiscal y en las exportaciones solo cuentan las operaciones que pueden dejar ganancia sin declarar: ni los traspasos (salvo su comisión de red, si se trata como transmisión), ni las pérdidas, ni las ventas con una comisión mayor que lo cobrado.
+
+La comisión se reparte sobre todo lo vendido. Si la parte sin lote no computa, la comisión que le toca tampoco aparece en las filas de Fiscal ni en Renta WEB.
+
+Por defecto, la parte sin lote no computa y el resultado puede quedar infravalorado. En Ajustes, sección Fiscal, «Ventas con lotes insuficientes» se puede activar la opción prudente (`fifo_deficit_coste_cero`): esa parte computa como ganancia entera, con coste 0 y su proporción de la comisión. Con ella:
+
+- la parte aparece como «Sin lote», sin fecha de adquisición, en Operaciones, en el detalle, en la vista previa de «Nueva operación» y en la sección de lotes del PDF y del Excel. En el CSV y en Renta WEB sus importes van incluidos, sin esa marca;
+- nunca crea una pérdida: si no se cobró nada, o la comisión supera lo cobrado, la parte sin lote sigue sin computar;
+- no cambia el saldo ni las unidades de otras wallets, y no cuenta como compra para la regla de recompra.
+
+Al cambiar la opción (o el criterio de la comisión de red) se recalcula el FIFO. Si el recálculo falla, la opción queda guardada y la app avisa de que falta recalcular.
+
+Límite: los intereses de margen pagados sin lotes quedan fuera (#847). Si la wallet del préstamo no tiene ningún lote al devolverlo, sus intereses ni computan ni se avisan, tampoco con la opción activada, y la deuda no se descuenta. Si tiene lotes, pero menos que el principal, lo que falta del principal tampoco se anota.
+
 ## Apéndice C bis: Donaciones y pérdidas que no computan
 
 El art. 33.5 LIRPF no deja computar ciertas pérdidas patrimoniales (#708):

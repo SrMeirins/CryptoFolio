@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { Pool } from 'pg';
@@ -70,6 +70,45 @@ describe('routes/settings — config y stats', () => {
       }
       const get = await request(app).get('/api/settings/config');
       expect(get.body.fifo_comision_red_traspaso).toBe('transmision');
+    });
+  });
+
+  describe('PUT /config — parte sin lote con coste 0 (#709)', () => {
+    it('solo acepta true y false', async () => {
+      for (const value of ['true', 'false']) {
+        expect((await request(app).put('/api/settings/config').send({ key: 'fifo_deficit_coste_cero', value })).status).toBe(200);
+      }
+      for (const value of ['sí', '1', '', 'TRUE', true]) {
+        expect((await request(app).put('/api/settings/config').send({ key: 'fifo_deficit_coste_cero', value })).status).toBe(400);
+      }
+    });
+  });
+
+  describe('PUT /config — opciones que recalculan el FIFO (#709)', () => {
+    const put = (key: string, value: string) => request(app).put('/api/settings/config').send({ key, value });
+    const pendiente = async () => (await pool.query(`SELECT 1 FROM app_config WHERE key = 'fifo_recalculo_pendiente'`)).rows.length === 1;
+    const limpiar = () => pool.query(`DELETE FROM app_config WHERE key IN ('fifo_recalculo_pendiente', 'fifo_deficit_coste_cero', 'fifo_comision_red_traspaso')`);
+    beforeEach(limpiar);
+    afterAll(limpiar);
+
+    it.each([['fifo_deficit_coste_cero', 'false', 'true'], ['fifo_comision_red_traspaso', 'transmision', 'coste']])(
+      '%s: deja el recálculo pendiente solo si cambia', async (key, porDefecto, otro) => {
+        // Guardar el valor por defecto sin tener ninguno no cambia nada.
+        await put(key, porDefecto);
+        expect(await pendiente()).toBe(false);
+        await put(key, otro);
+        expect(await pendiente()).toBe(true);
+        await pool.query(`DELETE FROM app_config WHERE key = 'fifo_recalculo_pendiente'`);
+        await put(key, otro);
+        expect(await pendiente()).toBe(false);
+        await put(key, porDefecto);
+        expect(await pendiente()).toBe(true);
+      });
+
+    it('otras claves no lo marcan', async () => {
+      await put('theme', 'light');
+      await put('theme', 'dark');
+      expect(await pendiente()).toBe(false);
     });
   });
 

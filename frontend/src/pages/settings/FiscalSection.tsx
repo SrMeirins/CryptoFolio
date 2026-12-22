@@ -8,6 +8,7 @@ import type { EscalaAhorro } from '../../api/portfolio'
 import { Dropdown, QueryError } from '../../components/ui'
 import { SettingsCard } from './SettingsCard'
 import { ComisionRedCard } from './ComisionRedCard'
+import { DeficitCard } from './DeficitCard'
 import { CustodiaExchangesCard } from './CustodiaExchangesCard'
 import { ComisionPlanCard } from './ComisionPlanCard'
 import { ExportPrefsCard } from './ExportPrefsCard'
@@ -265,15 +266,18 @@ export function FiscalSection() {
       {/* Comisión de red en traspasos propios (#532) */}
       <ComisionRedCard index={4} />
 
+      {/* Ventas con lotes insuficientes (#709): opción prudente */}
+      <DeficitCard index={5} />
+
       {/* Comisión estimada del plan de ventas (#546): la misma que en Planificar */}
-      <ComisionPlanCard index={5} />
+      <ComisionPlanCard index={6} />
 
       {/* Exportación del ejercicio (#547): lo que propone el diálogo de exportar */}
-      <ExportPrefsCard index={6} />
+      <ExportPrefsCard index={7} />
 
       {/* Recordatorios de plazos (#451): la categoría Fiscal de los avisos */}
-      <SettingsCard index={7} icon={BellRing} title="Recordatorios de plazos" status={<SavedMark stamp={saved} id="recordatorios" />}
-        description="Aviso en la campana a 30 días de la campaña de la Renta y del plazo del Modelo 721, y de nuevo a 7 días. Es la misma opción que la categoría Fiscal de General."
+      <SettingsCard index={8} icon={BellRing} title="Recordatorios de plazos" status={<SavedMark stamp={saved} id="recordatorios" />}
+        description="Aviso en la campana a 30 días de la campaña de la Renta y del plazo del Modelo 721, y de nuevo a 7 días. Es la misma opción que la categoría Fiscal de General: al apagarla tampoco avisa de las operaciones con lotes insuficientes."
         action={
           <label className="inline-flex items-center cursor-pointer shrink-0">
             <input type="checkbox" role="switch" checked={recordatorios} aria-label="Recordatorios de plazos fiscales" className="peer sr-only"

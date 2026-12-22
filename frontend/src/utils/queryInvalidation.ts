@@ -16,6 +16,8 @@ const TRANSACTION_AFFECTED_KEYS = [
   'wallet-summary',
   // Resumen de Fiscal por ejercicio y su aviso de operaciones sin precio (#706).
   'fiscal-summary-detail', 'fiscal-sin-precio',
+  // Operaciones con lotes insuficientes (#709): su aviso en Fiscal y en la campana.
+  'fiscal-deficits', 'notifications', 'notifications-all',
   // Precios pendientes de Importación: rendimientos sin precio (#707) y depósitos sin coste.
   'rendimientos-sin-precio', 'pending-deposits',
 ] as const
@@ -26,6 +28,8 @@ const TRANSACTION_AFFECTED_KEYS = [
 // precio quedaba desactualizado.
 const FIFO_RESULT_KEYS = [
   'fifo-lots', 'fiscal-summary', 'fiscal-summary-detail', 'fiscal-sin-precio', 'settings-stats',
+  // Operaciones con lotes insuficientes (#709): su aviso en Fiscal y en la campana.
+  'fiscal-deficits', 'notifications', 'notifications-all',
   // El aviso de recálculo pendiente (#712).
   'fifo-estado',
   // Desglose del resultado total e ingresos de Portfolio (#527).

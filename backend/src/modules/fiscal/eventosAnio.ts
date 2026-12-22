@@ -60,6 +60,8 @@ export interface EventoFiscal {
   txId: string;
   /** Día de compra del lote consumido (zona de la app, #543). */
   fechaAdquisicion: string;
+  /** Parte sin lote computada con coste 0 (#709, opción prudente): sin fecha de adquisición. */
+  sinLote: boolean;
   // Identificador único del evento (el consumo de lote que lo origina): una
   // operación que consume varios lotes genera varios eventos con el mismo
   // txId (#201).
@@ -154,6 +156,7 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       flc.valor_entregado_eur,
       flc.valor_recibido_eur,
       fl.opened_at                AS adquirido_en,
+      fl.por_deficit              AS sin_lote,
       -- Cantidad total que consumió la operación en todos sus lotes: la comisión
       -- se reparte entre ellos en proporción (#543); antes cada lote la llevaba entera.
       -- Solo del mismo activo: una comisión en BNB de la misma orden se consume
@@ -161,7 +164,13 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
       (SELECT SUM(x.quantity_consumed) FROM fifo_lot_consumptions x
         JOIN fifo_lots xl ON xl.id = x.lot_id
         WHERE x.consuming_transaction_id = flc.consuming_transaction_id
-          AND xl.asset = fl.asset) AS cantidad_operacion,
+          AND xl.asset = fl.asset)
+      -- Más lo que faltó en lotes (#709): el FIFO reparte lo obtenido y la comisión sobre lo
+      -- vendido, así que la parte de lo que no computa no va a estas filas. Con coste 0 ya
+      -- está en la suma, porque tiene su propio consumo.
+      + COALESCE((SELECT SUM(s.missing) FROM fifo_shortfalls s
+        WHERE s.transaction_id = flc.consuming_transaction_id
+          AND s.asset = fl.asset AND s.efecto_fiscal <> 'coste_cero'), 0) AS cantidad_operacion,
       w.name                      AS wallet,
       t.id                        AS tx_id,
       t.fee_asset,
@@ -202,6 +211,7 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
     FROM fifo_lots fl
     JOIN transactions t ON t.id = fl.open_transaction_id
     WHERE t.operation_type NOT IN ('TRANSFER_INTERNAL', 'WITHDRAW', 'DEPOSIT_CRYPTO', 'MARGIN_BORROW')
+      AND NOT fl.por_deficit
       AND fl.opened_at >= (make_date($1, 1, 1) - INTERVAL '2 months')::timestamp AT TIME ZONE $2
       AND fl.opened_at <  (make_date($1 + 1, 1, 1) + INTERVAL '2 months')::timestamp AT TIME ZONE $2
       -- Con txId (#556), solo los activos que consume esa operación.
@@ -310,7 +320,8 @@ export async function getEventosAnio(year: number, txId?: string): Promise<{ fis
         wallet:                   row.wallet as string,
         txId:                     row.tx_id as string,
         // Fecha de compra del lote consumido (#543), para el detalle de la operación.
-        fechaAdquisicion:         localDate(tz, new Date(row.adquirido_en as string)),
+        fechaAdquisicion:         row.sin_lote === true ? '' : localDate(tz, new Date(row.adquirido_en as string)),
+        sinLote:                  row.sin_lote === true,
         eventId:                  row.consumption_id as string,
         comisionCompraEur:        comisionCompra,
         // Cómo se valoró la transmisión (#599); los dos lados, solo si fue por «el mayor».

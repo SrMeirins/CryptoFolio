@@ -378,7 +378,7 @@ export interface EfectoSimulado {
   gananciaPerdidaEur: number | null
   ingresosEur: number
   costeEur: number
-  consumos: { loteAbiertoEn: string; cantidad: number; costeEur: number; ingresosEur: number; gananciaPerdidaEur: number; tipoFiscal: string }[]
+  consumos: { loteAbiertoEn: string; sinLote?: boolean; cantidad: number; costeEur: number; ingresosEur: number; gananciaPerdidaEur: number; tipoFiscal: string }[]
   lotesNuevos: { asset: string; cantidad: number; costeBaseEur: number; precioUnidadEur: number }[]
   faltantes: { asset: string; cantidad: number }[]
   errores: string[]
@@ -508,6 +508,8 @@ export interface TransactionDetail {
       fiscal_event_type: 'GAIN' | 'LOSS' | 'NONE' | 'NO_COMPUTABLE'
       /** Papel del consumo en esta operación y destino de un traslado (#405). */
       role: ConsumptionRole; destination_name: string | null
+      /** Parte sin lote computada con coste 0 (#709): no hay compra detrás. */
+      sin_lote?: boolean
       /** Pago de comisión (#669): qué pasa con su valor; null en otro papel. */
       fee_payment?: FeePaymentEffect | null
       /** Vida del lote consumido (#556): cantidad y todas las operaciones que lo usaron, esta incluida. */
@@ -537,6 +539,8 @@ export interface TransactionDetail {
   fiscal_years: number[]
   /** Activos valorados a 0 € por falta de precio de mercado en el último recálculo (#706). */
   sin_precio?: string[]
+  /** Activos con lotes insuficientes en el último recálculo (#709), con lo que faltaba. */
+  lotes_insuficientes?: { asset: string; missing: number; coste_cero: boolean; sin_computar: boolean }[]
   /** Traspaso emparejado (#693): el rol de esta operación y la otra punta; null si no está emparejada. */
   traspaso?: {
     rol: 'llegada' | 'salida'
@@ -612,7 +616,9 @@ export interface LotLife {
 
 /** Valor y gastos de transmisión y de adquisición de un consumo (#556): transmisión - gastos - adquisición - gastos = resultado. */
 export interface FiscalBreakdownRow {
-  consumption_id: string; asset: string; quantity: number; acquired_at: string
+  consumption_id: string; asset: string; quantity: number
+  /** null en la parte sin lote computada con coste 0 (#709). */
+  acquired_at: string | null
   transmission_eur: number; transmission_fees_eur: number
   acquisition_eur: number; acquisition_fees_eur: number
   gain_loss_eur: number
@@ -921,6 +927,8 @@ export interface Notification {
   category: string
   message: string
   count?: number
+  /** Operación a la que lleva el aviso en Historial (#709). */
+  txId?: string
 }
 
 /** Aviso con su estado según las preferencias (#447): silenciado por categoría o descartado. */
@@ -1173,6 +1181,8 @@ export const portfolioApi = {
   getFiscalSummaryDetail: (year: number) => api.get<FiscalSummary>(`/fiscal/${year}/summary`),
   /** Operaciones del ejercicio valoradas sin precio (#706). */
   getFiscalSinPrecio: (year: number) => api.get<OperacionSinPrecio[]>(`/fiscal/${year}/sin-precio`),
+  /** Operaciones del ejercicio con lotes insuficientes (#709). */
+  getFiscalDeficits: (year: number) => api.get<OperacionSinPrecio[]>(`/fiscal/${year}/deficits`),
   getFiscalEvents: (year: number) =>
     api.get<{ fiscalEvents: FiscalEvent[]; rendimientos: RendimientoEvent[] }>(`/fiscal/${year}/events`),
   getFiscalModelo721: (year: number) => api.get<Modelo721>(`/fiscal/${year}/modelo721`),

@@ -22,6 +22,7 @@ export function ContenidoTema({ tema }: { tema: TemaMetodo }) {
           <p>Cada venta, permuta o pago consume primero las unidades de ese activo que adquiriste antes, estén en la wallet que estén.</p>
           <p>Un traspaso entre tus wallets no es una transmisión: no genera ganancia ni pérdida, y las unidades conservan su fecha y su coste.</p>
           <p>Una comisión en euros o en el propio activo suma al coste de la compra o resta del importe de la venta. Si se paga con otro activo, entregar ese activo cuenta además como una transmisión suya.</p>
+          <p>Si una venta supera las unidades registradas, la parte sin lote no computa y se avisa en Fiscal, en el PDF, en el Excel y en la campana. En Ajustes, sección Fiscal, puedes elegir que compute entera como ganancia, con coste 0. Los intereses de préstamos de margen pagados sin lotes en la wallet quedan fuera: ni computan ni se avisan.</p>
           <Ejemplo>Compras 1 AAA a 100 € y, más tarde, otra a 150 €, que traspasas a tu wallet. Si vendes 1 AAA a 180 € desde esa wallet, se vende la de 100 €: ganancia de 80 €.</Ejemplo>
           <Fuente>art. 37.2 de la Ley del IRPF (valores homogéneos: se transmiten primero los adquiridos antes), criterio que Hacienda aplica a las criptomonedas.</Fuente>
         </>

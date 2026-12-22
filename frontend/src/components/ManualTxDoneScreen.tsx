@@ -22,7 +22,7 @@ export function ManualTxDoneScreen({ isEditMode, preview, wizardResult, tipo, tx
   preview: ManualTxPreview | null
   wizardResult: WizardResult
   tipo?: OperationType
-  /** La operación guardada: sus avisos (#704, #706) llegan al terminar el recálculo (#713). */
+  /** La operación guardada: sus avisos (#704, #706, #709) llegan al terminar el recálculo (#713). */
   txId: string | null
   onClose: () => void
   onAddAnother?: () => void

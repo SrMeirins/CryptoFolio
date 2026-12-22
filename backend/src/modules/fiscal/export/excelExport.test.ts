@@ -83,4 +83,17 @@ describe('excelExport', () => {
     }
     expect((await abrir()).map(h => h.name)).toEqual([TITULO_SECCION.resumen]);
   });
+
+  it('con lotes insuficientes, la primera hoja es «Aviso»; sin ellos no existe (#709)', async () => {
+    const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const hojas = async (deficits?: { total: number; costeCero: number }) => {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(await excelBuffer({ ...d, deficits }, ['resumen']) as never);
+      return wb.worksheets;
+    };
+    const con = await hojas({ total: 2, costeCero: 0 });
+    expect(con.map(h => h.name)).toEqual(['Aviso', 'Resumen']);
+    expect(String(con[0].getCell('A1').value)).toMatch(/^Aviso: 2 operaciones con lotes insuficientes .*infravalorado/);
+    for (const sin of [undefined, { total: 0, costeCero: 0 }]) expect((await hojas(sin)).map(h => h.name)).toEqual(['Resumen']);
+  });
 });

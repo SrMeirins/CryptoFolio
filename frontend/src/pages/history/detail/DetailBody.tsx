@@ -67,11 +67,21 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
       <DetailHero data={data} currency={currency} />
       {/* Valorada sin precio (#706): el aviso de Fiscal enlaza aquí. */}
       {(data.sin_precio?.length ?? 0) > 0 && (
-        <Notice tipo="aviso" compact className="mb-3">
+        <Notice tipo="aviso" compact className="mx-5 mb-3">
           Sin precio de mercado de <span className="mono font-semibold text-fg">{data.sin_precio!.join(', ')}</span>: esa parte se ha valorado a 0 € y sus cifras son provisionales.
           Cuando haya conexión, recalcula el FIFO o indica el precio en la operación.
         </Notice>
       )}
+      {/* Lotes insuficientes (#709): los avisos de Fiscal y de la campana enlazan aquí. */}
+      {data.lotes_insuficientes?.map(d => (
+        <Notice key={d.asset} tipo="aviso" compact className="mx-5 mb-3">
+          Lotes insuficientes: faltan <span className="mono font-semibold text-fg">{formatAmount(d.missing, 8)} {d.asset}</span> en tu historial.
+          {d.coste_cero ? ' Esa parte se ha computado con coste 0.' : ''}
+          {d.sin_computar && <> Esa parte no se ha computado: puedes elegir que compute con coste 0 en{' '}
+            <Link to="/settings?tab=fiscal" className="text-brand-ink underline underline-offset-2 hover:no-underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">Ajustes, sección Fiscal</Link>.</>}
+          {' '}Suele faltar importar operaciones anteriores o de otra wallet.
+        </Notice>
+      ))}
       {hasExtra && (
         <Section title="Datos de la operación" icon={Info}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">

@@ -4,6 +4,7 @@ import { runFifoEngine, type FifoRunResult } from './engine';
 import { leerMarca } from './recalculoPendiente';
 import { textoComisionMayor } from './comisionMayor';
 import { textoSinPrecio } from './sinPrecio';
+import { textoDeficitOperacion } from './avisoDeficit';
 
 // Recálculo del FIFO con su avance visible para toda la aplicación (#712). Lo usan
 // /fifo/run, /fifo/run/stream, la restauración de copias y, en segundo plano y
@@ -45,7 +46,7 @@ async function prefetchRequiredPrices(): Promise<void> {
   await prefetchHistoricalPrices(txRes.rows.map((r: { symbol: string; date: string }) => ({ symbol: r.symbol, date: new Date(r.date) })));
 }
 
-// Avisos de cada operación en el último recálculo confirmado (#704, #706): la
+// Avisos de cada operación en el último recálculo confirmado (#704, #706, #709): la
 // pantalla final de «Nueva operación» los pide cuando termina (#713). Solo en
 // memoria: se pierden al reiniciar y el recálculo siguiente los sustituye.
 let avisosPorOperacion = new Map<string, string[]>();
@@ -55,6 +56,7 @@ function anotarAvisos(result: FifoRunResult): void {
   const anotar = (txId: string, texto: string) => porOperacion.set(txId, [...(porOperacion.get(txId) ?? []), texto]);
   for (const c of result.comisionesMayores ?? []) anotar(c.txId, textoComisionMayor(c));
   for (const o of result.operacionesSinPrecio ?? []) anotar(o.txId, textoSinPrecio(o));
+  for (const d of result.shortfalls ?? []) anotar(d.txId, textoDeficitOperacion(d));
   avisosPorOperacion = porOperacion;
 }
 

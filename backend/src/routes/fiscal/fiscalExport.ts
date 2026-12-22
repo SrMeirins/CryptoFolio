@@ -11,6 +11,7 @@ import { writeExcelExport } from '../../modules/fiscal/export/excelExport';
 import { writePdfExport } from '../../modules/fiscal/export/pdfExport';
 import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { operacionesSinPrecioAnio } from '../../modules/fiscal/sinPrecioAnio';
+import { operacionesConDeficitAnio } from '../../modules/fiscal/deficitsAnio';
 import { sendInternalError } from '../../middleware/errorHandler';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { localDate } from '../../modules/time/localTime';
@@ -42,8 +43,13 @@ router.get('/:year/export', async (req: Request, res: Response) => {
     ]);
     const datos = construirExport({ year, eventos: fiscalEvents, rendimientos, anios, tipos });
     const { format, secciones } = q.data;
-    // Sin bloquear la exportación (#706): el PDF avisa de las operaciones sin precio.
+    // Sin bloquear la exportación: el PDF avisa de las operaciones sin precio (#706);
+    // el PDF y el Excel, de las que tienen lotes insuficientes (#709).
     if (format === 'pdf') datos.sinPrecio = (await operacionesSinPrecioAnio(year, tz)).length;
+    if (format === 'pdf' || format === 'excel') {
+      const deficits = await operacionesConDeficitAnio(year, tz);
+      datos.deficits = { total: deficits.length, costeCero: deficits.filter(d => d.costeCero).length };
+    }
     const despues = await estadoRecalculo();
     if (despues.estado !== 'ok') datos.recalculo = despues.estado;
     else if (antes.estado !== 'ok') datos.recalculo = antes.estado;

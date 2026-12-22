@@ -29,6 +29,9 @@ export interface FiscalSummary {
   operacionesSinPrecio?: number
   /** Rendimientos del ejercicio sin precio (#707): no suman; parte de `operacionesSinPrecio`. */
   numRendimientosSinPrecio?: number
+  /** Operaciones del ejercicio con lotes insuficientes (#709) y, de ellas, las computadas con coste 0. */
+  operacionesConDeficit?: number
+  deficitsCosteCero?: number
 }
 
 /** Operación valorada sin precio de mercado (#706), del detalle del aviso de Fiscal. */
@@ -66,6 +69,8 @@ export interface FiscalEvent {
   eventId: string
   /** Día de compra del lote consumido (#543). */
   fechaAdquisicion?: string
+  /** Parte sin lote computada con coste 0 (#709): sin fecha de adquisición. */
+  sinLote?: boolean
   /**
    * Comisión de una compra que fue al coste de lo recibido (#543). Informativa:
    * no es gasto de esta fila; se deduce como gasto de adquisición al venderlo.

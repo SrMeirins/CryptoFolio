@@ -26,6 +26,7 @@ import { PlanificadorTab } from './fiscal/PlanificadorTab'
 import { CalendarioFiscal } from './fiscal/CalendarioFiscal'
 import { EstadoDeclaracion } from './fiscal/declaracion/EstadoDeclaracion'
 import { AvisoSinPrecio } from './fiscal/AvisoSinPrecio'
+import { AvisoDeficit } from './fiscal/AvisoDeficit'
 import type { FiscalHito } from '../api/portfolio'
 import { useFiscalShortcuts } from './fiscal/useFiscalShortcuts'
 import { EurOnlyBadge } from '../components/EurOnlyBadge'
@@ -389,6 +390,8 @@ export function Fiscal() {
           className="rounded-xl border border-border" />}
         {/* Operaciones valoradas a 0 € por falta de precio (#706): sin bloquear, con el detalle a petición. */}
         {vista !== 'planificar' && summary && <AvisoSinPrecio year={activeYear} total={summary.operacionesSinPrecio ?? 0} rendimientos={summary.numRendimientosSinPrecio ?? 0} />}
+        {/* Operaciones con lotes insuficientes (#709): el resultado puede estar infravalorado. */}
+        {vista !== 'planificar' && summary && <AvisoDeficit year={activeYear} total={summary.operacionesConDeficit ?? 0} costeCero={summary.deficitsCosteCero ?? 0} />}
         {/* Planificar trabaja siempre con el año en curso, sea cual sea el seleccionado (#307) */}
         {vista === 'planificar' ? (
           <Block i={0}>
