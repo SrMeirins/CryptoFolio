@@ -27,7 +27,7 @@ vi.mock('./coingecko', () => ({
   searchAndSaveCoinGeckoId: searchAndSaveCoinGeckoIdMock,
 }));
 // Fuentes de respaldo (#337): sin dato por defecto.
-const { respaldoDiaMock } = vi.hoisted(() => ({ respaldoDiaMock: vi.fn(async () => null) }));
+const { respaldoDiaMock } = vi.hoisted(() => ({ respaldoDiaMock: vi.fn(async (): Promise<{ precio: number; fuente: string } | null> => null) }));
 vi.mock('./respaldo/cascada', () => ({ precioDiaRespaldo: respaldoDiaMock }));
 
 function pairInfo(overrides: Partial<{

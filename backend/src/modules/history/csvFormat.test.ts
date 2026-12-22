@@ -73,7 +73,7 @@ describe('columna «Operación asociada» (#371)', () => {
       price_per_unit: null, fee_amount: '0.01', fee_asset: 'BNB', value_eur: 5, fee_value_eur: null,
       value_source: 'fifo', usd_per_eur: null, wallet_name: 'Exchange', destination_wallet_name: null,
       account: 'Spot', manually_added: false, notes: null, import_filename: null, tx_hash: null,
-      fee_parent_id: '00000000-0000-0000-0000-0000000000aa',
+      original_import: null, fee_parent_id: '00000000-0000-0000-0000-0000000000aa',
     };
     expect(historyCsvLine(fee, TZ).split(';')[HISTORY_CSV_HEADER.split(';').indexOf('Operación asociada')]).toBe('00000000-0000-0000-0000-0000000000aa');
     expect(historyCsvLine({ ...fee, fee_parent_id: null }, TZ).split(';')[HISTORY_CSV_HEADER.split(';').indexOf('Operación asociada')]).toBe('');

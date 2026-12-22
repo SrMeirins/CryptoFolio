@@ -104,7 +104,7 @@ describe('POST /api/v1/transactions/conversion-restos (#530)', () => {
   });
 
   it('valida la entrada: activos repetidos, el recibido entre los restos, más de lo que hay, wallet y fecha', async () => {
-    const post = (b: unknown) => request(app).post('/api/v1/transactions/conversion-restos').send(b);
+    const post = (b: unknown) => request(app).post('/api/v1/transactions/conversion-restos').send(b as object);
     expect((await post(cuerpo({ items: [{ asset: 'SINTA', cantidad: 0.1, recibido: 1 }, { asset: 'SINTA', cantidad: 0.1, recibido: 1 }] }))).status).toBe(400);
     expect((await post(cuerpo({ recibido: 'SINTA' }))).status).toBe(400);
     const demasiado = await post(cuerpo({ items: [{ asset: 'SINTA', cantidad: 2, recibido: 1 }] }));

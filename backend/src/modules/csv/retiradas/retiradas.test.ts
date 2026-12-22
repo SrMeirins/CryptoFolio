@@ -71,7 +71,7 @@ describe('historial de retiradas de Binance', () => {
 });
 
 const w = (coin: string, bruto: number, iso: string, address = 'rSintetica1234'): RetiradaBinance =>
-  ({ coin, network: coin, bruto, timestamp: new Date(iso), address, txHash: null });
+  ({ coin, network: coin, bruto, fee: 0, timestamp: new Date(iso), address, txHash: null });
 
 describe('emparejamiento', () => {
   it('mismo activo, importe exacto y hora entre 0 y 60 min después', () => {

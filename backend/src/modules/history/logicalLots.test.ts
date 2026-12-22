@@ -84,7 +84,7 @@ describe('aggregateLogicalLot (#556)', () => {
 
   it('comisión de red sumada al coste: salida sin efecto fiscal, cuenta como uso', () => {
     const lots = [compra(), lot('h', { wallet_id: W.B, origin_lot_id: 'r', quantity_original: 99, quantity_remaining: 99, tx_id: 'traspaso', destination_wallet_id: W.B })];
-    const l = aggregateLogicalLot('r', lots, [cons('r', 'traspaso', 1, { has_child: false, fee_asset: 'XYZ' }), cons('r', 'traspaso', 99)])!;
+    const l = aggregateLogicalLot('r', lots, [cons('r', 'traspaso', 1, { fee_asset: 'XYZ' }), cons('r', 'traspaso', 99)])!;
     expect(l.uses).toEqual([expect.objectContaining({ role: 'comision_red', fiscal_event_type: 'NONE', quantity: 1 })]);
     expect(l.consistent).toBe(true);
   });
@@ -146,7 +146,7 @@ describe('aggregateLogicalLot (#556)', () => {
 
 describe('usos no computables (#708)', () => {
   it('una pérdida sin justificar de un lote de coste 0 sigue sin computar; una venta a 0, no', () => {
-    const uso = (tipo: string) => aggregateLogicalLot('r', [compra()], [
+    const uso = (tipo: TreeConsumption['fiscal_event_type']) => aggregateLogicalLot('r', [compra()], [
       cons('r', 'uso', 100, { operation_type: tipo === 'NO_COMPUTABLE' ? 'LOST' : 'SELL', gain_loss_eur: 0, fiscal_event_type: tipo, destination_name: null }),
     ])!.uses[0].fiscal_event_type;
     expect(uso('NO_COMPUTABLE')).toBe('NO_COMPUTABLE');

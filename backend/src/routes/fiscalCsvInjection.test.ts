@@ -94,7 +94,8 @@ describe('GET /api/fiscal/:year/export — mitigación de CSV Formula Injection'
     });
     expect(res.status).toBe(200);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(res.body as Buffer);
+    // exceljs declara su propio `Buffer` que no acepta el de Node 20+.
+    await wb.xlsx.load(res.body as Parameters<typeof wb.xlsx.load>[0]);
     const textos: string[] = [];
     wb.eachSheet(ws => ws.eachRow(row => row.eachCell(cell => { if (typeof cell.value === 'string') textos.push(cell.value); })));
     expect(textos).toContain(`'${ASSET_MALICIOSO}`);

@@ -10,7 +10,7 @@ const lote = (p: Partial<LoteValorizado>): LoteValorizado => ({
   asset: 'AAA', wallet_id: 'w1', wallet_name: 'Spot', wallet_kind: 'exchange', wallet_color: '#fff',
   quantity: 1, costBasisEur: 0, precioEur: 0, valorEur: 1000, sinPrecio: false, ...p,
 });
-const extranjera = { nombre: 'Exchange Sintético Ltd', nif: null, pais: 'MT', web: null }
+const extranjera = { nombre: 'Exchange Sintético Ltd', nif: null as string | null, pais: 'MT', web: null }
 const espanola = { nombre: 'Exchange Español SL', nif: 'B00000000', pais: 'ES', web: null }
 
 const vig = (entidad: typeof extranjera, filaId = 'f') => ({

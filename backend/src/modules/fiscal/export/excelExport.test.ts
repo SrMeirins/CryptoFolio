@@ -12,7 +12,7 @@ import type { EventoFiscal } from '../eventosAnio';
 // intermitente. Datos sintéticos.
 
 // unzipper solo llega como dependencia de exceljs y no trae tipos: basta este contrato.
-type Unzipper = { Open: { buffer(b: Buffer): Promise<{ files: { path: string }[] }> } };
+type Unzipper = { Open: { buffer(b: Uint8Array): Promise<{ files: { path: string }[] }> } };
 const requerir = createRequire(__filename);
 const unzipper = requerir('unzipper') as Unzipper;
 const versionUnzipper = (requerir('unzipper/package.json') as { version: string }).version;
@@ -22,7 +22,7 @@ const ev: EventoFiscal = {
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 0, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 50,
   wallet: '=HIPERVINCULO("x")', txId: 't0', fechaAdquisicion: '2024-01-01', eventId: 'e0', comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, sinLote: false, posiblePerdidaDiferida: false,
 };
 
 describe('excelExport', () => {
@@ -37,7 +37,8 @@ describe('excelExport', () => {
     expect(rutas.filter(r => /^xl\/worksheets\/sheet\d+\.xml$/.test(r))).toHaveLength(2);
 
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(buf);
+    // exceljs declara su propio `Buffer` que no acepta el de Node 20+.
+    await wb.xlsx.load(buf as unknown as Parameters<typeof wb.xlsx.load>[0]);
     const hojas = wb.worksheets.map(h => h.name);
     const filas = wb.worksheets.flatMap(h => {
       const out: unknown[][] = [];

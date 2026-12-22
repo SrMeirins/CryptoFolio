@@ -34,7 +34,7 @@ export interface ArchivoLote {
   rango: { from: string; to: string } | null;
 }
 
-export type PreviewLote = PreviewResult & {
+export type PreviewLote = Omit<PreviewResult, 'transactions'> & {
   archivos: ArchivoLote[];
   repetidasEnLote: number;
   transactions: Array<PreviewResult['transactions'][number] & { archivo: number }>;

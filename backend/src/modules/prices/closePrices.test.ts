@@ -10,7 +10,7 @@ const { queryMock, pairInfoMock, coinGeckoMock, marketChartMock, respaldoMock } 
   pairInfoMock: vi.fn(),
   coinGeckoMock: vi.fn(),
   marketChartMock: vi.fn(),
-  respaldoMock: vi.fn(async () => null),
+  respaldoMock: vi.fn(async (): Promise<{ precio: number; fuente: string } | null> => null),
 }));
 vi.mock('../../db/client', () => ({ db: { query: queryMock } }));
 vi.mock('./pairDetector', () => ({ getOrDetectPairInfo: pairInfoMock }));
