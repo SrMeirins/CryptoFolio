@@ -1,7 +1,6 @@
 import { db } from '../../db/client';
 import { EUR_MOVEMENTS_SQL } from '../fiat/eurMovements';
 import { fxSql, type DisplayCurrency } from '../fiat/displayCurrency';
-import {  } from '../../utils/redondeo';
 import { redondearEur } from '../../utils/redondeo';
 
 // Coste y EUR neto de cada día (#507), para las mini gráficas de las tarjetas

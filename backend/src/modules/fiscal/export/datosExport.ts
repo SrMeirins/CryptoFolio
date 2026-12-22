@@ -284,11 +284,12 @@ export function construirExport(e: {
     if (l.gananciaPerdidaEur >= 0) a.ganancias += l.gananciaPerdidaEur; else a.perdidas += l.gananciaPerdidaEur;
     a.neto += l.gananciaPerdidaEur;
   }
-  // Neto, ganancias y no computables reparten su redondeo; las pérdidas salen
-  // de la diferencia, para que cada fila cumpla ganancias + pérdidas = neto.
+  // Ganancias, pérdidas y no computables reparten cada una su redondeo sobre su
+  // propia suma; el neto sale de ganancias + pérdidas, para que cada fila cuadre
+  // y un activo sin pérdidas siga con 0 (no con un céntimo de la diferencia).
   const ordenados = [...porActivo.values()].sort((x, y) => Math.abs(y.neto) - Math.abs(x.neto) || x.activo.localeCompare(y.activo));
-  const activos = repartirCampo(repartirCampo(repartirCampo(ordenados, 'neto'), 'ganancias'), 'noComputable')
-    .map(a => ({ ...a, perdidas: redondearEur(a.neto - a.ganancias) }));
+  const activos = repartirCampo(repartirCampo(repartirCampo(ordenados, 'ganancias'), 'perdidas'), 'noComputable')
+    .map(a => ({ ...a, neto: redondearEur(a.ganancias + a.perdidas) }));
 
   // Compensación y cuota del ejercicio, con el mismo cálculo que la pantalla.
   const { detalle, origenes } = compensarPerdidas(e.anios);

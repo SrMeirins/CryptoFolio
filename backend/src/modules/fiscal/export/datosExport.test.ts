@@ -114,7 +114,7 @@ describe('construirExport: redondeo y cuadre (#716)', () => {
     expect(suma(d.operaciones.map(o => o.resultado))).toBe(d.resumen.neto);
     expect(suma(d.lotes.map(l => l.resultado))).toBe(d.resumen.neto);
     expect(suma(d.rendimientos.map(r => r.valor))).toBe(d.resumen.rendimientosAhorro);
-    expect(suma(d.activos.map(a => a.neto))).toBe(d.resumen.neto);
+    expect(suma(d.activos.map(a => a.ganancias))).toBe(d.resumen.ganancias);
     for (const f of [...d.operaciones, ...d.lotes]) expect(cumple(f)).toBe(true);
     for (const a of d.activos) expect(a.ganancias + a.perdidas).toBeCloseTo(a.neto, 10);
   });
@@ -124,6 +124,18 @@ describe('construirExport: redondeo y cuadre (#716)', () => {
     expect(filas).toHaveLength(10);
     for (const [vt, gt, va, ga, r] of filas) expect(Math.abs(Math.round((vt - gt - va - ga - r) * 100))).toBe(0);
     expect(suma(filas.map(f => f[4]))).toBe(d.resumen.neto);
+  });
+
+  it('por activo, ganancias y pérdidas suman su total y un activo sin pérdidas tiene 0', () => {
+    const c = construirExport({ year: 2025, rendimientos: [], tipos: TIPOS, anios: [{ year: 2025, netoGP: 6.004, rendimientos: 0 }], eventos: [
+      ev({ eventId: 'a1', txId: 'a1', activoTransmitido: 'AAA', valorTransmisionEur: 5.004, gastosTransmisionEur: 0, valorAdquisicionEur: 0, gananciaPerdidaEur: 5.004 }),
+      ev({ eventId: 'a2', txId: 'a2', activoTransmitido: 'AAA', valorTransmisionEur: 0, gastosTransmisionEur: 0, valorAdquisicionEur: 0.004, gananciaPerdidaEur: -0.004 }),
+      ev({ eventId: 'b1', txId: 'b1', activoTransmitido: 'BBB', valorTransmisionEur: 1.004, gastosTransmisionEur: 0, valorAdquisicionEur: 0, gananciaPerdidaEur: 1.004 }),
+    ] });
+    expect(c.activos.find(a => a.activo === 'BBB')).toMatchObject({ perdidas: 0, ganancias: c.activos.find(a => a.activo === 'BBB')!.neto });
+    expect(suma(c.activos.map(a => a.ganancias))).toBe(c.resumen.ganancias);
+    expect(suma(c.activos.map(a => a.perdidas))).toBe(c.resumen.perdidas);
+    for (const a of c.activos) expect(a.ganancias + a.perdidas).toBeCloseTo(a.neto, 10);
   });
 
   it('un lote con coste 0 no queda con adquisición negativa (#709)', () => {

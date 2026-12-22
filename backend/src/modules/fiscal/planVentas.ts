@@ -72,6 +72,7 @@ export function simularPlan(e: EntradaPlan): EfectoPlan {
   const saldoInicial = new Map(saldo);
   const pedido = new Map<string, number>();
 
+  const sinRedondear: number[] = [];
   const ventas: ResultadoVenta[] = e.ventas.map((v, indice) => {
     const k = `${v.asset}|${v.walletId}`;
     pedido.set(k, (pedido.get(k) ?? 0) + v.cantidad);
@@ -87,15 +88,17 @@ export function simularPlan(e: EntradaPlan): EfectoPlan {
     restantes.set(v.asset, lotes.filter(l => l.quantity > EPS));
     const vendida = c.lotsConsumed.reduce((s, x) => s + x.qtyConsumed, 0);
     saldo.set(k, (saldo.get(k) ?? 0) - vendida);
+    sinRedondear.push(c.totalGain + c.totalLoss);
     return {
       indice, asset: v.asset, walletId: v.walletId, cantidad: v.cantidad, cantidadVendida: vendida, precioEur: v.precioEur,
       bruto: redondearEur(c.totalProceeds), comision: redondearEur(c.totalFee), coste: redondearEur(c.totalCostBasis), resultado: c.netGainLoss,
     };
   });
 
-  const ganancia = redondearEur(ventas.reduce((s, v) => s + Math.max(0, v.resultado), 0));
-  const perdida = redondearEur(ventas.reduce((s, v) => s + Math.min(0, v.resultado), 0));
-  const neto = redondearEur(ganancia + perdida);
+  // Totales sobre los resultados sin redondear (#716), redondeados al final.
+  const ganancia = redondearEur(sinRedondear.reduce((s, r) => s + Math.max(0, r), 0));
+  const perdida = redondearEur(sinRedondear.reduce((s, r) => s + Math.min(0, r), 0));
+  const neto = redondearEur(sinRedondear.reduce((s, r) => s + r, 0));
   const cuotaAntes = cuotaConExtra(e.anios, e.year, e.tipos, 0);
   const cuotaDespues = cuotaConExtra(e.anios, e.year, e.tipos, neto);
   const colchon = colchonSinTributar(e.anios, e.year);
