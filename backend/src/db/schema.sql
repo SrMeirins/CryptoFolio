@@ -146,6 +146,19 @@ INSERT INTO wallets (name, type, is_system, is_default, color) VALUES
 INSERT INTO wallets (name, type, is_system, is_default, color) VALUES
   ('Bitvavo', 'exchange', TRUE, FALSE, '#273A75');
 
+-- Nombres únicos sin distinguir mayúsculas (#722): «AUD Ledger» y «aud ledger»
+-- serían casi idénticas en los selectores.
+CREATE UNIQUE INDEX wallets_nombre_sin_caja ON wallets (lower(name));
+
+-- Wallets renombradas por repetir el nombre de otra con distinta caja (#722),
+-- al actualizar (migración 039) o al restaurar una copia antigua. Se avisan en
+-- la campana hasta que el usuario les cambia el nombre o las borra.
+CREATE TABLE wallets_renombradas (
+  wallet_id       UUID PRIMARY KEY REFERENCES wallets(id) ON DELETE CASCADE,
+  nombre_anterior TEXT NOT NULL,
+  renombrada_en   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Custodia de las wallets de exchange (#545): lo que indica el usuario desde
 -- una fecha (NULL: desde siempre). Sin filas, regla automática o prudencia.
 CREATE TABLE wallet_custodia (
