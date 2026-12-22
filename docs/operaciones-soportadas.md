@@ -845,6 +845,17 @@ Cómo se ve:
 
 Al actualizar, la migración 037 reclasifica las pérdidas ya calculadas de donaciones y de pérdidas, así que las cifras de ejercicios con esas operaciones cambian. Ninguna pérdida existente queda marcada como justificada, aunque tenga una nota: hay que marcarla a mano.
 
+## Apéndice C ter: Redondeo de las exportaciones
+
+Las exportaciones del ejercicio (CSV, Renta WEB, Excel y PDF) dan las mismas cifras que Fiscal, al céntimo (#716):
+
+- Los totales (ganancias, pérdidas, neto, rendimientos, compensado y base del ahorro) se calculan con los importes sin redondear y se redondean al final, igual que la pantalla.
+- Las filas reparten la diferencia de redondeo acumulada: cada columna de resultados suma su total y una fila puede llevar un céntimo más o menos que su importe redondeado por separado.
+- Cada fila de transmisión cumple (transmisión - gastos) - (adquisición + gastos) = resultado al céntimo. El céntimo que falte lo absorbe el valor de adquisición, o el de transmisión si la adquisición quedaría negativa (una parte sin lote con coste 0). Un descuadre mayor de 5 céntimos viene de los datos, no del redondeo, y se deja tal cual.
+- El redondeo es a la mitad alejándose de cero y simétrico con los negativos: 1,005 da 1,01 y -1,005 da -1,01.
+
+Neto, rendimientos y base se redondean cada uno por su lado, así que la suma de los importes redondeados puede diferir de la base en un céntimo, igual que en la pantalla.
+
 ---
 
 ## Apéndice D: Zona horaria del CSV de Binance
