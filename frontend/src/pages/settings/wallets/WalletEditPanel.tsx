@@ -40,6 +40,8 @@ export function WalletEditPanel({ wallet, onSave, onClose }: {
       onClose()
     } catch (err) {
       setError(explicarFallo(err))
+      // El botón queda desactivado mientras guarda: el foco vuelve al nombre.
+      nameRef.current?.focus()
     } finally {
       setSaving(false)
     }
@@ -86,7 +88,7 @@ export function WalletEditPanel({ wallet, onSave, onClose }: {
         <div className="flex justify-end gap-2 px-5 py-4 border-t border-border">
           <button type="button" onClick={onClose} className={buttonClasses('ghost', 'md')}>Cancelar</button>
           <button type="submit" disabled={!trimmed || !changed || saving} className={buttonClasses('primary', 'md')}>
-            {saving ? 'Guardando...' : 'Guardar'}
+            {saving ? 'Guardando…' : 'Guardar'}
           </button>
         </div>
       </form>

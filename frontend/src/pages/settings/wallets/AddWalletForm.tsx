@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { inputClass } from './helpers'
 import { explicarFallo } from '../../../utils/explicarFallo'
 import { ColorPicker } from './ColorPicker'
@@ -16,14 +16,17 @@ export function AddWalletForm({ onSave, onCancel }: {
   // Error del alta junto al nombre (#722), p. ej. si ya existe con otra caja.
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   async function crear() {
     setSaving(true)
     setError(null)
     try {
-      await onSave({ name, type, color, notes: notes || null })
+      await onSave({ name: name.trim(), type, color, notes: notes || null })
     } catch (e) {
       setError(explicarFallo(e))
+      // El botón queda desactivado mientras guarda: el foco vuelve al nombre, que es lo que hay que corregir.
+      nameRef.current?.focus()
     } finally {
       setSaving(false)
     }
@@ -35,7 +38,7 @@ export function AddWalletForm({ onSave, onCancel }: {
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1">
           <label htmlFor={`${id}-nombre`} className="text-xs text-fg-subtle">Nombre *</label>
-          <input id={`${id}-nombre`} value={name} onChange={e => { setName(e.target.value); setError(null) }}
+          <input id={`${id}-nombre`} ref={nameRef} value={name} onChange={e => { setName(e.target.value); setError(null) }}
             aria-invalid={error !== null} aria-describedby={error ? `${id}-error` : undefined}
             placeholder="Mi Tangem, Ledger Nano..." className={inputClass} autoFocus />
           {error && <p id={`${id}-error`} role="alert" className="text-xs text-negative-ink">{error}</p>}
@@ -62,9 +65,9 @@ export function AddWalletForm({ onSave, onCancel }: {
       </div>
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="px-4 py-2 text-sm text-fg-muted hover:text-fg transition-colors">Cancelar</button>
-        <button type="button" onClick={() => void crear()} disabled={!name || saving}
+        <button type="button" onClick={() => void crear()} disabled={!name.trim() || saving}
           className={buttonClasses('primary', 'md')}>
-          {saving ? 'Creando...' : 'Crear wallet'}
+          {saving ? 'Creando…' : 'Crear wallet'}
         </button>
       </div>
     </div>
