@@ -16,6 +16,7 @@ const TYPE_LABELS: Record<string, { label: string; tone: FiscalTone }> = {
   FEE_NETWORK:   { label: 'Comisión',  tone: 'fee' },
   FEE:           { label: 'Comisión',  tone: 'fee' },
   WITHDRAW:      { label: 'Comisión',  tone: 'fee' },
+  TRANSFER_INTERNAL: { label: 'Comisión', tone: 'fee' },
   LOST:          { label: 'Pérdida',   tone: 'loss' },
   GIFT_SENT:     { label: 'Donación',  tone: 'loss' },
   MARGIN_REPAY:  { label: 'Margen',    tone: 'margin' },

@@ -12,6 +12,16 @@ describe('fiscalTypeLabel', () => {
     expect(fiscalTypeLabel('MARGIN_REPAY')).toEqual({ label: 'Margen', tone: 'margin' })
     expect(fiscalTypeLabel('RARO')).toEqual({ label: 'RARO', tone: 'other' })
   })
+  it('ningún tipo con consumo fiscal sale con su código (#717)', () => {
+    const tipos = ['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'BUY', 'BUY_FIAT', 'BUY_CRYPTO', 'FEE', 'FEE_NETWORK', 'FEE_EXCHANGE',
+      'WITHDRAW', 'TRANSFER_INTERNAL', 'LOST', 'GIFT_SENT', 'MARGIN_REPAY']
+    for (const t of tipos) {
+      const { label } = fiscalTypeLabel(t, 'XRP')
+      expect(label, t).not.toBe(t)
+      expect(label, t).toMatch(/^[A-ZÁÉÍÓÚ][a-záéíóúñ ]+$/)
+    }
+    expect(fiscalTypeLabel('TRANSFER_INTERNAL')).toEqual({ label: 'Comisión', tone: 'fee' })
+  })
   it('compras y ventas por lo que se recibe (#488): dinero, venta; moneda virtual, permuta', () => {
     expect(fiscalTypeLabel('SELL', 'EUR')).toEqual({ label: 'Venta', tone: 'sale' })
     expect(fiscalTypeLabel('SELL', 'USDT')).toEqual({ label: 'Permuta', tone: 'swap' })
