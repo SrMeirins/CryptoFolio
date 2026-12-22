@@ -2,13 +2,15 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import ExcelJS from 'exceljs';
 import { Pool } from 'pg';
+import type { Response as RespuestaSuperagent } from 'superagent';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+import type { ExcelJsBuffer } from '../../test/exceljs';
 
 // Exportaciones del ejercicio (#547): Excel con sus hojas, fechas reales,
 // filtros y totales iguales a la pantalla; PDF con las secciones elegidas;
 // CSV en una tabla con formato castellano; validación del formato y las
 // secciones. La inyección de fórmulas en CSV está en fiscalCsvInjection.test.ts.
-const binario = (response: NodeJS.ReadableStream, callback: (e: Error | null, b: Buffer) => void) => {
+const binario = (response: RespuestaSuperagent, callback: (e: Error | null, b: Buffer) => void) => {
   const chunks: Buffer[] = [];
   response.on('data', (chunk: Buffer) => chunks.push(chunk));
   response.on('end', () => callback(null, Buffer.concat(chunks)));
@@ -68,7 +70,7 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
 
     // El fichero se puede leer y contiene las hojas y la fila esperadas (#204, #547).
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(res.body as Buffer);
+    await wb.xlsx.load(res.body as unknown as ExcelJsBuffer);
     expect(wb.worksheets.map(w => w.name)).toEqual(['Resumen', 'Compensación', 'Por activo', 'Operaciones', 'Rendimientos', 'Lotes FIFO']);
     const ops = wb.getWorksheet('Operaciones')!;
     expect(ops.getRow(1).getCell(1).value).toBe('Fecha');
@@ -88,7 +90,7 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
   it('las secciones elegidas deciden las hojas del Excel; una sección desconocida es un 400', async () => {
     const res = await request(app).get('/api/fiscal/2023/export?format=excel&secciones=operaciones,resumen').buffer().parse(binario);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(res.body as Buffer);
+    await wb.xlsx.load(res.body as unknown as ExcelJsBuffer);
     expect(wb.worksheets.map(w => w.name)).toEqual(['Resumen', 'Operaciones']);
     expect((await request(app).get('/api/fiscal/2023/export?format=excel&secciones=otra')).status).toBe(400);
   });
@@ -118,7 +120,7 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
     });
     const buffer = Buffer.from(await wb.xlsx.writeBuffer());
     const reloaded = new ExcelJS.Workbook();
-    await reloaded.xlsx.load(buffer);
+    await reloaded.xlsx.load(buffer as unknown as ExcelJsBuffer);
     expect(reloaded.getWorksheet('Prueba')?.getRow(2).getCell(1).value).toBe(2);
   });
 

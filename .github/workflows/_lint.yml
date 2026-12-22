@@ -28,12 +28,16 @@ jobs:
           node --test scripts/check-case-collisions.test.mjs scripts/demo/cartera.test.mjs scripts/ci/build-sin-origen-fijo.test.mjs scripts/changelog/juntar.test.mjs scripts/dev-env.test.mjs scripts/makefile-dev.test.mjs scripts/ci/mac-postgres.test.mjs
           node scripts/check-case-collisions.mjs
 
+      # typecheck:test (#741) comprueba también los tests (backend) y los specs
+      # e2e y la configuración de Playwright y Vitest (frontend), que el
+      # typecheck normal excluye y vitest/esbuild no comprueban.
       - name: Backend — install, lint, typecheck
         working-directory: backend
         run: |
           npm ci
           npm run lint
           npm run typecheck
+          npm run typecheck:test
 
       - name: Frontend — install, lint, typecheck
         working-directory: frontend
@@ -41,3 +45,4 @@ jobs:
           npm ci
           npm run lint
           npm run typecheck
+          npm run typecheck:test

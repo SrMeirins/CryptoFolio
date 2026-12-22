@@ -18,7 +18,7 @@ interface FakeSocket {
 const { sockets, queryMock, assetRows } = vi.hoisted(() => ({
   sockets: [] as FakeSocket[],
   queryMock: vi.fn(),
-  assetRows: { current: [] as Array<Record<string, string | null>> },
+  assetRows: { current: [] as Array<Record<string, string | boolean | null>> },
 }));
 
 vi.mock('ws', () => {

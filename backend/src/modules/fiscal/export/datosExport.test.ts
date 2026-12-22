@@ -10,7 +10,7 @@ const ev = (p: Partial<EventoFiscal>): EventoFiscal => ({
   cantidadTransmitida: 1, contrapartidaClave: 'F', contrapartidaDescripcion: 'Euros', contrapartidaRevisar: false,
   valorTransmisionEur: 100, gastosTransmisionEur: 1, valorAdquisicionEur: 50, gastosAdquisicionEur: 0, gananciaPerdidaEur: 49,
   wallet: 'Uno', txId: 't1', fechaAdquisicion: '2024-01-01', eventId: 'e1', comisionCompraEur: 0, esConvert: false, valoracion: null,
-  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, posiblePerdidaDiferida: false,
+  valorEntregadoEur: null, valorRecibidoEur: null, canal: 'orden', pagoComision: null, permutaWrapStaking: false, noComputable: false, perdidaJustificada: false, sinLote: false, posiblePerdidaDiferida: false,
   ...p,
 });
 const rend = (p: Partial<Rendimiento>): Rendimiento => ({

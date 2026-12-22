@@ -16,7 +16,7 @@ describe('buscarEnCatalogo (#677)', () => {
   afterEach(() => { vi.unstubAllGlobals(); delete process.env.COINGECKO_CATALOGO_TIMEOUT_MS; });
 
   it('distingue símbolos repetidos por nombre e identificador, los más capitalizados primero', async () => {
-    const fetchMock = vi.fn(async () => respuesta([
+    const fetchMock = vi.fn(async (_url: string) => respuesta([
       { id: 'pepe-falso', symbol: 'pepe', name: 'Pepe Falso', market_cap_rank: null },
       { id: 'pepe', symbol: 'pepe', name: 'Pepe', market_cap_rank: 30 },
       { id: 'raro"<script>', symbol: 'x', name: 'Malicioso', market_cap_rank: 1 },

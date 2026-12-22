@@ -48,6 +48,7 @@ jobs:
           npm ci --legacy-peer-deps
           npm run lint
           npm run typecheck
+          npm run typecheck:test
 
   audit:
     name: Auditoría de dependencias — ${{ matrix.package }}

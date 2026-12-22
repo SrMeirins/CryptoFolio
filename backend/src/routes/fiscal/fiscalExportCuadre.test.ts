@@ -3,7 +3,9 @@ import request from 'supertest';
 import ExcelJS from 'exceljs';
 import { inflateSync } from 'zlib';
 import { Pool } from 'pg';
+import type { Response as RespuestaSuperagent } from 'superagent';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+import type { ExcelJsBuffer } from '../../test/exceljs';
 
 // Cuadre de las exportaciones con la pantalla (#716): en cada ejercicio, el
 // neto, los rendimientos y la base de CSV, Renta Web, Excel y PDF son los de
@@ -11,7 +13,7 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // (transmisión - gastos) - (adquisición + gastos) = resultado. Datos
 // sintéticos con importes de fracciones de céntimo, que redondeados fila a
 // fila no sumaban el total.
-const binario = (response: NodeJS.ReadableStream, callback: (e: Error | null, b: Buffer) => void) => {
+const binario = (response: RespuestaSuperagent, callback: (e: Error | null, b: Buffer) => void) => {
   const chunks: Buffer[] = [];
   response.on('data', (chunk: Buffer) => chunks.push(chunk));
   response.on('end', () => callback(null, Buffer.concat(chunks)));
@@ -108,7 +110,7 @@ describe('Cuadre de las exportaciones con la pantalla (#716)', () => {
     // Excel: el resumen da las cifras de la pantalla.
     const xlsx = await request(app).get(`/api/fiscal/${year}/export?format=excel`).buffer().parse(binario);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(xlsx.body as Buffer);
+    await wb.xlsx.load(xlsx.body as unknown as ExcelJsBuffer);
     const hoja = wb.getWorksheet('Resumen')!;
     const celda = (rotulo: string) => hoja.getRows(1, hoja.rowCount)!.find(r => r.getCell(1).value === rotulo)!.getCell(2).value;
     expect(celda('Neto de ganancias y pérdidas')).toBe(neto);
