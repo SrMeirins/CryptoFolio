@@ -1,4 +1,3 @@
-import { recuentosEjercicio } from '../utils/recuentosFiscal'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -7,6 +6,7 @@ import { portfolioApi } from '../api/portfolio'
 import { FISCAL_STALE_TIME } from './fiscal/constants'
 import { fiscalYearQueries, prefetchOrder } from './fiscal/fiscalYearQueries'
 import { baseTramosCompensada } from '../utils/tramosIrpf'
+import { recuentosEjercicio } from '../utils/recuentosFiscal'
 import { adjacentYear, cuotaAhorro, FISCAL_VISTAS, localMonthDay, parseVista, yearComparison, type FiscalVista } from '../utils/fiscalHeader'
 import { useTramos } from '../hooks/useTramos'
 import { ComparativaAnual } from './fiscal/charts/ComparativaAnual'
@@ -306,7 +306,7 @@ export function Fiscal() {
   })
   const datoVivo: Record<FiscalVista, string | undefined> = {
     resumen: summary ? `Neto ${formatEur(summary.netoPatrimonial)}` : undefined,
-    operaciones: events ? `${formatNumber(events.fiscalEvents.length, 0)} ${events.fiscalEvents.length === 1 ? 'operación' : 'operaciones'}` : undefined,
+    operaciones: summary ? `${formatNumber(summary.numOperacionesPatrimoniales, 0)} ${summary.numOperacionesPatrimoniales === 1 ? 'operación' : 'operaciones'}` : undefined,
     modelo721: estado721 ? MODELO721_LABELS[estado721] : undefined,
     planificar: carryforward ? `${formatEur(carryforward.pendienteTotal)} de pérdidas pendientes` : undefined,
   }
@@ -384,6 +384,7 @@ export function Fiscal() {
             <BotonExportar year={activeYear} />
           </>}
           stats={cifras[vista]}
+          statsColumnas={cifras[vista].length > 4 ? 3 : undefined}
           footer={
             <Link to={historyYearLink(activeYear)} className="text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
               Ver las operaciones de {activeYear} en Historial

@@ -34,7 +34,6 @@ router.get('/:year/breakdown', async (req: Request, res: Response) => {
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
       AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')
     GROUP BY fl.asset
-    HAVING COUNT(*) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE') > 0  -- un activo solo con pérdidas no computables no entra (#708)
     ORDER BY ABS(COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0)) DESC, fl.asset
   `, [year, tz]);
 

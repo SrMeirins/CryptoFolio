@@ -51,7 +51,7 @@ function CellBody({ cell }: { cell: StatStripCell }) {
     : cell.value
   return (
     <>
-      <span className="block text-[10.5px] text-fg-subtle uppercase tracking-widest truncate">{cell.label}</span>
+      <span className="block text-[10.5px] text-fg-subtle uppercase tracking-widest leading-snug break-words">{cell.label}</span>
       <span className={`mt-1 flex items-center gap-1.5 text-[15px] font-bold mono tabular-nums min-w-0 ${tone?.text ?? 'text-fg'}`}>
         {ToneIcon && <ToneIcon size={13} aria-hidden="true" className="shrink-0" />}
         <span className="truncate">{value}</span>

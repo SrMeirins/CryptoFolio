@@ -6,7 +6,7 @@ import { StatStrip, type StatStripCell } from './StatStrip'
 // etiqueta superior con su estado, título grande, subtítulo, acciones a la
 // derecha y una tira con las cifras propias de la vista. Debajo, un pie
 // opcional (p. ej. un enlace relacionado). Un h2: la página lleva el h1.
-export function ViewHeader({ id, icon: Icon, eyebrow, badge, title, subtitle, actions, stats, footer }: {
+export function ViewHeader({ id, icon: Icon, eyebrow, badge, title, subtitle, actions, stats, statsColumnas, footer }: {
   id: string
   icon: LucideIcon
   eyebrow: ReactNode
@@ -17,6 +17,8 @@ export function ViewHeader({ id, icon: Icon, eyebrow, badge, title, subtitle, ac
   actions?: ReactNode
   /** Cifras de la vista (2 a 6). */
   stats?: readonly StatStripCell[]
+  /** Columnas de la tira en escritorio; con seis o más cifras evita rótulos cortados (#718). */
+  statsColumnas?: 2 | 3 | 4 | 5 | 6
   footer?: ReactNode
 }) {
   return (
@@ -35,7 +37,7 @@ export function ViewHeader({ id, icon: Icon, eyebrow, badge, title, subtitle, ac
         </div>
         {actions && <div className="flex items-center gap-2 flex-wrap max-w-full min-w-0 sm:ml-auto">{actions}</div>}
       </div>
-      {stats && stats.length > 0 && <StatStrip label={`Cifras: ${title}`} cells={stats} className="mt-5" />}
+      {stats && stats.length > 0 && <StatStrip label={`Cifras: ${title}`} cells={stats} columnas={statsColumnas} className="mt-5" />}
       {footer && <div className="mt-3 text-xs">{footer}</div>}
     </section>
   )

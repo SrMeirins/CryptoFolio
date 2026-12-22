@@ -99,7 +99,8 @@ describe('Fiscal con pérdidas no computables (#708)', () => {
     expect(p.neto).toBeCloseTo(80);
 
     const br = (await request(app).get('/api/fiscal/2025/breakdown')).body;
-    expect(br.find((a: { asset: string }) => a.asset === 'CCC')).toBeUndefined();
+    // Un activo con solo una pérdida no computable sale con neto 0 y su operación contada (#718): cuadra con el resumen.
+    expect(br.find((a: { asset: string }) => a.asset === 'CCC')).toMatchObject({ neto: 0, ganancias: 0, perdidas: 0, operaciones: 1 });
     expect(br.find((a: { asset: string }) => a.asset === 'AAA').neto).toBeCloseTo(-20);
   });
 

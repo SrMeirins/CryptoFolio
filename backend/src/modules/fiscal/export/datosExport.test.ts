@@ -87,6 +87,17 @@ describe('construirExport', () => {
     expect(d.activos[0]).toMatchObject({ operaciones: 2, ganancias: 10, perdidas: -5, neto: 5, noComputable: -40 });
   });
 
+  it('una donación con parte computable y no computable cuenta una operación aunque ocupe dos filas (#718)', () => {
+    const eventos = [
+      ev({ eventId: 'g1', txId: 'd1', tipo: 'GIFT_SENT', activoRecibido: null, valorTransmisionEur: 60, gastosTransmisionEur: 0, valorAdquisicionEur: 100, gananciaPerdidaEur: -40, noComputable: true }),
+      ev({ eventId: 'g2', txId: 'd1', tipo: 'GIFT_SENT', activoRecibido: null, valorTransmisionEur: 60, gastosTransmisionEur: 0, valorAdquisicionEur: 50, gananciaPerdidaEur: 10 }),
+    ];
+    const d = construirExport({ year: 2025, eventos, tipos: TIPOS, rendimientos: [], anios: [{ year: 2025, netoGP: 10, rendimientos: 0 }] });
+    expect(d.resumen).toMatchObject({ operaciones: 1, lotes: 2 });
+    expect(d.operaciones.length + d.operacionesNoComputables.length).toBe(2);
+    expect(d.activos[0].operaciones).toBe(1);
+  });
+
   it('fechas en DD/MM/AAAA', () => {
     expect(fechaEs('2025-03-01')).toBe('01/03/2025');
   });

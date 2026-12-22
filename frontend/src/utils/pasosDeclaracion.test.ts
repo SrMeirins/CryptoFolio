@@ -4,7 +4,7 @@ import type { Declaracion } from '../api/portfolio'
 
 // Estado de la declaración por pasos (#542). Datos sintéticos.
 const d = (tipo: Declaracion['tipo'], p: Partial<Declaracion> = {}): Declaracion =>
-  ({ ejercicio: 2025, tipo, declaradoEn: '2026-05-01T10:00:00.000Z', cifras: { neto: 100, cuota: 19, operaciones: 3 }, ...p })
+  ({ ejercicio: 2025, tipo, declaradoEn: '2026-05-01T10:00:00.000Z', cifras: { neto: 100, cuota: 19, operaciones: 3, numRendimientos: 0 }, ...p })
 const datosOk = { porRevisar: 0, preciosPendientes: [] }
 
 describe('datosCompletos', () => {
@@ -35,10 +35,10 @@ describe('pasosEjercicio', () => {
 describe('tablaDiferencias', () => {
   it('declarado, actual y diferencia por concepto, en el orden de las etiquetas', () => {
     const t = tablaDiferencias(d('renta', { cambios: [{ campo: 'neto', declarado: 100, actual: 150 }, { campo: 'cuota', declarado: 19, actual: 28.5 }] }))
-    expect(t.map(f => f.campo)).toEqual(['neto', 'operaciones', 'cuota'])
+    expect(t.map(f => f.campo)).toEqual(['neto', 'operaciones', 'numRendimientos', 'cuota'])
     expect(t[0]).toMatchObject({ concepto: 'Neto', declarado: 100, actual: 150, diferencia: 50, cambia: true })
     expect(t[1]).toMatchObject({ actual: 3, diferencia: 0, cambia: false })
-    expect(t[2].diferencia).toBeCloseTo(9.5, 9)
+    expect(t[3].diferencia).toBeCloseTo(9.5, 9)
   })
 })
 
@@ -57,5 +57,14 @@ describe('progresoPasos', () => {
     expect(progresoPasos(pasosEjercicio(2025, [d('revision')], datosOk, false))).toEqual({ hechos: 2, total: 3, completo: false })
     expect(progresoPasos(pasosEjercicio(2025, [d('revision'), d('renta')], datosOk, false))).toEqual({ hechos: 3, total: 3, completo: true })
     expect(progresoPasos(pasosEjercicio(2025, [], datosOk, true)).total).toBe(4)
+  })
+})
+
+describe('tablaDiferencias con marcas anteriores a #718', () => {
+  it('no muestra «operaciones» si la marca no guarda los cobros de rendimientos', () => {
+    const antigua = tablaDiferencias({ cifras: { neto: 10, operaciones: 99 }, cambios: [] })
+    expect(antigua.map(f => f.campo)).toEqual(['neto'])
+    const nueva = tablaDiferencias({ cifras: { neto: 10, operaciones: 4, numRendimientos: 2 }, cambios: [] })
+    expect(nueva.map(f => f.campo)).toEqual(['neto', 'operaciones', 'numRendimientos'])
   })
 })
