@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg';
 import { BackupFormatError, BACKUP_SCHEMA } from './backupEnvelope';
 import { BACKUP_TABLE_NAMES, countRows, readBackupData, tableColumns, type BackupCounts, type BackupData, type BackupRow, type BackupTable, type Queryable } from './backupTables';
-import { renombrarDuplicados } from '../wallets/nombres';
+import { clavesSegunBd, renombrarDuplicados } from '../wallets/nombres';
 
 // Restauración de una copia (#453). Todo va en una transacción: si algo
 // falla, la base queda como estaba. Antes de sustituir nada se guarda el
@@ -103,12 +103,12 @@ function remap(rows: BackupRow[], fields: readonly string[], map: IdMap): Backup
  */
 async function mergeByIdOrName(client: PoolClient, table: 'networks' | 'wallets', rows: BackupRow[],
   updatable: (local: { is_system?: boolean }) => readonly string[], beforeUpdate?: (matched: Set<string>) => Promise<void>,
+  claveNombre: (name: string) => string = name => name,
 ): Promise<{ map: IdMap; matched: Set<string> }> {
   const local = (await client.query<{ id: string; name: string; is_system?: boolean }>(
     `SELECT * FROM ${quoteIdent(table)}`)).rows;
   const byId = new Map(local.map(l => [l.id, l]));
-  // Los nombres de wallet no distinguen mayúsculas (#722).
-  const clave = (name: unknown) => (table === 'wallets' ? String(name).toLowerCase() : String(name));
+  const clave = (name: unknown) => claveNombre(String(name));
   const byName = new Map(local.map(l => [clave(l.name), l]));
   const map: IdMap = new Map();
   const matched = new Set<string>();
@@ -162,19 +162,28 @@ export async function replaceData(client: PoolClient, partial: Partial<BackupDat
 
   // Una copia anterior a la 039 puede repetir un nombre con distinta caja
   // (#722): se renombran como en la migración y se avisa en la campana.
-  const { filas: walletsCopia, renombrados } = renombrarDuplicados(data.wallets);
+  // Las claves, con la lower() de la BD, que es la que aplica el índice.
+  const claveBd = await clavesSegunBd(client, [
+    ...data.wallets.map(w => String(w.name)),
+    ...(await client.query<{ name: string }>('SELECT name FROM wallets')).rows.map(w => w.name),
+  ]);
+  const { filas: walletsCopia, renombrados } = renombrarDuplicados(data.wallets, claveBd);
   // Wallets: las del sistema conservan su tipo; las que sobran se borran
   // antes de renombrar, para no chocar con sus nombres.
   const wallets = await mergeByIdOrName(client, 'wallets', walletsCopia,
     l => (l.is_system ? ['name', 'is_default', 'notes'] : ['name', 'type', 'is_default', 'color', 'notes']),
     async matched => {
       await client.query('DELETE FROM wallets WHERE NOT is_system AND NOT (id = ANY($1::uuid[]))', [[...matched]]);
-    });
+    }, claveBd);
 
+  // Los avisos de las wallets que la copia deja con otro nombre ya no aplican.
+  await client.query(
+    'DELETE FROM wallets_renombradas r USING wallets w WHERE w.id = r.wallet_id AND w.name <> r.nombre_nuevo');
   for (const r of renombrados) {
     await client.query(
-      'INSERT INTO wallets_renombradas (wallet_id, nombre_anterior) VALUES ($1, $2) ON CONFLICT (wallet_id) DO NOTHING',
-      [wallets.map.get(r.id) ?? r.id, r.anterior]);
+      `INSERT INTO wallets_renombradas (wallet_id, nombre_anterior, nombre_nuevo) VALUES ($1, $2, $3)
+       ON CONFLICT (wallet_id) DO UPDATE SET nombre_anterior = EXCLUDED.nombre_anterior, nombre_nuevo = EXCLUDED.nombre_nuevo`,
+      [wallets.map.get(r.id) ?? r.id, r.anterior, r.nuevo]);
   }
 
   const rows: Partial<Record<BackupTable, BackupRow[]>> = {

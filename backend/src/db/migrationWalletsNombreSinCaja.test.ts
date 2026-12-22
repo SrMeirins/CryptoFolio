@@ -60,19 +60,40 @@ describe('migración 039_wallets_nombre_sin_caja', () => {
     expect((await pool.query('SELECT wallet_id, destination_wallet_id FROM transactions WHERE id = $1', [tx])).rows[0])
       .toEqual({ wallet_id: a2, destination_wallet_id: b3 });
 
+    // Espacios en los extremos: cuentan como el mismo nombre; al resto se les quitan.
+    await pool.query(down);
+    const espacio = await wallet('AUD Ledger ', '2024-07-01T00:00:00Z');
+    const conEspacios = await wallet('  Solo una  ', '2024-07-01T00:00:00Z');
+    // 100 caracteres: la base se recorta para que quepa el sufijo.
+    const largo = 'L'.repeat(100);
+    const l1 = await wallet(largo, '2024-01-01T00:00:00Z');
+    const l2 = await wallet(largo.toLowerCase(), '2024-02-01T00:00:00Z');
+    const casi = 'M'.repeat(99);
+    await wallet(casi, '2024-01-01T00:00:00Z');
+    const c2 = await wallet(casi.toLowerCase() + ' ', '2024-02-01T00:00:00Z');
+    await pool.query(up);
+    expect(await nombre(espacio)).toBe('AUD Ledger (3)');
+    expect(await nombre(conEspacios)).toBe('Solo una');
+    expect(await nombre(l1)).toBe(largo);
+    expect(await nombre(l2)).toBe('l'.repeat(96) + ' (2)');
+    expect(await nombre(c2)).toBe('m'.repeat(96) + ' (2)');
+    expect((await pool.query('SELECT max(char_length(name))::int AS m FROM wallets')).rows[0].m).toBe(100);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM wallets_renombradas WHERE nombre_nuevo = (SELECT name FROM wallets WHERE id = wallet_id)`)).rows[0].n).toBe(7);
+
     // Idempotente.
     await pool.query(up);
-    expect(await renombradas()).toHaveLength(4);
+    expect(await renombradas()).toHaveLength(7);
     // Desde aquí la BD rechaza un nombre que solo cambia en la caja.
     await expect(wallet('AUD LEDGER', '2024-06-01T00:00:00Z')).rejects.toMatchObject({ code: '23505', constraint: 'wallets_nombre_sin_caja' });
+    await expect(wallet(' aud ledger', '2024-06-01T00:00:00Z')).rejects.toMatchObject({ code: '23505', constraint: 'wallets_nombre_sin_caja' });
   });
 
   it('la reversión quita el índice y la tabla y devuelve los nombres anteriores', async () => {
     await pool.query(down);
     expect((await pool.query(`SELECT to_regclass('wallets_renombradas') AS t, to_regclass('wallets_nombre_sin_caja') AS i`)).rows[0])
       .toEqual({ t: null, i: null });
-    expect((await pool.query(`SELECT count(*)::int AS n FROM wallets WHERE lower(name) = 'aud ledger'`)).rows[0].n).toBe(2);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM wallets WHERE lower(btrim(name)) = 'aud ledger'`)).rows[0].n).toBe(3);
     await pool.query(up);
-    expect(await renombradas()).toHaveLength(4);
+    expect(await renombradas()).toHaveLength(7);
   });
 });

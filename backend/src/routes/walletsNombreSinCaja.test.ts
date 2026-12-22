@@ -30,12 +30,21 @@ describe('routes/wallets — nombres sin distinguir mayúsculas (#722)', () => {
 
   it('crear una wallet que solo difiere en la caja de otra devuelve 409 y no la crea', async () => {
     expect((await crear('AUD Ledger')).status).toBe(201);
-    for (const name of ['aud ledger', 'AUD LEDGER', 'AUD Ledger']) {
+    for (const name of ['aud ledger', 'AUD LEDGER', 'AUD Ledger', ' AUD Ledger  ']) {
       const res = await crear(name);
       expect(res.status).toBe(409);
       expect(res.body).toEqual({ error: MENSAJE });
     }
     expect(await cuantas('aud ledger')).toBe(1);
+  });
+
+  it('guarda el nombre sin los espacios de los extremos, en el alta y en la edición', async () => {
+    const res = await crear('  Con espacios  ')
+    expect(res.status).toBe(201);
+    expect(res.body.name).toBe('Con espacios');
+    expect((await request(app).put(`/api/wallets/${res.body.id}`).send({ name: ' Con espacios bis ' })).status).toBe(200);
+    expect((await pool.query('SELECT name FROM wallets WHERE id = $1', [res.body.id])).rows[0].name).toBe('Con espacios bis');
+    expect((await request(app).put(`/api/wallets/${res.body.id}`).send({ name: '   ' })).status).toBe(400);
   });
 
   it('tampoco choca con una wallet del sistema', async () => {
@@ -69,7 +78,7 @@ describe('routes/wallets — nombres sin distinguir mayúsculas (#722)', () => {
 
   it('las renombradas aparecen en la campana hasta que se les cambia el nombre', async () => {
     const id = (await crear('Fria sintética (2)')).body.id;
-    await pool.query(`INSERT INTO wallets_renombradas (wallet_id, nombre_anterior) VALUES ($1, 'fria sintética')`, [id]);
+    await pool.query(`INSERT INTO wallets_renombradas (wallet_id, nombre_anterior, nombre_nuevo) VALUES ($1, 'fria sintética', 'Fria sintética (2)')`, [id]);
     const aviso = async () => ((await request(app).get('/api/settings/notifications')).body as { id: string; message: string }[])
       .find(n => n.id === 'wallets-renombradas');
     expect((await aviso())?.message).toContain('«fria sintética» ahora es «Fria sintética (2)»');

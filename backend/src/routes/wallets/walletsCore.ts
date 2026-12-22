@@ -8,8 +8,9 @@ import { esNombreRepetido, mensajeNombreRepetido, nombreOcupadoPor } from '../..
 
 const router = Router();
 
+// El nombre sin espacios en los extremos (#722): «Ledger » no se distingue de «Ledger».
 const walletCreateBodySchema = z.object({
-  name:  shortText('name').min(1, 'name es requerido'),
+  name:  shortText('name').trim().min(1, 'name es requerido'),
   type:  z.enum(WALLET_KINDS, { error: `type debe ser uno de: ${WALLET_KINDS.join(', ')}` }),
   color: shortText('color').regex(/^#[0-9a-fA-F]{6}$/, 'color debe ser un color hexadecimal #RRGGBB').nullish(),
   notes: longText('notes').nullish(),
@@ -18,7 +19,7 @@ const walletCreateBodySchema = z.object({
 // Edición (#448): solo se tocan los campos enviados. Antes, editar nombre y
 // color sin enviar las notas las borraba. `type` ya se puede cambiar.
 const walletUpdateBodySchema = z.object({
-  name:  shortText('name').min(1, 'name es requerido'),
+  name:  shortText('name').trim().min(1, 'name es requerido'),
   type:  z.enum(WALLET_KINDS, { error: `type debe ser uno de: ${WALLET_KINDS.join(', ')}` }).optional(),
   color: shortText('color').regex(/^#[0-9a-fA-F]{6}$/, 'color debe ser un color hexadecimal #RRGGBB').optional(),
   notes: longText('notes').nullish(),

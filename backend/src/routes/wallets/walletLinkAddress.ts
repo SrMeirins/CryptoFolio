@@ -77,7 +77,11 @@ router.post('/link-address', async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof ConflictoError) { res.status(409).json({ error: err.message }); return; }
     if (err instanceof NoEncontradaError) { res.status(404).json({ error: err.message }); return; }
-    if (esNombreRepetido(err) && newWallet) { res.status(409).json({ error: mensajeNombreRepetido(newWallet.name) }); return; }
+    if (esNombreRepetido(err) && newWallet) {
+      // Otra alta con el mismo nombre entre la comprobación y el INSERT: se cita la que ganó.
+      res.status(409).json({ error: mensajeNombreRepetido((await nombreOcupadoPor(db, newWallet.name)) ?? newWallet.name) });
+      return;
+    }
     if ((err as { code?: string }).code === '23505') { res.status(409).json({ error: 'Ya existe una wallet con ese nombre' }); return; }
     if ((err as { code?: string }).code === '23503') { res.status(400).json({ error: 'La red indicada no existe' }); return; }
     throw err;

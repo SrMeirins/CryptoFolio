@@ -7,6 +7,7 @@ import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente'
 import { sendInternalError } from '../../middleware/errorHandler';
 import { BackupFormatError, type OpenedBackup } from '../../modules/backup/backupEnvelope';
 import { restoreBackup, revertSnapshot } from '../../modules/backup/backupRestore';
+import { esNombreRepetido } from '../../modules/wallets/nombres';
 
 // Piezas comunes de las rutas de copias manuales (#453) y automáticas (#454).
 
@@ -31,6 +32,11 @@ export function sendBackupError(res: Response, err: unknown, context: string): v
   }
   if (err instanceof BackupFormatError) {
     res.status(err.code === 'version' ? 409 : 400).json({ error: err.message, code: err.code });
+    return;
+  }
+  // Dos wallets que la BD considera el mismo nombre (#722) y el renombrado no separó.
+  if (esNombreRepetido(err)) {
+    res.status(400).json({ error: 'La copia tiene dos wallets con el mismo nombre (sin distinguir mayúsculas). No se ha cambiado nada.', code: 'datos' });
     return;
   }
   const pgCode = (err as { code?: unknown }).code;

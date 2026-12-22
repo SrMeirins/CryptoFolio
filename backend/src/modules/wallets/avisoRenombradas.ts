@@ -25,7 +25,7 @@ export function avisoRenombradas(filas: readonly FilaRenombrada[]): SystemNotifi
 export async function avisosRenombradas(): Promise<SystemNotification[]> {
   const { rows } = await db.query<{ anterior: string; nuevo: string }>(
     `SELECT r.nombre_anterior AS anterior, w.name AS nuevo
-     FROM wallets_renombradas r JOIN wallets w ON w.id = r.wallet_id
+     FROM wallets_renombradas r JOIN wallets w ON w.id = r.wallet_id AND w.name = r.nombre_nuevo
      ORDER BY r.renombrada_en, w.name`,
   );
   return avisoRenombradas(rows);

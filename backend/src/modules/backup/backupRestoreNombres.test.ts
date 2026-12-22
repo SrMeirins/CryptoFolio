@@ -52,7 +52,18 @@ describe('restaurar copias con nombres de wallet repetidos en distinta caja (#72
     const nombres = (await pool.query(`SELECT id, name FROM wallets WHERE lower(name) LIKE 'aud ledger%' ORDER BY name`)).rows;
     expect(nombres).toEqual([{ id: original, name: 'AUD Ledger' }, { id: repetida.id, name: 'aud ledger (2)' }]);
     expect((await pool.query('SELECT wallet_id FROM transactions WHERE asset = $1', ['SINT'])).rows).toEqual([{ wallet_id: repetida.id }]);
-    expect((await pool.query('SELECT wallet_id, nombre_anterior FROM wallets_renombradas')).rows)
-      .toEqual([{ wallet_id: repetida.id, nombre_anterior: 'aud ledger' }]);
+    expect((await pool.query('SELECT wallet_id, nombre_anterior, nombre_nuevo FROM wallets_renombradas')).rows)
+      .toEqual([{ wallet_id: repetida.id, nombre_anterior: 'aud ledger', nombre_nuevo: 'aud ledger (2)' }]);
+  });
+
+  it('una copia que deja la wallet con otro nombre retira su aviso; si lo conserva, el aviso sigue', async () => {
+    const copia = await readBackupData(pool);
+    expect(copia).not.toHaveProperty('wallets_renombradas');
+    await restaurar(copia);
+    expect((await pool.query('SELECT count(*)::int AS n FROM wallets_renombradas')).rows[0].n).toBe(1);
+
+    const otra = { ...copia, wallets: copia.wallets.map(w => (w.name === 'aud ledger (2)' ? { ...w, name: 'Ledger de casa' } : w)) };
+    await restaurar(otra);
+    expect((await pool.query('SELECT count(*)::int AS n FROM wallets_renombradas')).rows[0].n).toBe(0);
   });
 });
