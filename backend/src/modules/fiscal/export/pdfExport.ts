@@ -2,6 +2,7 @@ import { Response } from 'express';
 import PDFDocument from 'pdfkit';
 import { avisoDeficit, avisoRecalculo, adquisicionEs, fechaEs, TITULO_SECCION, type DatosExport, type Seccion } from './datosExport';
 import { NOTA_PAGO_COMISION, ROTULO_PAGO_COMISION } from '../tipoFiscal';
+import { redondearEur } from '../../../utils/redondeo';
 
 // Informe fiscal en PDF (#547), pensado para imprimir: A4 apaisado, fondo
 // blanco, márgenes de impresión, cabecera con el ejercicio y «Página N de M»
@@ -26,7 +27,7 @@ function miles(n: number, decimales: number, minimo = decimales): string {
   const negativo = n < 0 && /[1-9]/.test(ent + dec)
   return `${negativo ? '-' : ''}${ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${recortado ? `,${recortado}` : ''}`;
 }
-export const eur = (n: number) => `${miles(Math.round(n * 100) / 100, 2)} €`;
+export const eur = (n: number) => `${miles(redondearEur(n), 2)} €`;
 export const cant = (n: number) => miles(n, 8, 0);
 
 type Alin = 'left' | 'right';
