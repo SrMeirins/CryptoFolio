@@ -1,5 +1,6 @@
 import { formatMoney, type Currency } from './format'
 import { timezoneLabel } from './timezoneLabel'
+import { redondearEur } from './redondeo'
 
 // Chip de variación con su ventana de tiempo visible (#247): «Hoy» (desde las
 // 00:00 de Madrid, sin depósitos ni retiradas; la cifra del calendario) frente
@@ -38,7 +39,7 @@ export interface TodayChip {
 /** Chip «Hoy» de la tarjeta de P&L no realizado; null mientras no hay dato. */
 export function todayChip(todayPnl: number | null, currency: Currency): TodayChip | null {
   if (todayPnl === null) return null
-  const rounded = Math.round(todayPnl * 100) / 100
+  const rounded = redondearEur(todayPnl)
   const tone = toneOf(rounded)
   const text = `${tone === 'positive' ? '+' : ''}${formatMoney(tone === 'neutral' ? 0 : rounded, currency)}`
   return { tone, text, aria: `${WINDOW_LABELS.today.label}: ${text}` }

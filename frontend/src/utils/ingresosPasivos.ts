@@ -1,5 +1,6 @@
 import type { RendimientoEvent } from '../pages/fiscal/types'
 import { claveDe, type ClaveTipo } from './rendimientos'
+import { redondearEur } from './redondeo'
 
 // Panel de ingresos pasivos del Dashboard (#518): staking, intereses,
 // minería, airdrops y cashback de los rendimientos de Fiscal (#544), en € al
@@ -31,7 +32,7 @@ export function totalesIngresos(rends: readonly RendimientoEvent[], today: strin
   const anio = today.slice(0, 4)
   const delAnio = rends.filter(r => r.fecha.startsWith(anio) && r.fecha <= today)
   const doce = ultimosDoceMeses(rends, today)
-  const suma = (xs: readonly RendimientoEvent[]) => Math.round(xs.reduce((s, r) => s + r.valorEur, 0) * 100) / 100
+  const suma = (xs: readonly RendimientoEvent[]) => redondearEur(xs.reduce((s, r) => s + r.valorEur, 0))
   // Sin precio (#707): no suman; se cuentan para avisarlo junto al total.
   const sin = (xs: readonly RendimientoEvent[]) => xs.filter(r => r.sinPrecio).length
   return { anio: suma(delAnio), nAnio: delAnio.length, sinPrecioAnio: sin(delAnio), doceMeses: suma(doce), nDoce: doce.length, sinPrecioDoce: sin(doce) }
@@ -57,7 +58,7 @@ export function serieDoceMeses(rends: readonly RendimientoEvent[], today: string
   }
   // Acumulado de la ventana mes a mes, para la línea del gráfico.
   let acumulado = 0
-  for (const f of filas) { acumulado += f.total; f.acumulado = Math.round(acumulado * 100) / 100 }
+  for (const f of filas) { acumulado += f.total; f.acumulado = redondearEur(acumulado) }
   return filas
 }
 
@@ -97,5 +98,5 @@ export function desgloseIngresos(rends: readonly RendimientoEvent[], por: 'activ
   }
   const mayor = Math.max(0, ...filas.map(f => f.total))
   const suma = filas.reduce((s, f) => s + f.total, 0)
-  return filas.map(f => ({ ...f, total: Math.round(f.total * 100) / 100, fraccion: mayor > 0 ? f.total / mayor : 0, parte: suma > 0 ? f.total / suma : 0 }))
+  return filas.map(f => ({ ...f, total: redondearEur(f.total), fraccion: mayor > 0 ? f.total / mayor : 0, parte: suma > 0 ? f.total / suma : 0 }))
 }

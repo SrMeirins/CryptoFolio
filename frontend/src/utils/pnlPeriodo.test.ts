@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarDay } from './pnlCalendar'
 import { agrupacionAuto, barrasPeriodo, diasDelPeriodo, lunesDe, rachaMasLarga, resumenPeriodo } from './pnlPeriodo'
+import { redondearEur } from './redondeo'
 
 // Datos sintéticos.
 const dia = (date: string, pnl: number, extra: Partial<CalendarDay> = {}): CalendarDay =>
@@ -36,7 +37,7 @@ describe('barrasPeriodo', () => {
   it('la suma de las barras es el acumulado, en cualquier agrupación', () => {
     for (const a of ['dia', 'semana', 'mes'] as const) {
       const barras = barrasPeriodo(dias, a)
-      const suma = Math.round(barras.reduce((s, b) => s + b.pnl, 0) * 100) / 100
+      const suma = redondearEur(barras.reduce((s, b) => s + b.pnl, 0))
       expect(suma).toBe(resumenPeriodo(dias).total)
       expect(barras.at(-1)!.acumulado).toBe(resumenPeriodo(dias).total)
     }

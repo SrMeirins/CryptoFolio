@@ -1,5 +1,6 @@
 import { calcularTramos, type Tramo } from './tramosIrpf'
 import type { FiscalHito } from '../api/portfolio'
+import { redondearEur } from './redondeo'
 
 // Panel fiscal del Dashboard (#236). Funciones puras.
 
@@ -42,7 +43,7 @@ export function deadlineUrgency(d: Deadline): 'calm' | 'soon' | 'urgent' {
 /** Cuota IRPF estimada sobre la base del ahorro (ya compensada); 0 si no hay base positiva. */
 export function estimatedTax(base: number, tramos?: Tramo[]): number {
   if (!(base > 0)) return 0
-  return Math.round(calcularTramos(base, tramos).reduce((s, t) => s + t.cuota, 0) * 100) / 100
+  return redondearEur(calcularTramos(base, tramos).reduce((s, t) => s + t.cuota, 0))
 }
 
 /** Peso de ganancias y pérdidas (en valor absoluto) para la barra comparativa, en %. */

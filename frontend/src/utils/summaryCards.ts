@@ -1,4 +1,5 @@
 import { formatMoney, formatPercent, type Currency } from './format'
+import { redondear } from './redondeo'
 
 // Datos de la ayuda de las tarjetas de resumen del Dashboard (#210, #412).
 // Funciones puras para que el texto sea el mismo en ambos temas y en EUR y USD.
@@ -26,7 +27,7 @@ export function costChip(assetCount: number): string {
  */
 export function todayPctChip(pct: number | null | undefined): { text: string; aria: string; tone: 'positive' | 'negative' | 'neutral' } | null {
   if (pct === null || pct === undefined || !Number.isFinite(pct)) return null
-  const r = Math.round(pct * 100) / 100
+  const r = redondear(pct, 2)
   const tone = r > 0 ? 'positive' : r < 0 ? 'negative' : 'neutral'
   const text = formatPercent(r, 2, true)
   return { text, aria: `Hoy: ${text}`, tone }

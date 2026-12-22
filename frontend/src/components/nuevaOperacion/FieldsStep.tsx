@@ -15,6 +15,7 @@ import { textoPrecio, type EstadoPrecio } from './precio'
 import { opcionesWallet } from './opcionesWallet'
 import { comisionSugerida } from './recordar'
 import type { AssetMetadata } from '../../api/portfolio'
+import { redondearEur } from '../../utils/redondeo'
 
 interface FieldsStepProps {
   tipo: OperationType
@@ -138,7 +139,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
   // Importe en EUR de una compra o venta con EUR (#551): bajo el campo, el precio del día por unidad;
   // junto a la etiqueta, el total sugerido. El hueco de las dos líneas está reservado: nada salta.
   const cantidadEscrita = typeof valores.amount === 'number' ? valores.amount : null
-  const totalSugerido = estadoPrecio.tipo === 'obtenido' && cantidadEscrita ? Math.round(cantidadEscrita * estadoPrecio.precio * 100) / 100 : null
+  const totalSugerido = estadoPrecio.tipo === 'obtenido' && cantidadEscrita ? redondearEur(cantidadEscrita * estadoPrecio.precio) : null
   function importeSugerido() {
     return (
       <p id={idPrecio} aria-live="polite" className="text-sm text-fg-muted min-h-10">

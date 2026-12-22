@@ -1,4 +1,5 @@
 import type { EvolutionPoint } from './evolutionSeries'
+import { redondear, redondearEur } from './redondeo'
 
 // Ventana visible del gráfico de evolución (#509). Se carga toda la historia
 // una vez y el zoom solo elige qué tramo se ve; el P&L y el % de la ventana se
@@ -13,8 +14,6 @@ export const MIN_BASE_ABS = 1
 /** Por debajo de este valor no hay posiciones: el tramo se sombrea y no cuenta. */
 export const SIN_POSICIONES = 0.01
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000
 
 /** Punto de la ventana con el capital neto aportado acumulado (línea de aportado). */
 export interface PuntoVentana extends EvolutionPoint {
@@ -51,7 +50,7 @@ export function rebasarVentana(points: readonly EvolutionPoint[], from: number, 
     netCapital += p.deposit - p.withdrawal
     peak = Math.max(peak, netCapital)
     if (peak >= threshold) pct = (pnl / peak) * 100
-    return { ...p, pnl: round2(pnl), pct: round4(pct), aportado: round2(netCapital), capital: peak, vacio: p.value < SIN_POSICIONES }
+    return { ...p, pnl: redondearEur(pnl), pct: redondear(pct, 4), aportado: redondearEur(netCapital), capital: peak, vacio: p.value < SIN_POSICIONES }
   })
 }
 
@@ -88,12 +87,12 @@ export function metricasVentana(points: readonly PuntoVentana[]): MetricasVentan
   const minimo = con.reduce((m, p) => (p.value < m.value ? p : m))
   const aportadoNeto = points.reduce((s, p) => s + p.deposit - p.withdrawal, 0)
   return {
-    variacionValor: round2(last.value - first.value),
+    variacionValor: redondearEur(last.value - first.value),
     // Con un valor de partida ínfimo (cartera casi vacía) el % no tiene sentido: mismo umbral que el resto.
     variacionPct: first.value >= Math.max(MIN_BASE_ABS, maximo.value * MIN_BASE_SHARE)
-      ? round4(((last.value - first.value) / first.value) * 100) : null,
+      ? redondear(((last.value - first.value) / first.value) * 100, 4) : null,
     maximo: { valor: maximo.value, x: maximo.x },
     minimo: { valor: minimo.value, x: minimo.x },
-    aportadoNeto: round2(aportadoNeto),
+    aportadoNeto: redondearEur(aportadoNeto),
   }
 }

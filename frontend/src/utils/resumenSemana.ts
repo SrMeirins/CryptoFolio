@@ -1,5 +1,6 @@
 import type { FiscalHito, Notification } from '../api/portfolio'
 import { formatFiscalDate } from './fiscalTable'
+import { redondearEur } from './redondeo'
 
 // Resumen de los últimos 7 días del Dashboard (#522): hoy y los 6 anteriores,
 // como el «7 d» de P&L diario. Funciones puras: cambio del valor, aporte por
@@ -9,7 +10,6 @@ import { formatFiscalDate } from './fiscalTable'
 export const DIAS_RESUMEN = 7
 export const VENTANA_PLAZOS = 30
 
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Primer día del periodo: hoy menos 6 (fechas ISO, sin zona). */
 export function inicioSemana(hoy: string): string {
@@ -38,8 +38,8 @@ export function cambioValor(dias: readonly DiaValor[], hoy: string, valorAhora: 
   const ultimo = enPeriodo.length ? enPeriodo[enPeriodo.length - 1].value : null
   const ahora = valorAhora ?? ultimo
   if (ahora === null) return null
-  const flujos = round2(enPeriodo.reduce((s, d) => s + d.capitalIn - d.capitalOut, 0))
-  return { cambio: round2(ahora - base), flujos }
+  const flujos = redondearEur(enPeriodo.reduce((s, d) => s + d.capitalIn - d.capitalOut, 0))
+  return { cambio: redondearEur(ahora - base), flujos }
 }
 
 export interface AporteActivo { asset: string; pnl: number }
@@ -53,7 +53,7 @@ export function mejorYPeor(detalles: ReadonlyArray<{ contributions: readonly Apo
   if (detalles.some(d => !d)) return null
   const suma = new Map<string, number>()
   for (const d of detalles) for (const c of d!.contributions) suma.set(c.asset, (suma.get(c.asset) ?? 0) + c.pnl)
-  const lista = [...suma].map(([asset, pnl]) => ({ asset, pnl: round2(pnl) }))
+  const lista = [...suma].map(([asset, pnl]) => ({ asset, pnl: redondearEur(pnl) }))
   const mejor = lista.filter(a => a.pnl > 0).sort((a, b) => b.pnl - a.pnl)[0] ?? null
   const peor = lista.filter(a => a.pnl < 0).sort((a, b) => a.pnl - b.pnl)[0] ?? null
   return { mejor, peor }

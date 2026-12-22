@@ -1,5 +1,6 @@
 import type { Rect } from './squarify'
 import type { HeatCell } from './topMovers'
+import { redondearEur } from './redondeo'
 
 // Panel Variación (#513): referencias de «Hoy», resumen que cuadra con el P&L
 // del día, escala de las barras por impacto en euros, foco itinerante
@@ -42,14 +43,13 @@ export interface ResumenMovimiento {
   neto: number
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** Resumen bajo el mapa; en «Hoy», con el P&L del día para que el neto cuadre con la tarjeta. */
 export function resumenMovimiento(items: ReadonlyArray<{ impact: number }>, pnlHoy: number | null): ResumenMovimiento {
-  const suben = round2(items.reduce((s, i) => s + Math.max(0, i.impact), 0))
-  const bajan = round2(items.reduce((s, i) => s + Math.min(0, i.impact), 0))
-  if (pnlHoy === null) return { suben, bajan, otros: null, neto: round2(suben + bajan) }
-  return { suben, bajan, otros: round2(pnlHoy - suben - bajan), neto: round2(pnlHoy) }
+  const suben = redondearEur(items.reduce((s, i) => s + Math.max(0, i.impact), 0))
+  const bajan = redondearEur(items.reduce((s, i) => s + Math.min(0, i.impact), 0))
+  if (pnlHoy === null) return { suben, bajan, otros: null, neto: redondearEur(suben + bajan) }
+  return { suben, bajan, otros: redondearEur(pnlHoy - suben - bajan), neto: redondearEur(pnlHoy) }
 }
 
 /** Ancho de la barra de cada activo: su |impacto| sobre el mayor |impacto| de todos los comparables. */

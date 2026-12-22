@@ -23,6 +23,7 @@ import { calendarSubtitle } from '../../utils/panelSubtitles'
 import { timezoneLabel } from '../../utils/timezoneLabel'
 import { failure } from '../../utils/queryFailure'
 import { signedMoney, signedPct } from './calendar/format'
+import { redondearEur } from '../../utils/redondeo'
 
 // Calendario de ganancias y pérdidas diarias (#167), sobre GET /api/v1/pnl/daily.
 // El día de hoy se recalcula con cada precio en vivo (#213). Desde #216: vista
@@ -85,7 +86,7 @@ export function PnlCalendar() {
   // Hoy con los precios en vivo (#213): sustituye al valor de la última consulta.
   const live = useLiveDayPnl(data?.today, currency)
   const days = useMemo(() => (data?.days ?? []).map(d =>
-    d.live && live && data?.today?.date === d.date ? { ...d, pnl: Math.round(live.pnl * 100) / 100, pct: live.pct } : d,
+    d.live && live && data?.today?.date === d.date ? { ...d, pnl: redondearEur(live.pnl), pct: live.pct } : d,
   ), [data, live])
   const byDate = useMemo(() => new Map(days.map(d => [d.date, d])), [days])
   const complete = useMemo(() => days.filter(d => d.complete), [days])
@@ -95,12 +96,12 @@ export function PnlCalendar() {
   // Toda la historia con hoy en vivo (valor y P&L), para la vista Año y su Dietz.
   const liveAll = useLiveDayPnl(all?.today, all?.currency ?? currency)
   const historia: DiaValorado[] = useMemo(() => (all?.days ?? []).map(d =>
-    d.live && liveAll && all?.today?.date === d.date ? { ...d, pnl: Math.round(liveAll.pnl * 100) / 100, pct: liveAll.pct, value: liveAll.value } : d,
+    d.live && liveAll && all?.today?.date === d.date ? { ...d, pnl: redondearEur(liveAll.pnl), pct: liveAll.pct, value: liveAll.value } : d,
   ), [all, liveAll])
   const months = useMemo(() => totalesAnio(historia, ym.year), [historia, ym.year])
   const totalAnio = useMemo(() => totalTramo(historia, `${ym.year}-01-01`, `${ym.year}-12-31`), [historia, ym.year])
   // Total del mes visible: el P&L de sus días (hoy en vivo) y el % Dietz de la API.
-  const totalMesVisible = complete.length ? { pnl: Math.round(complete.reduce((s, d) => s + d.pnl, 0) * 100) / 100, pct: data?.dietzPct ?? null } : null
+  const totalMesVisible = complete.length ? { pnl: redondearEur(complete.reduce((s, d) => s + d.pnl, 0)), pct: data?.dietzPct ?? null } : null
   // Días con dato vecinos del elegido (en toda la historia), para el detalle.
   const conDato = useMemo(() => historia.filter(d => d.complete || d.live).map(d => d.date), [historia])
   const iSel = selected ? conDato.indexOf(selected) : -1

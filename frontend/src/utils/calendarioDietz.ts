@@ -1,4 +1,5 @@
 import type { CalendarDay, YearMonth } from './pnlCalendar'
+import { redondear, redondearEur } from './redondeo'
 
 // Rentabilidad de un mes, de un año o de cualquier tramo por Dietz modificado
 // (#512), calculada en el cliente sobre la historia diaria con las mismas
@@ -21,8 +22,6 @@ export interface DiaValorado extends CalendarDay {
   outflow: number
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000
 
 /** Base media por debajo de esta fracción del valor máximo del periodo: el % es poco representativo (#517). */
 export const BASE_REPRESENTATIVA = 0.1
@@ -59,7 +58,7 @@ export function dietzDetalle(previousValue: number, days: readonly DiaValorado[]
     const base = previousValue + (m * sumFlows - sumIndexed) / m
     if (base >= threshold) { dietz = (total / base) * 100; baseUsada = base }
   })
-  const pct = round4(dietz)
+  const pct = redondear(dietz, 4)
   if (baseUsada === null) return { pct: 0, sinBase: true, fiable: false }
   return { pct, sinBase: false, fiable: Math.abs(pct) <= PCT_REPRESENTATIVO && baseUsada >= maxValor * BASE_REPRESENTATIVA }
 }
@@ -94,7 +93,7 @@ export function totalTramo(historia: readonly DiaValorado[], from: string, to: s
   const previo = i0 > 0 ? historia[i0 - 1].value : 0
   const dz = dietzDetalle(previo, tramo)
   return {
-    pnl: round2(conDato.reduce((s, d) => s + d.pnl, 0)),
+    pnl: redondearEur(conDato.reduce((s, d) => s + d.pnl, 0)),
     pct: dz.pct,
     sinBase: dz.sinBase,
     fiable: dz.fiable,

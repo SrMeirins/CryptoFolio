@@ -26,6 +26,7 @@ import {
 import { CeldaResumen } from './CeldaResumen'
 import { BarrasSemana } from './BarrasSemana'
 import { signedMoney } from '../calendar/format'
+import { redondearEur } from '../../../utils/redondeo'
 
 // Panel «Últimos 7 días» del Dashboard (#522): hoy y los 6 anteriores, como
 // el «7 d» de P&L diario, con las mismas cifras que cada pantalla:
@@ -56,7 +57,7 @@ export function ResumenSemana({ valorAhora, onIrAPnl }: {
   const currency: Currency = data?.currency ?? pnlQ.currency
   const live = useLiveDayPnl(data?.today, currency)
   const dias = useMemo(() => (data?.days ?? []).map(d =>
-    d.live && live && data?.today?.date === d.date ? { ...d, pnl: Math.round(live.pnl * 100) / 100, pct: live.pct } : d,
+    d.live && live && data?.today?.date === d.date ? { ...d, pnl: redondearEur(live.pnl), pct: live.pct } : d,
   ), [data, live])
   const enPeriodo = useMemo(() => diasDelPeriodo(dias, desde, hoy), [dias, desde, hoy])
   const total = useMemo(() => resumenPeriodo(enPeriodo).total, [enPeriodo])
