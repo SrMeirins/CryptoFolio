@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
 import { excelBuffer } from './excelExport';
 import { avisoRecalculo, construirExport, TITULO_SECCION } from './datosExport';
+import type { ExcelJsBuffer } from '../../../test/exceljs';
 import type { EventoFiscal } from '../eventosAnio';
 
 // Excel del ejercicio (#547): el contenido se lee con `wb.xlsx.load` y el
@@ -37,8 +38,7 @@ describe('excelExport', () => {
     expect(rutas.filter(r => /^xl\/worksheets\/sheet\d+\.xml$/.test(r))).toHaveLength(2);
 
     const wb = new ExcelJS.Workbook();
-    // exceljs declara su propio `Buffer` que no acepta el de Node 20+.
-    await wb.xlsx.load(buf as unknown as Parameters<typeof wb.xlsx.load>[0]);
+    await wb.xlsx.load(buf as unknown as ExcelJsBuffer);
     const hojas = wb.worksheets.map(h => h.name);
     const filas = wb.worksheets.flatMap(h => {
       const out: unknown[][] = [];
@@ -57,7 +57,7 @@ describe('excelExport', () => {
     const nc = { ...ev, eventId: 'nc', txId: 'nc', tipo: 'GIFT_SENT', valorTransmisionEur: 60, gastosTransmisionEur: 0, valorAdquisicionEur: 100, gastosAdquisicionEur: 0, gananciaPerdidaEur: -40, noComputable: true };
     const d = construirExport({ year: 2025, eventos: [ev, nc], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await excelBuffer(d, ['operaciones', 'lotes']) as unknown as Parameters<typeof wb.xlsx.load>[0]);
+    await wb.xlsx.load(await excelBuffer(d, ['operaciones', 'lotes']) as unknown as ExcelJsBuffer);
     expect(wb.worksheets.map(h => h.name)).toEqual([TITULO_SECCION.operaciones, 'Operaciones no computables', TITULO_SECCION.lotes, 'Lotes no computables']);
     const ultimas = (nombre: string, fila: number) => (wb.getWorksheet(nombre)!.getRow(fila).values as unknown[]).slice(-2);
     // Fila marcada con su resultado real, y el total de la hoja principal solo con lo que computa.
@@ -66,7 +66,7 @@ describe('excelExport', () => {
     expect((wb.getWorksheet(TITULO_SECCION.operaciones)!.getRow(3).values as unknown[]).at(-1)).toBe(50);
     // Con cifras provisionales, el aviso va delante y no quita ninguna hoja (#713).
     const prov = new ExcelJS.Workbook();
-    await prov.xlsx.load(await excelBuffer({ ...d, recalculo: 'fallido' }, ['operaciones', 'lotes']) as unknown as Parameters<typeof prov.xlsx.load>[0]);
+    await prov.xlsx.load(await excelBuffer({ ...d, recalculo: 'fallido' }, ['operaciones', 'lotes']) as unknown as ExcelJsBuffer);
     expect(prov.worksheets.map(h => h.name)).toEqual(['Aviso', TITULO_SECCION.operaciones, 'Operaciones no computables', TITULO_SECCION.lotes, 'Lotes no computables']);
   });
 
@@ -74,7 +74,7 @@ describe('excelExport', () => {
     const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const abrir = async (recalculo?: 'en-curso' | 'fallido') => {
       const wb = new ExcelJS.Workbook();
-      await wb.xlsx.load(await excelBuffer({ ...d, recalculo }, ['resumen']) as never);
+      await wb.xlsx.load(await excelBuffer({ ...d, recalculo }, ['resumen']) as unknown as ExcelJsBuffer);
       return wb.worksheets;
     };
     for (const estado of ['en-curso', 'fallido'] as const) {
@@ -89,7 +89,7 @@ describe('excelExport', () => {
     const d = construirExport({ year: 2025, eventos: [ev], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     const hojas = async (deficits?: { total: number; costeCero: number }) => {
       const wb = new ExcelJS.Workbook();
-      await wb.xlsx.load(await excelBuffer({ ...d, deficits }, ['resumen']) as never);
+      await wb.xlsx.load(await excelBuffer({ ...d, deficits }, ['resumen']) as unknown as ExcelJsBuffer);
       return wb.worksheets;
     };
     const con = await hojas({ total: 2, costeCero: 0 });

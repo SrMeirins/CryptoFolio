@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { Pool } from 'pg';
 import type { Response as RespuestaSuperagent } from 'superagent';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+import type { ExcelJsBuffer } from '../../test/exceljs';
 
 // Exportaciones del ejercicio (#547): Excel con sus hojas, fechas reales,
 // filtros y totales iguales a la pantalla; PDF con las secciones elegidas;
@@ -14,8 +15,6 @@ const binario = (response: RespuestaSuperagent, callback: (e: Error | null, b: B
   response.on('data', (chunk: Buffer) => chunks.push(chunk));
   response.on('end', () => callback(null, Buffer.concat(chunks)));
 };
-// exceljs declara su propio `Buffer` (interfaz sobre ArrayBuffer) que no acepta el de Node 20+.
-type ExcelJsBuffer = Parameters<ExcelJS.Xlsx['load']>[0];
 let testDb: TestDatabase;
 let pool: Pool;
 let app: import('express').Express;
@@ -71,7 +70,7 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
 
     // El fichero se puede leer y contiene las hojas y la fila esperadas (#204, #547).
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(res.body as ExcelJsBuffer);
+    await wb.xlsx.load(res.body as unknown as ExcelJsBuffer);
     expect(wb.worksheets.map(w => w.name)).toEqual(['Resumen', 'Compensación', 'Por activo', 'Operaciones', 'Rendimientos', 'Lotes FIFO']);
     const ops = wb.getWorksheet('Operaciones')!;
     expect(ops.getRow(1).getCell(1).value).toBe('Fecha');
@@ -91,7 +90,7 @@ describe('GET /api/fiscal/:year/export — excel y pdf', () => {
   it('las secciones elegidas deciden las hojas del Excel; una sección desconocida es un 400', async () => {
     const res = await request(app).get('/api/fiscal/2023/export?format=excel&secciones=operaciones,resumen').buffer().parse(binario);
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(res.body as ExcelJsBuffer);
+    await wb.xlsx.load(res.body as unknown as ExcelJsBuffer);
     expect(wb.worksheets.map(w => w.name)).toEqual(['Resumen', 'Operaciones']);
     expect((await request(app).get('/api/fiscal/2023/export?format=excel&secciones=otra')).status).toBe(400);
   });
