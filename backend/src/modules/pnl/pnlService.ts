@@ -11,6 +11,7 @@ import { getAllLivePrices } from '../prices/liveFeed';
 import type { DisplayCurrency } from '../fiat/displayCurrency';
 import { db } from '../../db/client';
 import { getAppTimezone } from '../time/appTimezone';
+import { redondearEur } from '../../utils/redondeo';
 
 // Orquestación del P&L diario (#165): tenencias al cierre de cada día local
 // (Europe/Madrid), precios de cierre en caché, flujos de capital y día en
@@ -200,7 +201,7 @@ function liveDayBase(
     const price = priceTable.get(asset)?.[index];
     if (asset !== 'EUR' && price && price > 0) pricesEur[asset] = price;
   }
-  return { date, previousValue: Math.round(previousValue * 100) / 100, holdings, flows, pricesEur };
+  return { date, previousValue: redondearEur(previousValue), holdings, flows, pricesEur };
 }
 
 function heldOn(h: ReadonlyMap<string, number>, asset: string): boolean {

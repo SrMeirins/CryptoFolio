@@ -1,6 +1,7 @@
 import type { Escala } from './escalasAhorro';
 import { calcularIrpfAhorro } from './irpf';
 import { baseAhorro, compensarPerdidas, type AnioFiscal } from './compensacion';
+import { redondearEur } from '../../utils/redondeo';
 
 // Planificador de fin de año (#307). Lógica pura, sin base de datos: la
 // cuota del ejercicio en curso si se realiza una ganancia (o pérdida)
@@ -15,7 +16,7 @@ function baseConExtra(anios: readonly AnioFiscal[], year: number, extra: number)
 
 /** Cuota del ahorro del año `year` (al céntimo) si se añade `extra` al neto de ganancias y pérdidas. */
 export function cuotaConExtra(anios: readonly AnioFiscal[], year: number, tipos: readonly number[] | Escala, extra: number): number {
-  return Math.round(calcularIrpfAhorro(baseConExtra(anios, year, extra), tipos) * 100) / 100;
+  return redondearEur(calcularIrpfAhorro(baseConExtra(anios, year, extra), tipos));
 }
 
 /**

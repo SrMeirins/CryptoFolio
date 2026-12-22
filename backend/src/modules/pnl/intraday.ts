@@ -5,6 +5,7 @@ import { quarterHourPricesEur, QUARTER_MS, type PriceSeries } from '../prices/in
 import { PRICE_ALIASES } from '../prices/priceAliases';
 import { getAllLivePrices } from '../prices/liveFeed';
 import type { DisplayCurrency } from '../fiat/displayCurrency';
+import { redondearEur } from '../../utils/redondeo';
 
 // Evolución intradía de las últimas 24 h (#215), para el periodo 24H del
 // gráfico de evolución. Un punto cada 15 minutos más el instante actual
@@ -113,12 +114,12 @@ export function buildIntradaySeries({ instants, holdings, flows, priceOf, fxAt }
   const { days, totalPnl, twrPct, peakCapitalPct } = computeDailyPnl(base, valuations);
   let cumulative = 0;
   const points: IntradayPoint[] = [
-    { at: new Date(instants[0]).toISOString(), value: Math.round(base * 100) / 100, pnl: 0, pct: 0, stepPct: null, flow: 0, capitalIn: 0, capitalOut: 0, live: false },
+    { at: new Date(instants[0]).toISOString(), value: redondearEur(base), pnl: 0, pct: 0, stepPct: null, flow: 0, capitalIn: 0, capitalOut: 0, live: false },
     ...days.map(d => {
       cumulative += d.pnl;
       return {
         // % sobre el capital aportado, como el resto de periodos (#353); el TWR va aparte.
-        at: d.date, value: d.value, pnl: Math.round(cumulative * 100) / 100, pct: d.cumulativePeakCapitalPct,
+        at: d.date, value: d.value, pnl: redondearEur(cumulative), pct: d.cumulativePeakCapitalPct,
         stepPct: d.pct, flow: d.netCapitalFlow, capitalIn: d.capitalIn, capitalOut: d.capitalOut, live: d.live,
       };
     }),

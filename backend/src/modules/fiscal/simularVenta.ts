@@ -3,6 +3,8 @@
 // motor fiscal, y reparte la comisión de venta en proporción al importe de
 // cada lote: la comisión reduce el valor de transmisión.
 
+import { redondearEur } from '../../utils/redondeo';
+
 export interface LoteAbierto {
   id: string;
   walletName: string;
@@ -38,7 +40,6 @@ export interface ConsumoFifo {
 }
 
 const EPS = 1e-7;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function consumirFifo(lotes: readonly LoteAbierto[], quantity: number, priceEur: number, feePct = 0): ConsumoFifo {
   const feeRate = Math.min(Math.max(feePct, 0), 100) / 100;
@@ -67,6 +68,6 @@ export function consumirFifo(lotes: readonly LoteAbierto[], quantity: number, pr
 
   return {
     totalProceeds, totalFee, netProceeds: totalProceeds - totalFee, totalCostBasis,
-    totalGain, totalLoss, netGainLoss: round2(totalGain + totalLoss), lotsConsumed,
+    totalGain, totalLoss, netGainLoss: redondearEur(totalGain + totalLoss), lotsConsumed,
   };
 }

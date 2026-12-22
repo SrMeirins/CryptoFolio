@@ -3,6 +3,7 @@ import { db } from '../../db/client';
 import { FIFO_DUST_EPSILON } from '../../modules/fifo/constants';
 import { validateSymbol } from '../settings/settingsShared';
 import { sendInternalError } from '../../middleware/errorHandler';
+import { redondearEur } from '../../utils/redondeo';
 
 // Ventas y permutas de un activo (#284), para el gráfico y la rentabilidad
 // total del panel de detalle. Los consumos FIFO se agrupan por operación: una
@@ -68,7 +69,6 @@ router.get('/sales/:asset', async (req, res) => {
        ORDER BY opened_at ASC`,
       [asset, FIFO_DUST_EPSILON],
     );
-    const round2 = (n: number) => Math.round(n * 100) / 100;
     let realized = 0;
     let other = 0;
     let noComputable = 0;
@@ -94,9 +94,9 @@ router.get('/sales/:asset', async (req, res) => {
     res.json({
       asset,
       count: sales.length,
-      realizedEur: round2(realized),
-      otherRealizedEur: round2(other),
-      noComputableEur: round2(noComputable),
+      realizedEur: redondearEur(realized),
+      otherRealizedEur: redondearEur(other),
+      noComputableEur: redondearEur(noComputable),
       lastSaleAt: sales.at(-1)?.soldAt ?? null,
       firstAcquiredAt: first.rows[0]?.first ? new Date(first.rows[0].first).toISOString() : null,
       sales,

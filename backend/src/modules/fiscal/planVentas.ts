@@ -2,6 +2,7 @@ import type { AnioFiscal } from './compensacion';
 import type { Escala } from './escalasAhorro';
 import { colchonSinTributar, cuotaConExtra } from './planificador';
 import { consumirFifo, type LoteAbierto } from './simularVenta';
+import { redondearEur } from '../../utils/redondeo';
 
 // Plan de ventas de fin de año (#546). Función pura: aplica las ventas en su
 // orden con el FIFO global por activo (#476), de modo que dos ventas del mismo
@@ -11,7 +12,6 @@ import { consumirFifo, type LoteAbierto } from './simularVenta';
 // y los avisos (colchón superado, regla de recompra, cantidad sin saldo).
 
 const EPS = 1e-7;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface LotePlan extends LoteAbierto { asset: string; walletId: string }
 
@@ -89,20 +89,20 @@ export function simularPlan(e: EntradaPlan): EfectoPlan {
     saldo.set(k, (saldo.get(k) ?? 0) - vendida);
     return {
       indice, asset: v.asset, walletId: v.walletId, cantidad: v.cantidad, cantidadVendida: vendida, precioEur: v.precioEur,
-      bruto: round2(c.totalProceeds), comision: round2(c.totalFee), coste: round2(c.totalCostBasis), resultado: c.netGainLoss,
+      bruto: redondearEur(c.totalProceeds), comision: redondearEur(c.totalFee), coste: redondearEur(c.totalCostBasis), resultado: c.netGainLoss,
     };
   });
 
-  const ganancia = round2(ventas.reduce((s, v) => s + Math.max(0, v.resultado), 0));
-  const perdida = round2(ventas.reduce((s, v) => s + Math.min(0, v.resultado), 0));
-  const neto = round2(ganancia + perdida);
+  const ganancia = redondearEur(ventas.reduce((s, v) => s + Math.max(0, v.resultado), 0));
+  const perdida = redondearEur(ventas.reduce((s, v) => s + Math.min(0, v.resultado), 0));
+  const neto = redondearEur(ganancia + perdida);
   const cuotaAntes = cuotaConExtra(e.anios, e.year, e.tipos, 0);
   const cuotaDespues = cuotaConExtra(e.anios, e.year, e.tipos, neto);
   const colchon = colchonSinTributar(e.anios, e.year);
 
   const avisos: AvisoPlan[] = [];
   if (neto - colchon > 0.005 && cuotaDespues > cuotaAntes) {
-    avisos.push({ tipo: 'colchon', exceso: round2(neto - colchon), cuotaExtra: round2(cuotaDespues - cuotaAntes) });
+    avisos.push({ tipo: 'colchon', exceso: redondearEur(neto - colchon), cuotaExtra: redondearEur(cuotaDespues - cuotaAntes) });
   }
   // Regla de recompra (art. 33.5 LIRPF): activos que el plan vende con pérdida y se compraron hace menos de 2 meses.
   const conPerdida = new Set(ventas.filter(v => v.resultado < 0).map(v => v.asset));
