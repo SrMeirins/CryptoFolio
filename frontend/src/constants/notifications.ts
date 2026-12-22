@@ -20,6 +20,8 @@ export const NOTIFICATION_ROUTES: Record<string, string> = {
   // Verificación on-chain de direcciones (#336)
   'wallet-discrepancia':  '/settings?tab=wallets',
   'wallet-verificacion':  '/settings?tab=wallets',
+  // Wallets renombradas por repetir un nombre con distinta caja (#722)
+  'wallets-renombradas':  '/settings?tab=wallets',
   // Copias automáticas (#454)
   'backup-failed':        '/settings?tab=datos',
   'backup-unavailable':   '/settings?tab=datos',
@@ -52,6 +54,7 @@ export const NOTIFICATION_ACTIONS: Record<string, string> = {
   'import-recordatorio': 'Ir a Importar',
   'wallet-discrepancia': 'Ir a Wallets',
   'wallet-verificacion': 'Ir a Wallets',
+  'wallets-renombradas': 'Ir a Wallets',
   'backup-failed': 'Ir a Datos',
   'backup-unavailable': 'Ir a Datos',
 }
@@ -72,7 +75,7 @@ export const NOTIFICATION_CATEGORIES = [
   { key: 'portfolio', label: 'Portfolio', hint: 'Posiciones que no se pueden valorar' },
   { key: 'retiros', label: 'Retiros', hint: 'Retiros sin wallet de destino' },
   { key: 'depositos', label: 'Depósitos', hint: 'Depósitos de cripto sin coste' },
-  { key: 'wallets', label: 'Wallets', hint: 'Verificación de saldos en la blockchain' },
+  { key: 'wallets', label: 'Wallets', hint: 'Verificación de saldos en la blockchain y wallets renombradas' },
   { key: 'importar', label: 'Importar', hint: 'Exchanges sin importar, huecos y recordatorio de reimportar' },
   { key: 'fiscal', label: 'Fiscal', hint: 'Plazos de la Renta y del Modelo 721, y operaciones con lotes insuficientes' },
   { key: 'copias', label: 'Copias', hint: 'Copias automáticas fallidas o sin hacer' },

@@ -4,6 +4,7 @@ import type { WalletFull } from '../../../api/portfolio'
 import { Drawer, Dropdown, buttonClasses, iconButtonClasses } from '../../../components/ui'
 import { ColorPicker } from './ColorPicker'
 import { WALLET_TYPE_OPTIONS, inputClass } from './helpers'
+import { explicarFallo } from '../../../utils/explicarFallo'
 
 // Edición de una wallet en un panel lateral (#448): nombre, tipo, color y
 // notas. Antes solo se podían cambiar nombre y color en línea, y al hacerlo se
@@ -24,6 +25,8 @@ export function WalletEditPanel({ wallet, onSave, onClose }: {
   const [color, setColor] = useState(wallet.color)
   const [notes, setNotes] = useState(wallet.notes ?? '')
   const [saving, setSaving] = useState(false)
+  // Error al guardar junto al nombre (#722), p. ej. si otra ya lo usa con otra caja.
+  const [error, setError] = useState<string | null>(null)
   const trimmed = name.trim()
   const changed = trimmed !== wallet.name || type !== wallet.type || color !== wallet.color || notes.trim() !== (wallet.notes ?? '')
 
@@ -31,9 +34,12 @@ export function WalletEditPanel({ wallet, onSave, onClose }: {
     e.preventDefault()
     if (!trimmed || !changed) return
     setSaving(true)
+    setError(null)
     try {
       await onSave({ name: trimmed, type, color, notes: notes.trim() || null })
       onClose()
+    } catch (err) {
+      setError(explicarFallo(err))
     } finally {
       setSaving(false)
     }
@@ -53,9 +59,10 @@ export function WalletEditPanel({ wallet, onSave, onClose }: {
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5">
           <div className="space-y-1">
             <label htmlFor={`${titleId}-nombre`} className="text-xs text-fg-subtle">Nombre</label>
-            <input id={`${titleId}-nombre`} ref={nameRef} value={name} onChange={e => setName(e.target.value)} maxLength={100}
-              aria-invalid={!trimmed} className={inputClass} />
+            <input id={`${titleId}-nombre`} ref={nameRef} value={name} onChange={e => { setName(e.target.value); setError(null) }} maxLength={100}
+              aria-invalid={!trimmed || error !== null} aria-describedby={error ? `${titleId}-error` : undefined} className={inputClass} />
             {!trimmed && <p role="alert" className="text-xs text-negative-ink">El nombre no puede quedar vacío.</p>}
+            {error && <p id={`${titleId}-error`} role="alert" className="text-xs text-negative-ink">{error}</p>}
           </div>
           <div className="space-y-1">
             <span className="text-xs text-fg-subtle">Tipo</span>
