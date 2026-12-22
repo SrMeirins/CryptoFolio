@@ -4,6 +4,7 @@ import { db } from '../../db/client';
 import { DIRECCION_RE, normalizarDireccion } from '../../modules/csv/retiradas/direccion';
 import { verificarEnSegundoPlano } from '../../modules/walletSync/walletSync';
 import { longText, sendZodError, shortText } from './shared';
+import { esNombreRepetido, mensajeNombreRepetido, nombreOcupadoPor } from '../../modules/wallets/nombres';
 
 const router = Router();
 
@@ -46,6 +47,9 @@ router.post('/link-address', async (req: Request, res: Response) => {
 
       let wallet: { id: string; name: string; color: string };
       if (newWallet) {
+        // Sin distinguir mayúsculas (#722).
+        const ocupado = await nombreOcupadoPor(client, newWallet.name);
+        if (ocupado !== null) throw new ConflictoError(mensajeNombreRepetido(ocupado));
         const ins = await client.query(
           `INSERT INTO wallets (name, type, color, notes) VALUES ($1, $2, $3, $4) RETURNING id, name, color`,
           [newWallet.name, newWallet.type, newWallet.color, newWallet.notes ?? null],
@@ -73,6 +77,7 @@ router.post('/link-address', async (req: Request, res: Response) => {
   } catch (err) {
     if (err instanceof ConflictoError) { res.status(409).json({ error: err.message }); return; }
     if (err instanceof NoEncontradaError) { res.status(404).json({ error: err.message }); return; }
+    if (esNombreRepetido(err) && newWallet) { res.status(409).json({ error: mensajeNombreRepetido(newWallet.name) }); return; }
     if ((err as { code?: string }).code === '23505') { res.status(409).json({ error: 'Ya existe una wallet con ese nombre' }); return; }
     if ((err as { code?: string }).code === '23503') { res.status(400).json({ error: 'La red indicada no existe' }); return; }
     throw err;
