@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setAmountsHidden } from './format'
+import { OP_META } from '../constants/operations'
 import { fiscalDateDetail, fiscalTypeLabel, formatFiscalDate, formatFiscalQty } from './fiscalTable'
 
 // Tabla de operaciones de Fiscal (#295). Datos sintéticos.
@@ -13,8 +14,14 @@ describe('fiscalTypeLabel', () => {
     expect(fiscalTypeLabel('RARO')).toEqual({ label: 'RARO', tone: 'other' })
   })
   it('ningún tipo con consumo fiscal sale con su código (#717)', () => {
-    const tipos = ['SELL', 'SELL_FIAT', 'SELL_CRYPTO', 'BUY', 'BUY_FIAT', 'BUY_CRYPTO', 'FEE', 'FEE_NETWORK', 'FEE_EXCHANGE',
-      'WITHDRAW', 'TRANSFER_INTERNAL', 'LOST', 'GIFT_SENT', 'MARGIN_REPAY']
+    // Todos los tipos del catálogo salvo los que no consumen lotes (lista a mano,
+    // según los `case` de processTransaction en backend/src/modules/fifo/engine.ts):
+    // un tipo nuevo necesita rótulo en castellano o este test falla.
+    const sinConsumo = new Set(['DEPOSIT_FIAT', 'DEPOSIT_CRYPTO', 'WITHDRAW_FIAT', 'STAKING_LOCK', 'STAKING_UNLOCK',
+      'LAUNCHPOOL_LOCK', 'LAUNCHPOOL_UNLOCK', 'STAKING_REWARD', 'MINING_REWARD', 'LENDING_INTEREST',
+      'LENDING_INTEREST_LOCKED', 'CASHBACK', 'AIRDROP', 'FORK', 'MARGIN_BORROW', 'IGNORED'])
+    const tipos = Object.keys(OP_META).filter(t => !sinConsumo.has(t))
+    expect(tipos).toContain('TRANSFER_INTERNAL')
     for (const t of tipos) {
       const { label } = fiscalTypeLabel(t, 'XRP')
       expect(label, t).not.toBe(t)

@@ -5,7 +5,7 @@ import type { FeePaymentEffect } from '../history/consumptionRole';
 // que la tabla de Operaciones de la pantalla (frontend/src/utils/fiscalTable.ts):
 // así el PDF, el CSV y el Excel no muestran el tipo interno (SELL, BUY...).
 
-export const ROTULOS: Record<string, string> = {
+const ROTULOS: Record<string, string> = {
   SELL: 'Venta', BUY: 'Permuta', FEE_EXCHANGE: 'Comisión', FEE_NETWORK: 'Comisión', FEE: 'Comisión',
   WITHDRAW: 'Comisión', TRANSFER_INTERNAL: 'Comisión', LOST: 'Pérdida', GIFT_SENT: 'Donación', MARGIN_REPAY: 'Margen',
 };

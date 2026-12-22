@@ -22,8 +22,11 @@ describe('rotuloTipoFiscal (#669)', () => {
   });
 });
 
-// Tipos que nunca llegan a una fila fiscal: no consumen lotes (#717). Un tipo
-// nuevo que no esté aquí necesita rótulo en castellano o este test falla.
+// Tipos que nunca llegan a una fila fiscal: no consumen lotes (#717). Lista a
+// mano, según los `case` de processTransaction (fifo/engine.ts): los que no
+// llaman a processSell, processLost, processTransfer, processFee ni
+// processMarginRepay, ni abren lote con coste de compra. Un tipo nuevo que no
+// esté aquí necesita rótulo en castellano o este test falla.
 const SIN_CONSUMO_FISCAL = new Set([
   'DEPOSIT_FIAT', 'DEPOSIT_CRYPTO', 'WITHDRAW_FIAT', 'STAKING_LOCK', 'STAKING_UNLOCK', 'LAUNCHPOOL_LOCK',
   'LAUNCHPOOL_UNLOCK', 'STAKING_REWARD', 'MINING_REWARD', 'LENDING_INTEREST', 'LENDING_INTEREST_LOCKED',
