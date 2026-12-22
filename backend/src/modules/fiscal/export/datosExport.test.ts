@@ -74,7 +74,7 @@ describe('construirExport', () => {
       ev({ eventId: 's1', txId: 's1', valorAdquisicionEur: 104, gananciaPerdidaEur: -5 }),
     ];
     const d = construirExport({ year: 2025, eventos: eventosNc, tipos: TIPOS, rendimientos: [], anios: [{ year: 2025, netoGP: 5, rendimientos: 0 }] });
-    expect(d.resumen).toMatchObject({ ganancias: 10, perdidas: -5, neto: 5, noComputable: -40, baseAhorro: 5, operaciones: 3, operacionesNoComputables: 1 });
+    expect(d.resumen).toMatchObject({ ganancias: 10, perdidas: -5, neto: 5, noComputable: -40, baseAhorro: 5, operaciones: 2, lotes: 3, operacionesNoComputables: 1 });
     // La donación con un lote en ganancia y otro en pérdida da dos filas: la que computa y la no computable, aparte.
     expect(d.operaciones.map(o => [o.tipo, o.resultado, o.noComputable])).toEqual([['Donación', 10, false], ['Venta', -5, false]]);
     expect(d.operacionesNoComputables.map(o => [o.resultado, o.noComputable])).toEqual([[-40, true]]);
@@ -84,7 +84,7 @@ describe('construirExport', () => {
     for (const f of [...d.operaciones, ...d.operacionesNoComputables, ...d.lotes, ...d.lotesNoComputables]) {
       expect(f.resultado).toBeCloseTo((f.valorTransmision - f.gastosTransmision) - (f.valorAdquisicion + f.gastosAdquisicion), 2);
     }
-    expect(d.activos[0]).toMatchObject({ operaciones: 3, ganancias: 10, perdidas: -5, neto: 5, noComputable: -40 });
+    expect(d.activos[0]).toMatchObject({ operaciones: 2, ganancias: 10, perdidas: -5, neto: 5, noComputable: -40 });
   });
 
   it('fechas en DD/MM/AAAA', () => {

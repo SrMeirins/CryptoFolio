@@ -24,16 +24,18 @@ router.get('/:year/breakdown', async (req: Request, res: Response) => {
   const result = await db.query(`
     SELECT
       fl.asset,
-      COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS ganancias,
-      COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS perdidas,
-      COALESCE(SUM(flc.gain_loss_eur), 0) AS neto,
-      COUNT(*) AS operaciones
+      COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS ganancias,
+      COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS perdidas,
+      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS neto,
+      -- Una operación es una transacción y un activo (#718), con las no computables: cuadra con la tabla y las exportaciones.
+      COUNT(DISTINCT flc.consuming_transaction_id) AS operaciones
     FROM fifo_lot_consumptions flc
     JOIN fifo_lots fl ON fl.id = flc.lot_id
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
-      AND flc.fiscal_event_type IN ('GAIN', 'LOSS')
+      AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')
     GROUP BY fl.asset
-    ORDER BY ABS(SUM(flc.gain_loss_eur)) DESC
+    HAVING COUNT(*) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE') > 0  -- un activo solo con pérdidas no computables no entra (#708)
+    ORDER BY ABS(COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0)) DESC, fl.asset
   `, [year, tz]);
 
   res.json(result.rows.map((r: Record<string, unknown>) => ({
@@ -56,13 +58,14 @@ router.get('/:year/monthly', async (req: Request, res: Response) => {
   const result = await db.query(`
     SELECT
       EXTRACT(MONTH FROM flc.consumed_at AT TIME ZONE $2)::int AS mes,
-      COALESCE(SUM(flc.gain_loss_eur), 0)      AS neto_mes,
-      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.gain_loss_eur > 0), 0) AS ganancias_mes,
-      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.gain_loss_eur < 0), 0) AS perdidas_mes,
-      COUNT(*) AS operaciones_mes
+      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0)      AS neto_mes,
+      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.gain_loss_eur > 0 AND flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS ganancias_mes,
+      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.gain_loss_eur < 0 AND flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS perdidas_mes,
+      COUNT(DISTINCT (flc.consuming_transaction_id, fl.asset)) AS operaciones_mes
     FROM fifo_lot_consumptions flc
+    JOIN fifo_lots fl ON fl.id = flc.lot_id
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
-      AND flc.fiscal_event_type IN ('GAIN', 'LOSS')
+      AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')
     GROUP BY mes
     ORDER BY mes
   `, [year, tz]);
@@ -113,18 +116,29 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     SELECT
       COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS total_ganancias,
       COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS total_perdidas,
-      COALESCE(SUM(flc.gain_loss_eur), 0) AS neto,
-      COUNT(*) AS num_operaciones
+      COALESCE(SUM(flc.gain_loss_eur), 0) AS neto
     FROM fifo_lot_consumptions flc
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
       AND flc.fiscal_event_type IN ('GAIN', 'LOSS')
   `, [year, tz]);
 
+  // Recuentos (#718): una operación es una transacción y un activo, con las
+  // no computables (#708); los lotes consumidos se cuentan aparte.
+  const cuentaRes = await db.query(`
+    SELECT COUNT(DISTINCT (flc.consuming_transaction_id, fl.asset)) AS operaciones,
+           COUNT(*) AS lotes
+    FROM fifo_lot_consumptions flc
+    JOIN fifo_lots fl ON fl.id = flc.lot_id
+    WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
+      AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')
+  `, [year, tz]);
+
   // Pérdidas no computables (#708, art. 33.5 LIRPF): se informan aparte y no
   // entran en el neto, la compensación ni la cuota.
   const ncRes = await db.query(`
-    SELECT COALESCE(SUM(flc.gain_loss_eur), 0) AS total, COUNT(DISTINCT flc.consuming_transaction_id) AS operaciones, COUNT(*) AS consumos
+    SELECT COALESCE(SUM(flc.gain_loss_eur), 0) AS total, COUNT(DISTINCT (flc.consuming_transaction_id, fl.asset)) AS operaciones
     FROM fifo_lot_consumptions flc
+    JOIN fifo_lots fl ON fl.id = flc.lot_id
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1
       AND flc.fiscal_event_type = 'NO_COMPUTABLE'
   `, [year, tz]);
@@ -158,8 +172,10 @@ router.get('/:year/summary', async (req: Request, res: Response) => {
     totalGanancias:              parseFloat(gpRes.rows[0].total_ganancias),
     totalPerdidas:               parseFloat(gpRes.rows[0].total_perdidas),
     netoPatrimonial:             parseFloat(gpRes.rows[0].neto),
-    // Con las no computables (#708): el recuento cuadra con la tabla de Operaciones, que también las lista.
-    numOperacionesPatrimoniales: parseInt(gpRes.rows[0].num_operaciones) + parseInt(ncRes.rows[0].consumos),
+    // Una transacción y un activo, con las no computables (#708): cuadra con la tabla de Operaciones y las exportaciones (#718).
+    numOperacionesPatrimoniales: parseInt(cuentaRes.rows[0].operaciones),
+    // Lotes FIFO consumidos por esas operaciones (#718): se rotulan aparte.
+    numLotesConsumidos:          parseInt(cuentaRes.rows[0].lotes),
     // Negativo: pérdidas que no restan (donaciones y pérdidas sin justificar, #708).
     totalNoComputable:           parseFloat(ncRes.rows[0].total),
     numNoComputables:            parseInt(ncRes.rows[0].operaciones),

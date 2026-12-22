@@ -172,7 +172,7 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
         [{ texto: 'Pérdidas de años anteriores compensadas' }, imp(r.compensado)],
         [{ texto: 'Base del ahorro', negrita: true }, { texto: eur(r.baseAhorro), negrita: true }],
         [{ texto: 'Cuota estimada del ahorro', negrita: true }, { texto: eur(r.cuota), negrita: true }],
-        [{ texto: 'Operaciones y rendimientos' }, { texto: `${r.operaciones} y ${r.rendimientos}` }],
+        [{ texto: 'Operaciones, lotes consumidos y cobros de rendimientos' }, { texto: `${r.operaciones}, ${r.lotes} y ${r.rendimientos}` }],
       ]);
     } else if (s === 'compensacion') {
       tabla([

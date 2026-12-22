@@ -5,8 +5,9 @@ import type { Declaracion } from '../../../api/portfolio'
 // Declarado frente a actual (#542): todos los conceptos de la marca, con los
 // que han cambiado destacados y su diferencia.
 
-const fmt = (campo: string, v: number) => (campo === 'operaciones' ? formatNumber(v, 0) : formatEur(v))
-const fmtDif = (campo: string, v: number) => (campo === 'operaciones' ? `${v > 0 ? '+' : ''}${formatNumber(v, 0)}` : formatEurSigned(v))
+const esRecuento = (campo: string) => campo === 'operaciones' || campo === 'numRendimientos'
+const fmt = (campo: string, v: number) => (esRecuento(campo) ? formatNumber(v, 0) : formatEur(v))
+const fmtDif = (campo: string, v: number) => (esRecuento(campo) ? `${v > 0 ? '+' : ''}${formatNumber(v, 0)}` : formatEurSigned(v))
 
 export function TablaDiferencias({ marca, titulo }: { marca: Declaracion; titulo: string }) {
   const filas = tablaDiferencias(marca)

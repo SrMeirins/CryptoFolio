@@ -7,6 +7,8 @@ export interface FiscalSummary {
   totalPerdidas: number
   netoPatrimonial: number
   numOperacionesPatrimoniales: number
+  /** Lotes FIFO consumidos por esas operaciones (#718). */
+  numLotesConsumidos?: number
   /**
    * Pérdidas que no computan (#708, art. 33.5 LIRPF): donaciones y pérdidas sin
    * justificar. Negativo o 0; fuera de las pérdidas, el neto y la cuota.

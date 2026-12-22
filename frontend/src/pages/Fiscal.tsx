@@ -1,3 +1,4 @@
+import { recuentosEjercicio } from '../utils/recuentosFiscal'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -331,8 +332,10 @@ export function Fiscal() {
         onSelect: () => openOperaciones({ avisos: '1' }), destination: 'Operaciones' }] : []),
       { key: 'rendimientos', label: 'Rendimientos', value: summary.totalRendimientos, format: formatEur,
         onSelect: () => openOperaciones({ seccion: 'rendimientos' }), destination: 'Operaciones' },
-      { key: 'ops', label: 'Operaciones', value: summary.numOperacionesPatrimoniales + summary.numRendimientos, format: v => formatNumber(v, 0),
-        onSelect: () => openOperaciones({}), destination: 'Operaciones' },
+      // Tres cifras con rótulo propio (#718): operaciones (transacción y activo), lotes y cobros no se suman.
+      ...recuentosEjercicio(summary).map(r => ({ key: r.key, label: r.label, value: r.value, format: (v: number) => formatNumber(v, 0),
+        ...(r.key === 'ops' && { onSelect: () => openOperaciones({}), destination: 'Operaciones' }),
+        ...(r.key === 'cobros' && { onSelect: () => openOperaciones({ seccion: 'rendimientos' }), destination: 'Operaciones' }) })),
     ] : [],
     operaciones: ov ? [
       { key: 'ganancias', label: 'Ganancias', value: ov.totalGanancias, format: formatEur, tone: tono(ov.totalGanancias) },

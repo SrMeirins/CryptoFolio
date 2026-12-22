@@ -120,7 +120,8 @@ export async function excelBuffer(d: DatosExport, secciones: readonly Seccion[])
         ['Base del ahorro', r.baseAhorro],
         ['Cuota estimada del ahorro', r.cuota],
         ['Operaciones', r.operaciones, CANT],
-        ['Rendimientos', r.rendimientos, CANT],
+        ['Lotes consumidos', r.lotes, CANT],
+        ['Cobros de rendimientos', r.rendimientos, CANT],
       ];
       for (const [k, v, fmt] of filas) ws.addRow({ k, v }).getCell('v').numFmt = fmt ?? EUR;
       continue;

@@ -28,14 +28,15 @@ router.get('/:year/neto-hasta', async (req: Request, res: Response) => {
 
   const r = await db.query(`
     SELECT
-      COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS ganancias,
-      COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END), 0) AS perdidas,
-      COALESCE(SUM(flc.gain_loss_eur), 0) AS neto,
-      COUNT(*) AS operaciones
+      COALESCE(SUM(CASE WHEN flc.gain_loss_eur > 0 THEN flc.gain_loss_eur ELSE 0 END) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS ganancias,
+      COALESCE(SUM(CASE WHEN flc.gain_loss_eur < 0 THEN flc.gain_loss_eur ELSE 0 END) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS perdidas,
+      COALESCE(SUM(flc.gain_loss_eur) FILTER (WHERE flc.fiscal_event_type <> 'NO_COMPUTABLE'), 0) AS neto,
+      COUNT(DISTINCT (flc.consuming_transaction_id, fl.asset)) AS operaciones
     FROM fifo_lot_consumptions flc
+    JOIN fifo_lots fl ON fl.id = flc.lot_id
     WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $3) = $1
       AND (flc.consumed_at AT TIME ZONE $3)::date <= $2::date
-      AND flc.fiscal_event_type IN ('GAIN', 'LOSS')
+      AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')
   `, [year, hasta, tz]);
 
   res.json({
