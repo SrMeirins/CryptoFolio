@@ -34,7 +34,7 @@ const r2 = (n: number) => Number(n.toFixed(2));
 const sumar = (v: readonly number[]) => r2(v.reduce((s, x) => s + x, 0));
 /** Importe como lo escribe el PDF, sin el símbolo (no está en latin1). */
 const eurPdf = (n: number) => n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-const lineas = (texto: string) => texto.replace(/^﻿/, '').split('\r\n').slice(1).filter(Boolean).map(l => l.split(';'));
+const lineas = (texto: string) => texto.replace(/^\uFEFF/, '').split('\r\n').slice(1).filter(Boolean).map(l => l.split(';'));
 
 let testDb: TestDatabase;
 let pool: Pool;

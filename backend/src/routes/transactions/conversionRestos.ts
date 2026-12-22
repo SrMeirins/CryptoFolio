@@ -10,6 +10,7 @@ import { consumirFifo } from '../../modules/fiscal/simularVenta';
 import { responderRecalculando } from './transactionsShared';
 import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente';
+import { redondearEur } from '../../utils/redondeo';
 
 // Conversión de restos (#530): varios saldos residuales de una misma wallet se
 // convierten en otro activo (p. ej. «Convertir a BNB» de Binance). Se
@@ -92,7 +93,7 @@ router.post('/conversion-restos/preview', async (req: Request, res: Response) =>
       recibido: v.data.recibido,
       precioRecibidoEur: precio,
       items,
-      totalGainLossEur: conResultado.length === items.length ? Math.round(conResultado.reduce((s, i) => s + (i.gainLossEur ?? 0), 0) * 100) / 100 : null,
+      totalGainLossEur: conResultado.length === items.length ? redondearEur(conResultado.reduce((s, i) => s + (i.gainLossEur ?? 0), 0)) : null,
     });
   } catch (e) {
     sendInternalError(res, e, 'POST /api/v1/transactions/conversion-restos/preview');
