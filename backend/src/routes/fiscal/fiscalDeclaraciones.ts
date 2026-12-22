@@ -9,6 +9,7 @@ import { resetObligaciones721Cache } from '../../modules/fiscal/obligacion721';
 import { endOfLocalYear, localYearMonth } from '../../modules/time/localTime';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { db } from '../../db/client';
+import { redondearEur } from '../../utils/redondeo';
 
 // Estado de la declaración de un ejercicio cerrado (#311, #542): revisado,
 // Renta presentada y Modelo 721 presentado. Se consultan las marcas (con los
@@ -105,7 +106,7 @@ router.put('/:year/declaracion/modelo721', async (req: Request, res: Response) =
     // Valor a 31 de diciembre que computa y, para la regla de extinción del año
     // siguiente, las monedas declaradas por entidad (#545).
     const { grupos, veredicto } = await estado721(year, endOfLocalYear(tz, year));
-    const valor = parsed.data.valor ?? Math.round(veredicto.valorEur * 100) / 100;
+    const valor = parsed.data.valor ?? redondearEur(veredicto.valorEur);
     const guardada = await guardarDeclaracion(year, 'modelo721', { valor, umbral: veredicto.umbral, posiciones: posicionesDe(grupos) });
     resetObligaciones721Cache();   // cambia la regla del incremento para el calendario
     res.json(guardada);

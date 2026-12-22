@@ -20,6 +20,7 @@ import { PatronSemanal } from './PatronSemanal'
 import { CabeceraPeriodo } from './CabeceraPeriodo'
 import { TiraPeriodo } from './TiraPeriodo'
 import { BarrasPnl } from './BarrasPnl'
+import { redondearEur } from '../../../utils/redondeo'
 
 // Resumen del periodo del panel P&L diario (#511): cabecera con el acumulado,
 // tira de métricas y gráfico de barras con el acumulado, sobre el rango del
@@ -53,7 +54,7 @@ export function ResumenPeriodo({ rango, today, onHover, onOpenDay, onOpenMonth }
 
   // Días con hoy en vivo, como en el calendario.
   const dias = useMemo(() => (data?.days ?? []).map(d =>
-    d.live && live && data?.today?.date === d.date ? { ...d, pnl: Math.round(live.pnl * 100) / 100, pct: live.pct } : d,
+    d.live && live && data?.today?.date === d.date ? { ...d, pnl: redondearEur(live.pnl), pct: live.pct } : d,
   ), [data, live])
   const r = resolverRango(rango, today)
   const desde = r.from ?? data?.from ?? today

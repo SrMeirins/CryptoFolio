@@ -1,12 +1,12 @@
 import type { PnlMetric } from './pnlChart'
 import type { EvolutionPoint } from './evolutionSeries'
+import { redondearEur } from './redondeo'
 
 // Resumen del periodo del gráfico de evolución (#214): rentabilidad y P&L,
 // mejor y peor día (u hora en 24H), máxima caída y marcadores de depósitos y
 // retiradas. Funciones puras; el componente solo las pinta.
 
 const HOUR_MS = 3_600_000
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 // Un día (o tramo) con capital de partida ínfimo da porcentajes sin sentido
 // (#245): con 80 € en cartera, perderlos es un −100 % que hundiría para
@@ -60,7 +60,7 @@ export function steps(points: readonly EvolutionPoint[]): Step[] {
 function periods(points: readonly EvolutionPoint[], intraday: boolean): Extreme[] {
   const list = steps(points)
   if (!intraday) {
-    return list.filter((_, i) => points[i].stepPct !== null).map(s => ({ x: s.x, pct: s.pct, pnl: round2(s.pnl) }))
+    return list.filter((_, i) => points[i].stepPct !== null).map(s => ({ x: s.x, pct: s.pct, pnl: redondearEur(s.pnl) }))
   }
   // Un punto cierra el tramo de 15 min anterior: el de las 15:00 pertenece a la hora de las 14:00.
   const hours = new Map<number, { growth: number; valid: boolean; pnl: number }>()
@@ -74,7 +74,7 @@ function periods(points: readonly EvolutionPoint[], intraday: boolean): Extreme[
       pnl: h.pnl + s.pnl,
     })
   }
-  return [...hours].map(([x, h]) => ({ x, pct: h.valid ? (h.growth - 1) * 100 : null, pnl: round2(h.pnl) }))
+  return [...hours].map(([x, h]) => ({ x, pct: h.valid ? (h.growth - 1) * 100 : null, pnl: redondearEur(h.pnl) }))
 }
 
 /**
@@ -164,7 +164,7 @@ export function flowBuckets(points: readonly EvolutionPoint[], intraday: boolean
     b.withdrawals += p.withdrawal
     b.days += 1
   }
-  return [...buckets.values()].map(b => ({ ...b, deposits: round2(b.deposits), withdrawals: round2(b.withdrawals) }))
+  return [...buckets.values()].map(b => ({ ...b, deposits: redondearEur(b.deposits), withdrawals: redondearEur(b.withdrawals) }))
 }
 
 /**
@@ -182,7 +182,7 @@ export function applyLiveToday(
   if (!live || !last?.live) return [...points]
   const prev = points.length > 1 ? points[points.length - 2] : null
   const prevPnl = prev?.pnl ?? 0
-  const pnl = round2(prevPnl + live.pnl)
+  const pnl = redondearEur(prevPnl + live.pnl)
   const pct = metric === 'twr'
     ? ((1 + (prev?.pct ?? 0) / 100) * (1 + (live.pct ?? 0) / 100) - 1) * 100
     : Math.abs(last.pnl) >= 1 ? last.pct * (pnl / last.pnl) : last.pct

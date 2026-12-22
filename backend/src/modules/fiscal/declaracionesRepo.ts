@@ -6,6 +6,7 @@ import { localYearMonth } from '../time/localTime';
 import { getAppTimezone } from '../time/appTimezone';
 import type { CifrasRenta, Presentacion721 } from './declaraciones';
 import { OPS_RCM_AHORRO } from './clasificacionRentas';
+import { redondearEur } from '../../utils/redondeo';
 
 // Acceso a los ejercicios declarados (#311) y cifras actuales de la Renta de
 // un ejercicio, calculadas con las mismas consultas y reglas que Fiscal.
@@ -33,14 +34,13 @@ export async function cifrasRenta(year: number): Promise<CifrasRenta> {
   const neto = parseFloat(gp.neto);
   const rendimientos = parseFloat(rend.total);
   const base = Math.max(0, detalle ? baseAhorro(detalle) : neto + rendimientos);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
-    ganancias: r2(parseFloat(gp.ganancias)),
-    perdidas: r2(parseFloat(gp.perdidas)),
-    neto: r2(neto),
-    rendimientos: r2(rendimientos),
+    ganancias: redondearEur(parseFloat(gp.ganancias)),
+    perdidas: redondearEur(parseFloat(gp.perdidas)),
+    neto: redondearEur(neto),
+    rendimientos: redondearEur(rendimientos),
     operaciones: parseInt(gp.operaciones, 10) + parseInt(rend.n, 10),
-    base: r2(base),
+    base: redondearEur(base),
     cuota: calcularIrpfAhorro(base, tipos),
   };
 }

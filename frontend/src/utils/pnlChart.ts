@@ -1,4 +1,5 @@
 import { zonedFormat } from './zonedFormat'
+import { redondearEur } from './redondeo'
 // Serie del gráfico de rentabilidad acumulada del Dashboard (#166).
 //
 // Métrica por periodo:
@@ -66,7 +67,7 @@ export function buildPnlSeries(days: readonly PnlDay[], period: PnlPeriod): PnlP
     return {
       date: day.date,
       pct: metric === 'twr' ? day.cumulativePct : day.cumulativePeakCapitalPct,
-      pnl: Math.round(cumulative * 100) / 100,
+      pnl: redondearEur(cumulative),
       live: day.live,
     }
   })

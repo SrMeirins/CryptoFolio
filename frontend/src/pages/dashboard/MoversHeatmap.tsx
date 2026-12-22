@@ -6,6 +6,7 @@ import { cellTier, squarify, withMinShare, type CellTier, type Rect } from '../.
 import { HEAT_CAP, heatBackground, type HeatCell, type MoversMode } from '../../utils/topMovers'
 import { formatMoney, formatPercent, formatPrice, type Currency } from '../../utils/format'
 import { useFlashOnChange } from '../../hooks/useFlashOnChange'
+import { redondear } from '../../utils/redondeo'
 
 // Mapa de calor de la cartera (#233), con acabado de visor de mercado:
 // - Área según el valor de la posición, con un mínimo del 4,5 % para que toda
@@ -66,7 +67,7 @@ function Cell({ cell, rect, width, cap, currency, dimmed, marca, focusable, regi
   onKey: (e: KeyboardEvent<HTMLButtonElement>) => void
   onActive: (active: boolean) => void; onOpen: () => void
 }) {
-  const flash = useFlashOnChange(Math.round(cell.pct * 100) / 100, 900)
+  const flash = useFlashOnChange(redondear(cell.pct, 2), 900)
   const background = heatBackground(cell.pct, cap)
   const tier = cellTier((rect.w / 100) * width, (rect.h / 100) * HEIGHT)
   const otros = cell.members.length > 0

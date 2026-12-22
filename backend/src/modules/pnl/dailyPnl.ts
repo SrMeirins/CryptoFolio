@@ -18,6 +18,8 @@
 // Los flujos de capital se valoran al mismo precio que la cartera ese día,
 // así que un depósito o una retirada no altera el P&L del día.
 
+import { redondear, redondearEur } from '../../utils/redondeo';
+
 export interface DayValuation {
   date: string;      // YYYY-MM-DD (día local Europe/Madrid)
   value: number;     // valor de la cartera al cierre (o en vivo si es hoy)
@@ -59,8 +61,6 @@ export function minBaseFor(previousValue: number, days: readonly Pick<DayValuati
   const peak = days.reduce((m, d) => Math.max(m, d.value), previousValue);
   return Math.max(MIN_BASE_ABS, peak * MIN_BASE_SHARE);
 }
-const round2 = (n: number) => Math.round(n * 100) / 100;
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
 
 export function computeDailyPnl(
   previousValue: number,
@@ -98,24 +98,24 @@ export function computeDailyPnl(
 
     result.push({
       ...day,
-      value: round2(day.value),
-      inflow: round2(day.inflow),
-      outflow: round2(day.outflow),
-      pnl: round2(pnl),
-      pct: pct === null ? null : round4(pct),
-      cumulativePct: round4((growth - 1) * 100),
-      cumulativeDietzPct: round4(dietz),
-      cumulativePeakCapitalPct: round4(peakCapitalPct),
-      netCapitalFlow: round2(day.netCapitalFlow),
-      capitalIn: round2(day.capitalIn ?? 0),
-      capitalOut: round2(day.capitalOut ?? 0),
+      value: redondearEur(day.value),
+      inflow: redondearEur(day.inflow),
+      outflow: redondearEur(day.outflow),
+      pnl: redondearEur(pnl),
+      pct: pct === null ? null : redondear(pct, 4),
+      cumulativePct: redondear((growth - 1) * 100, 4),
+      cumulativeDietzPct: redondear(dietz, 4),
+      cumulativePeakCapitalPct: redondear(peakCapitalPct, 4),
+      netCapitalFlow: redondearEur(day.netCapitalFlow),
+      capitalIn: redondearEur(day.capitalIn ?? 0),
+      capitalOut: redondearEur(day.capitalOut ?? 0),
     });
     prev = day.value;
   }
 
   return {
-    days: result, totalPnl: round2(totalPnl), twrPct: round4((growth - 1) * 100),
-    dietzPct: round4(dietz), peakCapitalPct: round4(peakCapitalPct),
+    days: result, totalPnl: redondearEur(totalPnl), twrPct: redondear((growth - 1) * 100, 4),
+    dietzPct: redondear(dietz, 4), peakCapitalPct: redondear(peakCapitalPct, 4),
   };
 }
 

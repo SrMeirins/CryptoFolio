@@ -4,12 +4,19 @@ import { calcularIrpfAhorro } from '../irpf';
 import type { Escala } from '../escalasAhorro';
 import type { FeePaymentEffect } from '../../history/consumptionRole';
 import { rotuloTipoFiscal } from '../tipoFiscal';
+import { redondearEur, repartirRedondeo } from '../../../utils/redondeo';
 
 // Datos de una exportación fiscal (#547), comunes a CSV, Renta Web, Excel y
 // PDF: así los totales de cada formato son los mismos y coinciden con la
 // pantalla. Función pura. Las operaciones se agrupan por transacción y activo
 // como en la tabla de Operaciones (una venta que consume varios lotes es una
 // fila, y el BNB de su comisión, otra, #669); el detalle por lote va en «Lotes FIFO».
+//
+// Redondeo (#716): los totales se calculan sobre los valores sin redondear y se
+// redondean al final, como la pantalla. Las filas reparten la diferencia de
+// redondeo acumulada (repartirRedondeo), así que la columna suma su total, y
+// cada fila de transmisión cumple
+// (transmisión - gastos) - (adquisición + gastos) = resultado al céntimo.
 
 export const SECCIONES = ['resumen', 'compensacion', 'activos', 'operaciones', 'rendimientos', 'lotes'] as const;
 export type Seccion = typeof SECCIONES[number];
@@ -29,7 +36,49 @@ export const TITULO_SECCION: Record<Seccion, string> = {
 
 const CANAL: Record<string, string> = { orden: 'Orden', convert: 'Convert', saldos: 'Saldos a BNB', liquidacion: 'Liquidación' };
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+/**
+ * Descuadre máximo de una fila que se atribuye al redondeo (#716). Uno mayor
+ * viene de los datos, no del redondeo, y se deja a la vista sin repartirlo.
+ */
+const DESCUADRE_REDONDEO_EUR = 0.05;
+
+interface FilaTransmision {
+  valorTransmision: number;
+  gastosTransmision: number;
+  valorAdquisicion: number;
+  gastosAdquisicion: number;
+  resultado: number;
+}
+
+/**
+ * Filas de transmisión al céntimo (#716): el resultado reparte la diferencia
+ * acumulada, así que la columna suma el total sin redondear redondeado (el de
+ * la pantalla), y el valor de adquisición absorbe lo que falte para que la fila
+ * cumpla su relación. Si la dejara negativa (un lote con coste 0, #709), lo
+ * absorbe el valor de transmisión.
+ */
+function cuadrarFilas<T extends FilaTransmision>(filas: readonly T[]): T[] {
+  const resultados = repartirRedondeo(filas.map(f => f.resultado));
+  return filas.map((f, i) => {
+    const fila = {
+      ...f,
+      valorTransmision: redondearEur(f.valorTransmision), gastosTransmision: redondearEur(f.gastosTransmision),
+      valorAdquisicion: redondearEur(f.valorAdquisicion), gastosAdquisicion: redondearEur(f.gastosAdquisicion),
+      resultado: resultados[i],
+    };
+    const residuo = redondearEur(fila.valorTransmision - fila.gastosTransmision - fila.valorAdquisicion - fila.gastosAdquisicion - fila.resultado);
+    if (residuo === 0 || Math.abs(residuo) > DESCUADRE_REDONDEO_EUR) return fila;
+    const adquisicion = redondearEur(fila.valorAdquisicion + residuo);
+    if (adquisicion >= 0) return { ...fila, valorAdquisicion: adquisicion };
+    return { ...fila, valorAdquisicion: 0, valorTransmision: redondearEur(fila.valorTransmision - adquisicion) };
+  });
+}
+
+/** Redondea `campo` de cada fila repartiendo la diferencia acumulada (#716). */
+function repartirCampo<T>(filas: T[], campo: { [K in keyof T]: T[K] extends number ? K : never }[keyof T]): T[] {
+  const partes = repartirRedondeo(filas.map(f => f[campo] as number));
+  return filas.map((f, i) => ({ ...f, [campo]: partes[i] }));
+}
 
 export interface OperacionExport {
   fecha: string;
@@ -196,27 +245,30 @@ export function construirExport(e: {
       });
     }
   }
-  const todas = [...porTxActivo.values()].map(o => ({
-    ...o,
-    valorTransmision: round2(o.valorTransmision), gastosTransmision: round2(o.gastosTransmision),
-    valorAdquisicion: round2(o.valorAdquisicion), gastosAdquisicion: round2(o.gastosAdquisicion), resultado: round2(o.resultado),
-  }));
-  const operaciones = todas.filter(o => !o.noComputable);
-  const operacionesNoComputables = todas.filter(o => o.noComputable);
+  const sinRedondear = [...porTxActivo.values()];
+  const operaciones = cuadrarFilas(sinRedondear.filter(o => !o.noComputable));
+  const operacionesNoComputables = cuadrarFilas(sinRedondear.filter(o => o.noComputable));
+  const todas = [...operaciones, ...operacionesNoComputables];
 
   const todosLotes: LoteExport[] = e.eventos.map(ev => ({
     fecha: ev.fecha, activo: ev.activoTransmitido, clave: ev.contrapartidaClave, descripcion: ev.contrapartidaDescripcion, cantidad: ev.cantidadTransmitida, fechaAdquisicion: ev.fechaAdquisicion, wallet: ev.wallet,
-    valorTransmision: round2(ev.valorTransmisionEur), gastosTransmision: round2(ev.gastosTransmisionEur),
-    valorAdquisicion: round2(ev.valorAdquisicionEur), gastosAdquisicion: round2(ev.gastosAdquisicionEur),
-    resultado: round2(ev.gananciaPerdidaEur), noComputable: ev.noComputable,
+    valorTransmision: ev.valorTransmisionEur, gastosTransmision: ev.gastosTransmisionEur,
+    valorAdquisicion: ev.valorAdquisicionEur, gastosAdquisicion: ev.gastosAdquisicionEur,
+    resultado: ev.gananciaPerdidaEur, noComputable: ev.noComputable,
   }));
-  const lotes = todosLotes.filter(l => !l.noComputable);
-  const lotesNoComputables = todosLotes.filter(l => l.noComputable);
+  const lotes = cuadrarFilas(todosLotes.filter(l => !l.noComputable));
+  const lotesNoComputables = cuadrarFilas(todosLotes.filter(l => l.noComputable));
 
+  // Cada base reparte su redondeo por separado: su columna suma su total.
   const rendimientos: RendimientoExport[] = e.rendimientos.map(r => ({
-    fecha: r.fecha, tipo: r.tipo, base: r.base === 'general' ? 'General' : 'Ahorro', activo: r.activo, cantidad: r.cantidad, wallet: r.wallet, valor: round2(r.valorEur),
+    fecha: r.fecha, tipo: r.tipo, base: r.base === 'general' ? 'General' : 'Ahorro', activo: r.activo, cantidad: r.cantidad, wallet: r.wallet, valor: r.valorEur,
     sinPrecio: r.sinPrecio,
   }));
+  for (const base of ['Ahorro', 'General'] as const) {
+    const indices = rendimientos.flatMap((r, i) => (r.base === base ? [i] : []));
+    const partes = repartirRedondeo(indices.map(i => rendimientos[i].valor));
+    indices.forEach((i, k) => { rendimientos[i] = { ...rendimientos[i], valor: partes[k] }; });
+  }
 
   // Ganancias y pérdidas por lote consumido, como el resumen y el desglose de
   // la pantalla: una venta con lotes en ganancia y en pérdida suma a los dos.
@@ -232,33 +284,41 @@ export function construirExport(e: {
     if (l.gananciaPerdidaEur >= 0) a.ganancias += l.gananciaPerdidaEur; else a.perdidas += l.gananciaPerdidaEur;
     a.neto += l.gananciaPerdidaEur;
   }
-  const activos = [...porActivo.values()]
-    .map(a => ({ ...a, ganancias: round2(a.ganancias), perdidas: round2(a.perdidas), neto: round2(a.neto), noComputable: round2(a.noComputable) }))
-    .sort((x, y) => Math.abs(y.neto) - Math.abs(x.neto) || x.activo.localeCompare(y.activo));
+  // Ganancias, pérdidas y no computables reparten cada una su redondeo sobre su
+  // propia suma; el neto sale de ganancias + pérdidas, para que cada fila cuadre
+  // y un activo sin pérdidas siga con 0 (no con un céntimo de la diferencia).
+  const ordenados = [...porActivo.values()].sort((x, y) => Math.abs(y.neto) - Math.abs(x.neto) || x.activo.localeCompare(y.activo));
+  const activos = repartirCampo(repartirCampo(repartirCampo(ordenados, 'ganancias'), 'perdidas'), 'noComputable')
+    .map(a => ({ ...a, neto: redondearEur(a.ganancias + a.perdidas) }));
 
   // Compensación y cuota del ejercicio, con el mismo cálculo que la pantalla.
   const { detalle, origenes } = compensarPerdidas(e.anios);
   const d = detalle.find(x => x.year === e.year);
   const base = d ? Math.max(0, baseAhorro(d)) : 0;
-  const compensacion: CompensacionExport[] = origenes
+  const aplicadas = origenes
     .filter(o => o.year < e.year && o.original > 0.005)
-    .map(o => {
-      const apl = o.aplicaciones.filter(a => a.year === e.year).reduce((s, a) => s + a.patrim + a.rend, 0);
-      return { anio: o.year, original: round2(o.original), aplicadaEnEjercicio: round2(apl), pendiente: round2(o.pendiente), caducaEn: o.caducaEn };
-    })
+    .map(o => ({
+      anio: o.year, original: redondearEur(o.original), caducaEn: o.caducaEn, pendiente: o.pendiente,
+      aplicadaEnEjercicio: o.aplicaciones.filter(a => a.year === e.year).reduce((s, a) => s + a.patrim + a.rend, 0),
+    }))
     .filter(c => c.aplicadaEnEjercicio > 0.005 || c.pendiente > 0.005);
+  const compensacion: CompensacionExport[] = repartirCampo(repartirCampo(aplicadas, 'aplicadaEnEjercicio'), 'pendiente')
+    .map(({ anio, original, aplicadaEnEjercicio, pendiente, caducaEn }) => ({ anio, original, aplicadaEnEjercicio, pendiente, caducaEn }));
 
+  // Totales sobre los valores sin redondear (#716), redondeados al final.
   const computables = e.eventos.filter(l => !l.noComputable);
-  const ganancias = round2(computables.reduce((s, l) => s + Math.max(0, l.gananciaPerdidaEur), 0));
-  const perdidas = round2(computables.reduce((s, l) => s + Math.min(0, l.gananciaPerdidaEur), 0));
+  const suma = (valores: readonly number[]) => redondearEur(valores.reduce((s, v) => s + v, 0));
+  const rendimientosDe = (b: Rendimiento['base']) => suma(e.rendimientos.filter(r => r.base === b).map(r => r.valorEur));
   const resumen: ResumenExport = {
-    ganancias, perdidas, neto: round2(ganancias + perdidas),
-    noComputable: round2(e.eventos.reduce((s, l) => s + (l.noComputable ? l.gananciaPerdidaEur : 0), 0)),
-    rendimientosAhorro: round2(rendimientos.filter(r => r.base === 'Ahorro').reduce((s, r) => s + r.valor, 0)),
-    rendimientosGeneral: round2(rendimientos.filter(r => r.base === 'General').reduce((s, r) => s + r.valor, 0)),
-    compensado: round2(compensacion.reduce((s, c) => s + c.aplicadaEnEjercicio, 0)),
-    baseAhorro: round2(base),
-    cuota: round2(calcularIrpfAhorro(base, e.tipos)),
+    ganancias: suma(computables.map(l => Math.max(0, l.gananciaPerdidaEur))),
+    perdidas: suma(computables.map(l => Math.min(0, l.gananciaPerdidaEur))),
+    neto: suma(computables.map(l => l.gananciaPerdidaEur)),
+    noComputable: suma(e.eventos.filter(l => l.noComputable).map(l => l.gananciaPerdidaEur)),
+    rendimientosAhorro: rendimientosDe('ahorro'),
+    rendimientosGeneral: rendimientosDe('general'),
+    compensado: suma(aplicadas.map(c => c.aplicadaEnEjercicio)),
+    baseAhorro: redondearEur(base),
+    cuota: redondearEur(calcularIrpfAhorro(base, e.tipos)),
     operaciones: todas.length,
     operacionesNoComputables: operacionesNoComputables.length,
     rendimientos: rendimientos.length,

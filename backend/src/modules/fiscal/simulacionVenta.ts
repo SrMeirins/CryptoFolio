@@ -5,6 +5,7 @@ import { baseAhorro, cargarAniosFiscales, compensarPerdidas, type AnioFiscal } f
 import { consumirFifo, type ConsumoFifo, type LoteAbierto } from './simularVenta';
 import { localYearMonth } from '../time/localTime';
 import { getAppTimezone } from '../time/appTimezone';
+import { redondearEur } from '../../utils/redondeo';
 
 // Contexto de una venta simulada (#279, #280): se carga una vez (lotes del
 // activo, años fiscales y tipos del IRPF) y permite evaluar cualquier
@@ -81,7 +82,7 @@ export function evaluarVenta(ctx: ContextoVenta, quantity: number, priceEur: num
   const consumo = consumirFifo(ctx.lotes, quantity, priceEur, feePct);
   const conVenta = ctx.anios.map(a => (a.year === ctx.year ? { ...a, netoGP: a.netoGP + consumo.netGainLoss } : a));
   const baseDespues = baseAhorro(compensarPerdidas(conVenta).detalle.at(-1)!);
-  const marginal = Math.round((calcularIrpfAhorro(Math.max(0, baseDespues), ctx.tipos) - calcularIrpfAhorro(Math.max(0, ctx.baseAntes), ctx.tipos)) * 100) / 100;
+  const marginal = redondearEur((calcularIrpfAhorro(Math.max(0, baseDespues), ctx.tipos) - calcularIrpfAhorro(Math.max(0, ctx.baseAntes), ctx.tipos)));
   return {
     ...consumo,
     irpf: {

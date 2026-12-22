@@ -34,6 +34,15 @@ describe('simularPlan', () => {
     expect(r.cuotaDespues).toBeCloseTo(800 * 0.19, 2);
   });
 
+  it('los totales suman los resultados sin redondear y redondean al final (#716)', () => {
+    // Tres ventas de 1,004 €: redondeadas una a una sumaban 3,00 €.
+    const lotes: LotePlan[] = [{ id: 'c1', asset: 'CCC', walletId: 'w1', walletName: 'Uno', openedAt: '2024-01-01', quantity: 3, costBasis: 3, pricePerUnit: 1 }];
+    const venta = { asset: 'CCC', walletId: 'w1', cantidad: 1, precioEur: 2.004 };
+    const r = simularPlan({ ...base, lotes, ventas: [venta, venta, venta] });
+    expect(r.ventas.map(v => v.resultado)).toEqual([1, 1, 1]);
+    expect(r).toMatchObject({ ganancia: 3.01, perdida: 0, neto: 3.01 });
+  });
+
   it('la comisión es gasto de la venta y la pérdida resta de la ganancia del plan', () => {
     const r = simularPlan({ ...base, comisionPct: 1, ventas: [
       { asset: 'AAA', walletId: 'w1', cantidad: 10, precioEur: 200 },

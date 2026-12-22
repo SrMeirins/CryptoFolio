@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CryptoRow, FiatRow } from './assetTable'
 import { sortRows } from './assetTable'
 import { breakEvenBar, columnTotals, desdeMaximo, edadCorta, metricsByAsset, realizadoPorActivo, rowMetrics } from './positionMetrics'
+import { redondearEur } from './redondeo'
 
 const venta = (eur: number, operations = 1) => [{ categoria: 'ventas' as const, eur, operations }]
 
@@ -24,7 +25,7 @@ describe('rowMetrics', () => {
     expect(m.realizado).toBeCloseTo(55, 9)
     expect(m.resultado).toBeCloseTo(132 - 100 + 55, 9)
     expect(m.noRealizado).toBeCloseTo(32, 9)
-    expect(m.realizadoPartes.map(p => [p.categoria, Math.round(p.value * 100) / 100, p.operations])).toEqual([['ventas', 44, 3], ['comisiones', 11, 2]])
+    expect(m.realizadoPartes.map(p => [p.categoria, redondearEur(p.value), p.operations])).toEqual([['ventas', 44, 3], ['comisiones', 11, 2]])
   })
   it('sin precio, sin resultado; sin ventas, realizado 0', () => {
     expect(rowMetrics(row, { ...ctx, prices: {} }).resultado).toBeNull()

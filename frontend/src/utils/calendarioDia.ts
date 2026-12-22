@@ -1,4 +1,5 @@
 import type { CalendarDay } from './pnlCalendar'
+import { redondearEur } from './redondeo'
 
 // Detalle y patrón de los días del P&L diario (#512): puesto de un día entre
 // los del mes, media por día de la semana y reparto de un día por activos en
@@ -42,7 +43,7 @@ export function patronSemanal(dias: readonly CalendarDay[]): MediaDiaSemana[] {
     suma[dow].total += d.pnl
     suma[dow].n++
   }
-  return suma.map((s, dia) => ({ dia, media: s.n ? Math.round((s.total / s.n) * 100) / 100 : null, dias: s.n }))
+  return suma.map((s, dia) => ({ dia, media: s.n ? redondearEur(s.total / s.n) : null, dias: s.n }))
 }
 
 /** Aportaciones por activo de mayor ganancia a mayor pérdida, con su fracción del mayor |importe| para la barra. */

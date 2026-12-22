@@ -3,6 +3,8 @@
 // sin precio (#706) y plusvalía neta económica (con las pérdidas no
 // computables, #708: puede no coincidir con el neto de Fiscal).
 
+import { redondearEur } from '../../utils/redondeo';
+
 type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 
 export interface FifoSummary { lots: number; openLots: number; consumptions: number; shortfalls: number; sinPrecio: number; netGainEur: number }
@@ -19,7 +21,7 @@ export async function fifoSummary(client: Queryable): Promise<FifoSummary> {
   const r = rows[0];
   return {
     lots: Number(r.lots), openLots: Number(r.open_lots), consumptions: Number(r.consumptions),
-    shortfalls: Number(r.shortfalls), sinPrecio: Number(r.sin_precio), netGainEur: Math.round(Number(r.net_gain) * 100) / 100,
+    shortfalls: Number(r.shortfalls), sinPrecio: Number(r.sin_precio), netGainEur: redondearEur(Number(r.net_gain)),
   };
 }
 
@@ -31,6 +33,6 @@ export function summaryDiff(before: FifoSummary, after: FifoSummary): FifoSummar
     consumptions: after.consumptions - before.consumptions,
     shortfalls: after.shortfalls - before.shortfalls,
     sinPrecio: after.sinPrecio - before.sinPrecio,
-    netGainEur: Math.round((after.netGainEur - before.netGainEur) * 100) / 100,
+    netGainEur: redondearEur(after.netGainEur - before.netGainEur),
   };
 }

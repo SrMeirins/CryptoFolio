@@ -4,6 +4,7 @@ import { INCREMENTO_721 } from './declaraciones';
 import { listarDeclaraciones, ultimaPresentacion721 } from './declaracionesRepo';
 import { endOfLocalYear } from '../time/localTime';
 import { custodiaPorWallet, type Custodia, type DatosEntidad } from './custodia';
+import { redondearEur } from '../../utils/redondeo';
 
 // Modelo 721 por entidad custodia (#545). Se declara por la entidad que
 // custodia las monedas (subcuentas del mismo exchange suman juntas) y solo
@@ -89,7 +90,7 @@ export const nombreGrupo = (g: Grupo721): string => g.entidad?.nombre ?? g.walle
 /** Posiciones a guardar al marcar el 721 como presentado: las de los grupos que computan. */
 export function posicionesDe(grupos: readonly Grupo721[]): PosicionDeclarada[] {
   return grupos.filter(g => g.computa).flatMap(g => g.activos.map(a => ({
-    clave: g.clave, entidad: nombreGrupo(g), asset: a.asset, unidades: a.unidades, valorEur: Math.round(a.valorEur * 100) / 100,
+    clave: g.clave, entidad: nombreGrupo(g), asset: a.asset, unidades: a.unidades, valorEur: redondearEur(a.valorEur),
   })));
 }
 

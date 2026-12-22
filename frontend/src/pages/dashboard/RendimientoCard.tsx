@@ -19,6 +19,7 @@ import { metricFor } from '../../utils/pnlChart'
 import { dayMs } from '../../utils/chartAxes'
 import { RejillaPeriodos } from './rendimiento/RejillaPeriodos'
 import { VistaRiesgo } from './rendimiento/VistaRiesgo'
+import { redondearEur } from '../../utils/redondeo'
 
 // Panel Rendimiento (#517), bajo Evolución: dos vistas sobre la misma
 // historia diaria (la caché de Evolución y del P&L diario), con hoy en vivo.
@@ -43,7 +44,7 @@ export function RendimientoCard() {
   const live = useLiveDayPnl(data?.today, currency)
   // Historia con hoy en vivo (valor y P&L), como el calendario.
   const historia: DiaValorado[] = useMemo(() => (data?.days ?? []).map(d =>
-    d.live && live && data?.today?.date === d.date ? { ...d, pnl: Math.round(live.pnl * 100) / 100, pct: live.pct, value: live.value } : d,
+    d.live && live && data?.today?.date === d.date ? { ...d, pnl: redondearEur(live.pnl), pct: live.pct, value: live.value } : d,
   ), [data, live])
   const filas = useMemo(() => rejillaPeriodos(historia), [historia])
   const r = resolverRango(rango, today)

@@ -2,6 +2,7 @@ import type { AnioFiscal } from './compensacion';
 import type { Escala } from './escalasAhorro';
 import { colchonSinTributar, cuotaConExtra } from './planificador';
 import { consumirFifo, type LoteAbierto } from './simularVenta';
+import { redondearEur } from '../../utils/redondeo';
 
 // Plan de ventas de fin de año (#546). Función pura: aplica las ventas en su
 // orden con el FIFO global por activo (#476), de modo que dos ventas del mismo
@@ -11,7 +12,6 @@ import { consumirFifo, type LoteAbierto } from './simularVenta';
 // y los avisos (colchón superado, regla de recompra, cantidad sin saldo).
 
 const EPS = 1e-7;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export interface LotePlan extends LoteAbierto { asset: string; walletId: string }
 
@@ -72,6 +72,7 @@ export function simularPlan(e: EntradaPlan): EfectoPlan {
   const saldoInicial = new Map(saldo);
   const pedido = new Map<string, number>();
 
+  const sinRedondear: number[] = [];
   const ventas: ResultadoVenta[] = e.ventas.map((v, indice) => {
     const k = `${v.asset}|${v.walletId}`;
     pedido.set(k, (pedido.get(k) ?? 0) + v.cantidad);
@@ -87,22 +88,24 @@ export function simularPlan(e: EntradaPlan): EfectoPlan {
     restantes.set(v.asset, lotes.filter(l => l.quantity > EPS));
     const vendida = c.lotsConsumed.reduce((s, x) => s + x.qtyConsumed, 0);
     saldo.set(k, (saldo.get(k) ?? 0) - vendida);
+    sinRedondear.push(c.totalGain + c.totalLoss);
     return {
       indice, asset: v.asset, walletId: v.walletId, cantidad: v.cantidad, cantidadVendida: vendida, precioEur: v.precioEur,
-      bruto: round2(c.totalProceeds), comision: round2(c.totalFee), coste: round2(c.totalCostBasis), resultado: c.netGainLoss,
+      bruto: redondearEur(c.totalProceeds), comision: redondearEur(c.totalFee), coste: redondearEur(c.totalCostBasis), resultado: c.netGainLoss,
     };
   });
 
-  const ganancia = round2(ventas.reduce((s, v) => s + Math.max(0, v.resultado), 0));
-  const perdida = round2(ventas.reduce((s, v) => s + Math.min(0, v.resultado), 0));
-  const neto = round2(ganancia + perdida);
+  // Totales sobre los resultados sin redondear (#716), redondeados al final.
+  const ganancia = redondearEur(sinRedondear.reduce((s, r) => s + Math.max(0, r), 0));
+  const perdida = redondearEur(sinRedondear.reduce((s, r) => s + Math.min(0, r), 0));
+  const neto = redondearEur(sinRedondear.reduce((s, r) => s + r, 0));
   const cuotaAntes = cuotaConExtra(e.anios, e.year, e.tipos, 0);
   const cuotaDespues = cuotaConExtra(e.anios, e.year, e.tipos, neto);
   const colchon = colchonSinTributar(e.anios, e.year);
 
   const avisos: AvisoPlan[] = [];
   if (neto - colchon > 0.005 && cuotaDespues > cuotaAntes) {
-    avisos.push({ tipo: 'colchon', exceso: round2(neto - colchon), cuotaExtra: round2(cuotaDespues - cuotaAntes) });
+    avisos.push({ tipo: 'colchon', exceso: redondearEur(neto - colchon), cuotaExtra: redondearEur(cuotaDespues - cuotaAntes) });
   }
   // Regla de recompra (art. 33.5 LIRPF): activos que el plan vende con pérdida y se compraron hace menos de 2 meses.
   const conPerdida = new Set(ventas.filter(v => v.resultado < 0).map(v => v.asset));

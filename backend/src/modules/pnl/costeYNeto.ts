@@ -1,6 +1,7 @@
 import { db } from '../../db/client';
 import { EUR_MOVEMENTS_SQL } from '../fiat/eurMovements';
 import { fxSql, type DisplayCurrency } from '../fiat/displayCurrency';
+import { redondearEur } from '../../utils/redondeo';
 
 // Coste y EUR neto de cada día (#507), para las mini gráficas de las tarjetas
 // del Dashboard: series reales de la API, no aproximadas en el cliente.
@@ -81,9 +82,8 @@ export async function costeYNetoEn(
   instants: readonly number[], currency: DisplayCurrency, fxDia: readonly (number | null)[],
 ): Promise<{ coste: number[]; eurNeto: number[] }> {
   const [coste, neto] = await Promise.all([movimientosDeCoste(), movimientosEurNeto(currency)]);
-  const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
-    coste: costeEn(instants, coste, currency, fxDia).map(r2),
-    eurNeto: acumuladoEn(instants, neto).map(r2),
+    coste: costeEn(instants, coste, currency, fxDia).map(redondearEur),
+    eurNeto: acumuladoEn(instants, neto).map(redondearEur),
   };
 }

@@ -1,4 +1,5 @@
 import { escalaOficial, type Escala } from './escalasAhorro';
+import { redondearEur } from '../../utils/redondeo';
 
 // Cálculo del IRPF de la base del ahorro sobre la escala de un ejercicio
 // (#452): límites y tipos de escalasAhorro.ts, con los tipos cambiados a mano
@@ -30,7 +31,7 @@ export function calcularIrpfAhorro(base: number, escalaOTipos: readonly number[]
   // floats produce ruido visible en casos reales (ej. base=468.53 →
   // 89.02069999999999 en vez de 89.02) que se serializaba tal cual en la
   // respuesta JSON de /api/fiscal/simulate-sale.
-  return Math.round(cuota * 100) / 100;
+  return redondearEur(cuota);
 }
 
 export interface TramoMarginal { tipo: number; desde: number; hasta: number; base: number; cuota: number }
@@ -52,7 +53,7 @@ export function desgloseMarginal(baseAntes: number, baseDespues: number, escalaO
     const hasta = Math.min(hi, limites[i]);
     if (hasta > desde) {
       const base = hasta - desde;
-      out.push({ tipo: tipos[i], desde, hasta, base: sign * base, cuota: sign * Math.round(base * tipos[i]) / 100 });
+      out.push({ tipo: tipos[i], desde, hasta, base: sign * base, cuota: sign * redondearEur(base * tipos[i] / 100) });
     }
     anterior = limites[i];
   }

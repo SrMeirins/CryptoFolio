@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { construirExport, fechaEs } from './datosExport';
+import { csvRentaWeb } from './rentaWebExport';
 import type { EventoFiscal, Rendimiento } from '../eventosAnio';
 
 // Datos de exportación (#547). Eventos sintéticos; tipos por defecto.
@@ -88,5 +89,77 @@ describe('construirExport', () => {
 
   it('fechas en DD/MM/AAAA', () => {
     expect(fechaEs('2025-03-01')).toBe('01/03/2025');
+  });
+});
+
+// Redondeo (#716): los totales salen de los valores sin redondear, como la
+// pantalla; las filas reparten la diferencia y cada una cumple su relación.
+describe('construirExport: redondeo y cuadre (#716)', () => {
+  const suma = (v: readonly number[]) => Math.round(v.reduce((s, x) => s + x, 0) * 100) / 100;
+  const cumple = (f: { valorTransmision: number; gastosTransmision: number; valorAdquisicion: number; gastosAdquisicion: number; resultado: number }) =>
+    Math.round((f.valorTransmision - f.gastosTransmision - f.valorAdquisicion - f.gastosAdquisicion - f.resultado) * 100) === 0;
+  // Diez ventas de 1,006 € de resultado: redondeadas fila a fila sumaban 10,10 €.
+  const eventos = Array.from({ length: 10 }, (_, i) => ev({
+    eventId: `e${i}`, txId: `t${i}`, valorTransmisionEur: 2.003, gastosTransmisionEur: 0.001, valorAdquisicionEur: 0.996, gastosAdquisicionEur: 0, gananciaPerdidaEur: 1.006,
+  }));
+  const rendimientos = Array.from({ length: 10 }, (_, i) => rend({ txId: `r${i}`, valorEur: 1.006 }));
+  const d = construirExport({ year: 2025, eventos, rendimientos, tipos: TIPOS, anios: [{ year: 2025, netoGP: 10.06, rendimientos: 10.06 }] });
+
+  it('el neto y los rendimientos son la suma sin redondear, redondeada al final', () => {
+    expect(d.resumen).toMatchObject({ ganancias: 10.06, neto: 10.06, rendimientosAhorro: 10.06, baseAhorro: 20.12 });
+    expect(d.resumen.neto + d.resumen.rendimientosAhorro - d.resumen.compensado).toBeCloseTo(d.resumen.baseAhorro, 10);
+  });
+
+  it('cada columna suma su total y cada fila cumple su relación', () => {
+    expect(suma(d.operaciones.map(o => o.resultado))).toBe(d.resumen.neto);
+    expect(suma(d.lotes.map(l => l.resultado))).toBe(d.resumen.neto);
+    expect(suma(d.rendimientos.map(r => r.valor))).toBe(d.resumen.rendimientosAhorro);
+    expect(suma(d.activos.map(a => a.ganancias))).toBe(d.resumen.ganancias);
+    for (const f of [...d.operaciones, ...d.lotes]) expect(cumple(f)).toBe(true);
+    for (const a of d.activos) expect(a.ganancias + a.perdidas).toBeCloseTo(a.neto, 10);
+  });
+
+  it('Renta WEB: cada fila cumple la relación y el total es el neto de la pantalla', () => {
+    const filas = csvRentaWeb(d).split('\r\n').slice(1).map(l => l.split(';').slice(4).map(x => Number(x.replace(',', '.'))));
+    expect(filas).toHaveLength(10);
+    for (const [vt, gt, va, ga, r] of filas) expect(Math.abs(Math.round((vt - gt - va - ga - r) * 100))).toBe(0);
+    expect(suma(filas.map(f => f[4]))).toBe(d.resumen.neto);
+  });
+
+  it('por activo, ganancias y pérdidas suman su total y un activo sin pérdidas tiene 0', () => {
+    const c = construirExport({ year: 2025, rendimientos: [], tipos: TIPOS, anios: [{ year: 2025, netoGP: 6.004, rendimientos: 0 }], eventos: [
+      ev({ eventId: 'a1', txId: 'a1', activoTransmitido: 'AAA', valorTransmisionEur: 5.004, gastosTransmisionEur: 0, valorAdquisicionEur: 0, gananciaPerdidaEur: 5.004 }),
+      ev({ eventId: 'a2', txId: 'a2', activoTransmitido: 'AAA', valorTransmisionEur: 0, gastosTransmisionEur: 0, valorAdquisicionEur: 0.004, gananciaPerdidaEur: -0.004 }),
+      ev({ eventId: 'b1', txId: 'b1', activoTransmitido: 'BBB', valorTransmisionEur: 1.004, gastosTransmisionEur: 0, valorAdquisicionEur: 0, gananciaPerdidaEur: 1.004 }),
+    ] });
+    expect(c.activos.find(a => a.activo === 'BBB')).toMatchObject({ perdidas: 0, ganancias: c.activos.find(a => a.activo === 'BBB')!.neto });
+    expect(suma(c.activos.map(a => a.ganancias))).toBe(c.resumen.ganancias);
+    expect(suma(c.activos.map(a => a.perdidas))).toBe(c.resumen.perdidas);
+    for (const a of c.activos) expect(a.ganancias + a.perdidas).toBeCloseTo(a.neto, 10);
+  });
+
+  it('un lote con coste 0 no queda con adquisición negativa (#709)', () => {
+    const sinLote = Array.from({ length: 4 }, (_, i) => ev({
+      eventId: `s${i}`, txId: `s${i}`, valorTransmisionEur: 0.004, gastosTransmisionEur: 0, valorAdquisicionEur: 0, gastosAdquisicionEur: 0, gananciaPerdidaEur: 0.004, sinLote: true, fechaAdquisicion: '',
+    }));
+    const c = construirExport({ year: 2025, eventos: sinLote, rendimientos: [], tipos: TIPOS, anios: [{ year: 2025, netoGP: 0.016, rendimientos: 0 }] });
+    expect(suma(c.lotes.map(l => l.resultado))).toBe(0.02);
+    for (const l of c.lotes) {
+      expect(l.valorAdquisicion).toBeGreaterThanOrEqual(0);
+      expect(cumple(l)).toBe(true);
+    }
+  });
+
+  it('un descuadre de los datos, mayor que el redondeo, no se reparte ni se oculta', () => {
+    const malo = construirExport({ year: 2025, rendimientos: [], tipos: TIPOS, anios: [{ year: 2025, netoGP: -9, rendimientos: 0 }],
+      eventos: [ev({ valorAdquisicionEur: 109, gananciaPerdidaEur: -9 })] });
+    expect(malo.lotes[0]).toMatchObject({ valorTransmision: 100, gastosTransmision: 1, valorAdquisicion: 109, resultado: -9 });
+  });
+
+  it('la compensación aplicada suma el compensado del resumen', () => {
+    const anios = [{ year: 2023, netoGP: -1.004, rendimientos: 0 }, { year: 2024, netoGP: -2.004, rendimientos: 0 }, { year: 2025, netoGP: 10.06, rendimientos: 0 }];
+    const c = construirExport({ year: 2025, eventos, rendimientos: [], tipos: TIPOS, anios });
+    expect(c.resumen.compensado).toBe(3.01);
+    expect(suma(c.compensacion.map(x => x.aplicadaEnEjercicio))).toBe(c.resumen.compensado);
   });
 });

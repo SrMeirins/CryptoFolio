@@ -1,4 +1,5 @@
 import type { CalendarDay } from './pnlCalendar'
+import { redondearEur } from './redondeo'
 
 // Calendario de P&L (#216): totales por semana, escala de color continua y
 // navegación con teclado. Los totales del año, con su Dietz, en
@@ -8,7 +9,7 @@ import type { CalendarDay } from './pnlCalendar'
 export function weekTotals(weeks: ReadonlyArray<ReadonlyArray<string | null>>, byDate: ReadonlyMap<string, CalendarDay>): Array<number | null> {
   return weeks.map(week => {
     const days = week.map(d => (d ? byDate.get(d) : undefined)).filter((d): d is CalendarDay => !!d && d.complete)
-    return days.length ? Math.round(days.reduce((s, d) => s + d.pnl, 0) * 100) / 100 : null
+    return days.length ? redondearEur(days.reduce((s, d) => s + d.pnl, 0)) : null
   })
 }
 
