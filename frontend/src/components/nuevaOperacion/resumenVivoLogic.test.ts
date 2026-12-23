@@ -111,6 +111,13 @@ describe('construirResumen: efecto fiscal', () => {
     const r = construirResumen({ tipo: tipo('STAKING_REWARD', 'OPEN_LOT', 'CAPITAL_INCOME', 'Rendimiento'), campos: {}, preview: p, calculando: false, saldo: null })
     expect(r.fiscal.valor).toContain('120')
   })
+  it('airdrop, minería y cashback se titulan como ganancia de la base general (#719)', () => {
+    const p = preview({ efecto: { gananciaPerdidaEur: null, ingresosEur: 0, costeEur: 0, consumos: [], lotesNuevos: [{ asset: 'ETH', cantidad: 1, costeBaseEur: 50, precioUnidadEur: 50 }], faltantes: [], errores: [] } })
+    const r = construirResumen({ tipo: tipo('AIRDROP', 'OPEN_LOT', 'GENERAL_INCOME', 'Base general'), campos: {}, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.titulo).toBe('Ganancia estimada (base general)')
+    expect(r.fiscal.detalle).toBe('Base general: ganancia no derivada de transmisión. Valor de lo recibido en la fecha.')
+    expect(construirResumen({ tipo: tipo('AIRDROP', 'OPEN_LOT', 'GENERAL_INCOME', 'Base general'), campos: {}, preview: null, calculando: false, saldo: null }).fiscal.titulo).toBe('Ganancia estimada (base general)')
+  })
   it('sin simulación da el motivo del servidor (#551)', () => {
     const p = preview({ efecto: null, motivoSinEfecto: 'Falta el importe en euros' })
     expect(construirResumen({ tipo: VENTA, campos: {}, preview: p, calculando: false, saldo: null }).fiscal.detalle).toBe('Falta el importe en euros')

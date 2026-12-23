@@ -6,7 +6,7 @@
 //   capitales propios (art. 25.2 LIRPF): staking (DGT V1766-22) e intereses
 //   de lending.
 // - Base general, ganancias patrimoniales no derivadas de transmisión
-//   (art. 37.1 y 45 LIRPF): airdrops (DGT V1948-21) y minería sin actividad
+//   (arts. 33.1 y 45 LIRPF): airdrops (DGT V1948-21) y minería sin actividad
 //   económica organizada. El cashback y los bonos se tratan igual por
 //   prudencia: no hay consulta vinculante; es un criterio de la aplicación.
 // Las de la base general no se compensan con las pérdidas del ahorro y su

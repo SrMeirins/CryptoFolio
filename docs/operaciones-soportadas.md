@@ -349,6 +349,8 @@ Se abre un lote nuevo con `cost_basis_eur` = valor de mercado en el momento de r
 Los airdrops recibidos sin contraprestación son una **ganancia patrimonial no derivada de transmisión** (art. 33.1 LIRPF), que se integra en la **base general** (arts. 45 y 46 LIRPF; consulta vinculante DGT V1948-21). El valor se fija al precio de mercado en el momento de recepción. La aplicación los muestra aparte, como información, porque su cuota depende del resto de ingresos: no entran en la cuota estimada del ahorro ni se compensan con sus pérdidas.
 
 > **Nota:** Existe debate sobre si los airdrops de Launchpool (obtenidos bloqueando capital, no por azar) podrían clasificarse como rendimientos del capital mobiliario. La posición conservadora (y la más habitual en la práctica) es tratarlos como ganancia patrimonial.
+>
+> **Minería:** las recompensas de minería (`MINING_REWARD`) siguen el mismo criterio que los airdrops: ganancia patrimonial no derivada de transmisión en la base general, al valor de mercado en la recepción. Si la minería fuese una actividad económica organizada, consúltalo con un asesor fiscal.
 
 ---
 
