@@ -3,6 +3,7 @@ import request from 'supertest';
 import express from 'express';
 import { Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+import { ACTIVOS_DE_SERIE } from '../../modules/backup/borrarDatos';
 
 // «Borrar todos los datos» (#723) contra una base aislada con datos sintéticos.
 const { runFifoEngineMock } = vi.hoisted(() => ({ runFifoEngineMock: vi.fn(() => Promise.resolve({})) }));
@@ -40,13 +41,31 @@ async function seed(): Promise<void> {
   await pool.query(`INSERT INTO plan_ventas (ejercicio, orden, asset, wallet_id, cantidad) VALUES (2024, 0, 'SINT', $1, 1)`, [spot]);
   await pool.query(`INSERT INTO fiscal_declaraciones (ejercicio, tipo, cifras) VALUES (2024, 'renta', '{"ganancia":1}')`);
   // Un activo creado por la detección de pares, uno con alerta y uno manual.
-  await pool.query(`INSERT INTO asset_metadata (symbol, name, auto_detected) VALUES ('SINT', 'Sintética', TRUE), ('CONALERTA', 'Con alerta', TRUE), ('MANUAL', 'Manual', FALSE)`);
+  // Dos de operaciones (una detectada y otra elegida del catálogo, con auto_detected = FALSE),
+  // una con alerta y una con ajustes hechos a mano.
+  await pool.query(`INSERT INTO asset_metadata (symbol, name, auto_detected) VALUES ('SINT', 'Sintética', TRUE), ('CATAL', 'Del catálogo', FALSE), ('CONALERTA', 'Con alerta', FALSE)`);
+  await pool.query(`INSERT INTO asset_metadata (symbol, name, disabled_pairs) VALUES ('AJUSTADO', 'Ajustado', ARRAY['AJUSTADOBTC'])`);
+  await pool.query(`INSERT INTO asset_icons (symbol, status) VALUES ('SINT', 'missing'), ('CATAL', 'missing'), ('BTC', 'missing')`);
   await pool.query(`INSERT INTO alertas (tipo, activo, sentido, precio) VALUES ('precio', 'CONALERTA', 'por_encima', 10)`);
   await pool.query(`INSERT INTO app_config (key, value) VALUES ('theme', 'dark') ON CONFLICT (key) DO UPDATE SET value = 'dark'`);
   await pool.query(`INSERT INTO app_config (key, value) VALUES ('fifo_recalculo_pendiente', 'x') ON CONFLICT (key) DO NOTHING`);
   await pool.query(`INSERT INTO claves_servicio (servicio, api_key_encrypted, api_key_iv) VALUES ('coingecko', '\\x01', '\\x02') ON CONFLICT DO NOTHING`);
   await pool.query(`INSERT INTO irpf_escalas (ejercicio, tipos) VALUES (2024, ARRAY[19, 21, 23, 27, 28])`);
 }
+
+describe('catálogo de serie (#723)', () => {
+  it('ACTIVOS_DE_SERIE son exactamente los que siembra el esquema', async () => {
+    const db = await createTestDatabase();
+    const p = new Pool({ connectionString: db.connectionString });
+    try {
+      const { rows } = await p.query<{ symbol: string }>('SELECT symbol FROM asset_metadata');
+      expect(rows.map(r => r.symbol).sort()).toEqual([...ACTIVOS_DE_SERIE].sort());
+    } finally {
+      await p.end();
+      await db.teardown();
+    }
+  });
+});
 
 describe('DELETE /data/transactions: borrado total (#723)', () => {
   beforeAll(async () => {
@@ -91,9 +110,11 @@ describe('DELETE /data/transactions: borrado total (#723)', () => {
     expect(await count('irpf_escalas')).toBe(1);
     expect(await count('wallets')).toBeGreaterThan(0);
     expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol = 'BTC'`)).rowCount).toBe(1);
-    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('MANUAL', 'CONALERTA')`)).rowCount).toBe(2);
-    // El activo creado por operaciones y sin uso se retira; la marca de recálculo, también.
-    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol = 'SINT'`)).rowCount).toBe(0);
+    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('AJUSTADO', 'CONALERTA')`)).rowCount).toBe(2);
+    expect(await count('alertas')).toBe(1);
+    // Los activos sin uso se retiran, también el del catálogo, y sus logos; la marca de recálculo, también.
+    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('SINT', 'CATAL')`)).rowCount).toBe(0);
+    expect((await pool.query(`SELECT symbol FROM asset_icons`)).rows).toEqual([{ symbol: 'BTC' }]);
     expect((await pool.query(`SELECT 1 FROM app_config WHERE key = 'fifo_recalculo_pendiente'`)).rowCount).toBe(0);
   });
 
@@ -102,6 +123,8 @@ describe('DELETE /data/transactions: borrado total (#723)', () => {
     expect(rows).toHaveLength(1);
     const back = await request(app).post(`/api/settings/backup/snapshots/${rows[0].id}/revert`).send({ confirm: true });
     expect(back.status).toBe(200);
+    // Vuelve a calcularse todo lo que la copia no guarda (precios, lotes, déficits).
+    await vi.waitFor(() => expect(runFifoEngineMock).toHaveBeenCalled());
     expect(await count('transactions')).toBe(1);
     expect(await count('raw_transactions')).toBe(1);
     expect(await count('csv_imports')).toBe(1);
@@ -110,6 +133,23 @@ describe('DELETE /data/transactions: borrado total (#723)', () => {
     expect(await count('cobertura_revisiones')).toBe(1);
     expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol = 'SINT'`)).rowCount).toBe(1);
     expect((await pool.query(`SELECT value FROM app_config WHERE key = 'theme'`)).rows[0].value).toBe('dark');
+  });
+
+  it('borrar de nuevo con la cartera vacía no guarda copias vacías ni expulsa la buena', async () => {
+    const primero = await request(app).delete('/api/settings/data/transactions').send({ confirm: true });
+    const buena = primero.body.snapshotId as string;
+    expect(buena).toBeTruthy();
+    for (let i = 0; i < 3; i++) {
+      const otra = await request(app).delete('/api/settings/data/transactions').send({ confirm: true });
+      expect(otra.status).toBe(200);
+      expect(otra.body.snapshotId).toBeNull();
+    }
+    const snaps = (await request(app).get('/api/settings/backup/snapshots')).body as { id: string; counts: { transactions: number } }[];
+    expect(snaps).toHaveLength(1);
+    expect(snaps[0].id).toBe(buena);
+    expect(snaps[0].counts.transactions).toBe(1);
+    // Se deja el estado como lo esperan los demás tests.
+    expect((await request(app).post(`/api/settings/backup/snapshots/${buena}/revert`).send({ confirm: true })).status).toBe(200);
   });
 
   it('un borrado a mitad de recálculo se rechaza sin tocar nada', async () => {

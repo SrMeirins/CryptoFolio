@@ -82,7 +82,7 @@ export async function revertAndRecalc(id: string): Promise<boolean> {
 }
 
 /** Borra todos los datos tras guardar el estado actual como copia previa (#723). */
-export async function borrarTodo(): Promise<{ snapshotId: string }> {
+export async function borrarTodo(): Promise<{ snapshotId: string | null }> {
   return db.transaction(async client => {
     await exigirMotorLibre(client);
     return borrarTodosLosDatos(client);

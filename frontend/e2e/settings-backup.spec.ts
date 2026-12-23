@@ -41,6 +41,7 @@ async function fakeBackupApi(page: Page, { snapshots = [] as unknown[] } = {}): 
     calls.restores.push(route.request().postDataJSON())
     await route.fulfill({ json: { restored: PREVIEW.counts, snapshotId: SNAPSHOT_ID } })
   })
+  await page.route('**/api/fifo/estado', route => route.fulfill({ json: { estado: 'ok' } }))
   await page.route('**/api/settings/backup/snapshots', route => route.fulfill({ json: snapshots }))
   await page.route('**/api/settings/backup/snapshots/*/revert', async route => {
     calls.reverts.push(route.request().url().split('/').at(-2) ?? '')
@@ -167,7 +168,7 @@ test('borrar todos los datos: el texto dice el alcance y Deshacer vuelve al esta
   const zona = page.getByRole('region', { name: 'Zona de peligro' })
   await expect(zona).toContainText('puedes volver atrás')
   await zona.getByRole('button', { name: 'Borrar todos los datos' }).click()
-  await expect(zona).toContainText('Se conservan los ajustes, las claves de servicio')
+  await expect(zona).toContainText('Se conservan los ajustes, las alertas, las claves de servicio')
   await expect(zona).toContainText('Volver al estado anterior')
   await zona.getByPlaceholder('CONFIRMAR').fill('CONFIRMAR')
   await zona.getByRole('button', { name: 'Borrar todos los datos' }).click()

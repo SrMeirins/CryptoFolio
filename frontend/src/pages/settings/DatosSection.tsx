@@ -17,7 +17,7 @@ import { healthCards, type HealthCard } from '../../utils/dataHealth'
 import { failure } from '../../utils/queryFailure'
 import { useRevertSnapshot } from './backup/useRevertSnapshot'
 import { recalculoEnCurso } from '../../hooks/useRecalculo'
-import { ALCANCE_BORRADO, RESUMEN_BORRADO } from './backup/textos'
+import { ALCANCE_BORRADO, ESPERA_RECALCULO, RESUMEN_BORRADO, SIN_DATOS_BORRADO } from './backup/textos'
 
 const CONFIRM_WORD = 'CONFIRMAR'
 const HEALTH_ICON: Record<HealthCard['key'], LucideIcon> = { size: HardDrive, import: Upload, fifo: Calculator, backup: CalendarClock }
@@ -62,10 +62,13 @@ export function DatosSection() {
       setShowResetConfirm(false)
       setResetInput('')
       // Igual que al restaurar (#453): el estado anterior queda guardado y se puede recuperar al momento.
+      const enCurso = recalculoEnCurso(queryClient)
       toast.addToast({
         type: 'success', title: 'Datos borrados',
-        message: 'El estado anterior se ha guardado en Copias de seguridad.',
-        action: recalculoEnCurso(queryClient) ? undefined : { label: 'Deshacer', onClick: () => void revert(snapshotId) },
+        message: snapshotId === null ? SIN_DATOS_BORRADO
+          : enCurso ? `El estado anterior se ha guardado. ${ESPERA_RECALCULO}`
+          : 'El estado anterior se ha guardado en Copias de seguridad.',
+        action: snapshotId === null || enCurso ? undefined : { label: 'Deshacer', onClick: () => void revert(snapshotId) },
       })
     } catch (e) {
       toast.fail('No se pudieron borrar los datos', e)
@@ -163,7 +166,7 @@ export function DatosSection() {
         {!showResetConfirm ? (
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium">Eliminar todos los datos</p>
+              <p className="text-sm font-medium">Borrar todos los datos</p>
               <p className="text-xs text-fg-subtle mt-0.5">
                 {RESUMEN_BORRADO}
               </p>
@@ -176,7 +179,7 @@ export function DatosSection() {
         ) : (
           <div className="space-y-3">
             <div className="px-4 py-3 rounded-xl border border-negative/40 bg-negative/8 space-y-1">
-              <p className="text-sm font-medium text-negative">Se borrarán todos los datos</p>
+              <p className="text-sm font-medium text-negative">Borrar todos los datos</p>
               <p className="text-xs text-fg-muted">
                 {ALCANCE_BORRADO}
               </p>
