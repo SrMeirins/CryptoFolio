@@ -5,17 +5,14 @@ import { detectarExchange, type Exchange } from '../../modules/csv/exchanges';
 import { retirosExistentes } from '../../modules/csv/retiradas/existentes';
 import { runFifoEngine } from '../../modules/fifo/engine';
 import { aplicarComisionRetiro } from '../../modules/csv/retiradas/comision';
+import { DestinoInvalido, destinoSchema, escribirDestino, validarDestinosPropios, walletExterna } from '../../modules/csv/retiradas/asignarDestino';
 import { registrarRetiradas } from '../../modules/csv/retiradas/registro';
 import { verificarEnSegundoPlano } from '../../modules/walletSync/walletSync';
 import { archivosDe, exchangesForzados, retiradasArchivosDe, retiradasDe, uploadCsv } from './importsValidation';
 
 const router = Router();
 
-const ESPECIALES = ['__external__', '__gift__', '__lost__'] as const;
-const reasignacionesSchema = z.record(
-  z.uuid(),
-  z.union([z.enum(ESPECIALES), z.uuid()]),
-);
+const reasignacionesSchema = z.record(z.uuid(), destinoSchema);
 
 class PeticionInvalida extends Error {}
 
@@ -49,12 +46,9 @@ router.post('/retiros-existentes', uploadCsv, async (req: Request, res: Response
       if (ajenos.length > 0) throw new PeticionInvalida('Hay reasignaciones de retiros que no corresponden a estos archivos');
 
       // Destinos: wallets propias (nunca un exchange ni del sistema) o especiales.
-      const walletIds = [...new Set(Object.values(reasignaciones).filter(d => !ESPECIALES.includes(d as typeof ESPECIALES[number])))];
-      if (walletIds.length > 0) {
-        const ok = await client.query(`SELECT id FROM wallets WHERE id = ANY($1) AND is_system = FALSE AND type <> 'exchange'`, [walletIds]);
-        if (ok.rows.length !== walletIds.length) throw new PeticionInvalida('Algún destino no es una wallet propia');
-      }
-      const externa = (await client.query(`SELECT id FROM wallets WHERE name = 'Wallets externas' LIMIT 1`)).rows[0]?.id ?? null;
+      try { await validarDestinosPropios(client, Object.values(reasignaciones)); }
+      catch (e) { if (e instanceof DestinoInvalido) throw new PeticionInvalida(e.message); throw e; }
+      const externa = await walletExterna(client);
 
       let direcciones = 0;
       for (const e of existentes) {
@@ -72,21 +66,7 @@ router.post('/retiros-existentes', uploadCsv, async (req: Request, res: Response
       let destinos = 0;
       for (const [id, dest] of Object.entries(reasignaciones)) {
         if (porId.get(id)!.destinoActual === dest) continue;
-        if (dest === '__gift__' || dest === '__lost__') {
-          await client.query(
-            `UPDATE transactions SET operation_type = $1::operation_type, destination_wallet_id = NULL, destination_pending = FALSE,
-               -- «Pérdida justificada» (#708): solo si ya era una pérdida y lo sigue siendo.
-               perdida_justificada = perdida_justificada AND operation_type = 'LOST' AND $1::operation_type = 'LOST'
-             WHERE id = $2`,
-            [dest === '__gift__' ? 'GIFT_SENT' : 'LOST', id],
-          );
-        } else {
-          const wallet = dest === '__external__' ? externa : dest;
-          await client.query(
-            `UPDATE transactions SET operation_type = 'WITHDRAW', destination_wallet_id = $1, destination_pending = $2, perdida_justificada = FALSE WHERE id = $3`,
-            [wallet, wallet === null, id],
-          );
-        }
+        await escribirDestino(client, id, dest, externa);
         destinos++;
       }
 

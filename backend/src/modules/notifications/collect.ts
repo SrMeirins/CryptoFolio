@@ -68,7 +68,7 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
       id: 'pending-withdrawals',
       type: 'warning',
       category: 'Retiros',
-      message: `${total} retiro${total > 1 ? 's' : ''} sin wallet destino asignada (${assets}). Ve a Historial para asignarlos.`,
+      message: `${total} retiro${total > 1 ? 's' : ''} sin wallet destino asignada (${assets}). Indica a qué wallet fue cada uno desde el Historial para que el FIFO traslade sus lotes.`,
       count: total,
     });
   }

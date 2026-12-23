@@ -6,6 +6,7 @@ import { formatAmount, type Currency } from '../../../utils/format'
 import { fmtDate, formatPriceLine } from '../helpers'
 import { GroupedFeesDetail } from '../GroupedFeesDetail'
 import { Notice, Tooltip } from '../../../components/ui'
+import { AsignarDestino } from './AsignarDestino'
 import { DetailHero } from './DetailHero'
 import { FifoFlow } from './FifoFlow'
 import { fifoHelp } from './fifoHelp'
@@ -65,6 +66,8 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
   return (
     <div className="@container">
       <DetailHero data={data} currency={currency} />
+      {/* Retiro sin destino (#724): el aviso de la campana enlaza aquí. */}
+      {tx.operation_type === 'WITHDRAW' && tx.destination_pending && <AsignarDestino txId={tx.id} />}
       {/* Valorada sin precio (#706): el aviso de Fiscal enlaza aquí. */}
       {(data.sin_precio?.length ?? 0) > 0 && (
         <Notice tipo="aviso" compact className="mx-5 mb-3">

@@ -39,18 +39,18 @@ export function secondaryFilterCount(f: HistoryFilterState): number {
   const fechas = !!(f.date_from || f.date_to) && selectedYear(f.date_from, f.date_to) === null
   return [
     !!f.wallet_id, fechas, !!(f.value_min || f.value_max), !!f.import_id,
-    f.manualOnly, f.editedOnly, !!f.account,
+    f.manualOnly, f.editedOnly, f.destinoPendiente, !!f.account,
   ].filter(Boolean).length
 }
 
 /**
  * Cambio que quita solo los filtros del panel (#552): wallet, fechas exactas,
- * importe, archivo, manuales, editadas y cuenta. Un año completo, que vive en
+ * importe, archivo, manuales, editadas, destino pendiente y cuenta. Un año completo, que vive en
  * la barra, se conserva.
  */
 export function quitarDelPanel(f: HistoryFilterState): Partial<HistoryFilterState> {
   const patch: Partial<HistoryFilterState> = {
-    wallet_id: '', import_id: '', value_min: '', value_max: '', manualOnly: false, editedOnly: false, account: '',
+    wallet_id: '', import_id: '', value_min: '', value_max: '', manualOnly: false, editedOnly: false, destinoPendiente: false, account: '',
   }
   if (selectedYear(f.date_from, f.date_to) === null) Object.assign(patch, { date_from: '', date_to: '' })
   return patch

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CalendarDays, Coins, FilePen, ListFilter, PenLine, Wallet, X, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, Coins, FilePen, ListFilter, PenLine, Wallet, X, type LucideIcon } from 'lucide-react'
 import { DateRangePicker } from '../../../components/DateRangePicker'
 import { Dropdown } from '../../../components/ui'
 import { fmtShort } from '../../../utils/date'
@@ -52,6 +52,8 @@ export function PanelFiltros({ filters, wallets, imports, currencySymbol, anio, 
           icon={<PenLine size={11} aria-hidden="true" />}>Manuales</Interruptor>
         <Interruptor pressed={filters.editedOnly} onClick={() => setFilter('editedOnly', !filters.editedOnly)} tone="warning"
           title="Solo transacciones importadas que has editado a mano" icon={<FilePen size={11} aria-hidden="true" />}>Editadas</Interruptor>
+        <Interruptor pressed={filters.destinoPendiente} onClick={() => setFilter('destinoPendiente', !filters.destinoPendiente)} tone="warning"
+          title="Solo retiros a los que aún no has indicado la wallet de destino" icon={<ArrowUpRight size={11} aria-hidden="true" />}>Destino pendiente</Interruptor>
       </Grupo>
 
       <Grupo titulo="Dónde" icono={Wallet}>

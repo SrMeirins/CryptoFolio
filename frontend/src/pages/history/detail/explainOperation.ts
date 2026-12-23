@@ -6,7 +6,7 @@ import { formatAmount, formatMoney } from '../../../utils/format'
 // 0,5 AAA en Exchange X por 1.000,00 €». Funciones puras, sin estado.
 
 type Tx = Pick<Transaction, 'operation_type' | 'asset' | 'amount' | 'cost_asset' | 'cost_amount'
-  | 'wallet_name' | 'destination_wallet_name' | 'traspaso_salida_id' | 'traspaso_origen_wallet_name' | 'comision_implicita'>
+  | 'wallet_name' | 'destination_wallet_name' | 'traspaso_salida_id' | 'traspaso_origen_wallet_name' | 'comision_implicita' | 'destination_pending'>
 
 const isFiat = (a: string | null | undefined) => !!a && FIAT_CURRENCIES.has(a.toUpperCase())
 
@@ -82,6 +82,8 @@ export function explainOperation(tx: Tx): string {
         const arrived = quantity(Number(tx.amount) - implicit, tx.asset)
         return `${moved} Llegaron ${arrived}: la diferencia de ${quantity(implicit, tx.asset)} se trata como comisión de red.`
       }
+      // Sin destino asignado no se sabe adónde fue (#724).
+      if (tx.destination_pending && op === 'WITHDRAW') return `Retiraste ${q} de ${w}. Aún no has indicado a qué wallet fue.`
       return `Retiraste ${q} de ${w} a una wallet que no está registrada como tuya.`
     case 'WITHDRAW_FIAT':
       return `Retiraste ${q} de ${w} a tu banco o tarjeta.`

@@ -46,6 +46,13 @@ describe('historyQuerySchema', () => {
     expect(parse({ asset: "BTC'--" }).success).toBe(false);
   });
 
+  it('destination_pending (#724) solo admite true y cuenta como filtro', () => {
+    const r = parse({ destination_pending: 'true' });
+    expect(r.success && r.data.destination_pending).toBe(true);
+    expect(parse({ destination_pending: 'false' }).success).toBe(false);
+    expect(hasFilters(historyExportSchema.parse({ destination_pending: 'true' }))).toBe(true);
+  });
+
   it('manually_added solo admite true/false', () => {
     const r = parse({ manually_added: 'false' });
     expect(r.success && r.data.manually_added).toBe(false);

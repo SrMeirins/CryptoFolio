@@ -56,6 +56,8 @@ const filtersShape = {
   manually_added: z.enum(['true', 'false'], { error: 'debe ser true o false' }).transform(v => v === 'true').optional(),
   // Importadas editadas (#378): «true» solo las editadas, «false» sin ellas.
   edited:         z.enum(['true', 'false'], { error: 'debe ser true o false' }).transform(v => v === 'true').optional(),
+  // Retiros pendientes de destino (#724): los mismos que cuenta el aviso de la campana.
+  destination_pending: z.enum(['true'], { error: 'debe ser true' }).transform(() => true).optional(),
   // Comisiones agrupadas con su operación (#371): «false» las muestra como filas.
   group_fees:     z.enum(['true', 'false'], { error: 'debe ser true o false' }).transform(v => v === 'true').optional(),
   // Operaciones que suma una tarjeta del resumen (#407).
@@ -95,7 +97,7 @@ export type HistoryStatsQuery = z.infer<typeof historyStatsSchema>;
 /** ¿Hay algún filtro aplicado (no cuentan orden ni moneda)? */
 export function hasFilters(f: HistoryFilters): boolean {
   return !!(f.asset?.length || f.type?.length || f.wallet_id || f.import_id || f.account || f.date_from || f.date_to
-    || f.search || f.manually_added !== undefined || f.edited !== undefined || f.value_min !== undefined || f.value_max !== undefined
+    || f.search || f.manually_added !== undefined || f.edited !== undefined || f.destination_pending !== undefined || f.value_min !== undefined || f.value_max !== undefined
     || f.tarjeta);
 }
 
@@ -151,6 +153,7 @@ export function buildHistoryWhere(f: HistoryFilters, tz: string): { where: strin
   }
   if (f.manually_added !== undefined) conds.push(`t.manually_added = ${p(f.manually_added)}`);
   if (f.edited !== undefined) conds.push(`t.original_import IS ${f.edited ? 'NOT ' : ''}NULL`);
+  if (f.destination_pending) conds.push(`(t.destination_pending = TRUE AND t.operation_type = 'WITHDRAW')`);
   // Tarjeta del resumen (#407): lo mismo que suma, con su mismo criterio de margen.
   if (f.tarjeta) {
     conds.push(cardPredicate(f.tarjeta, 't'));
