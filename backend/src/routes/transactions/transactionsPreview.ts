@@ -3,10 +3,9 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
 import { ZERO_COST_OPS, transactionFieldsSchema, transactionIdSchema, resolveFinalAssetAmount, sendZodError } from './transactionsShared';
-import { prepararOperacion, escribirOperacion } from './transactionsInsert';
+import { prepararOperacion, escribirOperacion, simbolosDesconocidos, validarAltaManual } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
-import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
 import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
 import { textoSinPrecio } from '../../modules/fifo/sinPrecio';
 
@@ -15,19 +14,6 @@ const router = Router();
 /** Cuerpo de la vista previa: los campos de la operación y, al editar, su id. */
 const vistaPreviaSchema = transactionFieldsSchema.extend({ editId: transactionIdSchema.nullish() });
 type VistaPrevia = z.infer<typeof vistaPreviaSchema>;
-
-/** Símbolos (en mayúsculas) que la app no conoce: ni en asset_metadata ni en ninguna transacción. */
-async function simbolosDesconocidos(simbolos: string[]): Promise<string[]> {
-  const lista = [...new Set(simbolos.map(x => x.toUpperCase()))].filter(s => s !== 'EUR');
-  if (lista.length === 0) return [];
-  // En secuencia (como mucho tres símbolos): una sola conexión del pool por vista previa.
-  const desconocidos: string[] = [];
-  for (const s of lista) {
-    const { rows } = await db.query<{ conocido: boolean }>(SQL_SIMBOLO_CONOCIDO, [s]);
-    if (!rows[0].conocido) desconocidos.push(s);
-  }
-  return desconocidos;
-}
 
 /**
  * Efecto real de la operación (#551): el motor FIFO ejecutado sobre el historial
@@ -68,9 +54,9 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   const date = new Date(datos.timestamp);
   const warnings: string[] = [];
 
-  if (date > new Date()) {
-    warnings.push('La fecha introducida es futura. Verifica que sea correcta.');
-  }
+  // Lo que el guardado rechazaría (fecha imposible, activo fuera del catálogo) se dice ya aquí (#720).
+  const invalida = await validarAltaManual(datos);
+  if (invalida) warnings.push(invalida);
 
   // Solapamiento con imports. Al editar no se avisa de duplicar: la operación ya es una del rango (#551).
   if (!datos.editId) {
@@ -111,7 +97,7 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
 
   // La ganancia o pérdida y el déficit de lotes son los del motor en la fecha de la
   // operación, no una aproximación con los lotes de hoy (#551).
-  const simulada = await simularOperacion(datos);
+  const simulada = invalida ? { motivo: invalida } : await simularOperacion(datos);
   const efecto = 'efecto' in simulada ? simulada.efecto : null;
   for (const f of efecto?.faltantes ?? []) {
     const cantidad = f.cantidad.toLocaleString('es-ES', { maximumFractionDigits: 8 });

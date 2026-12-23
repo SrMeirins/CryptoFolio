@@ -163,7 +163,7 @@ export function FieldsStep({ tipo, valores, onChange, preview, calculando, saldo
           : undefined
     const extra = esPrecio ? <p aria-live="polite" className="text-sm text-fg-muted">{textoPrecio(estadoPrecio, activo)}</p>
       : n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id) ? importeSugerido()
-      : n === 'timestamp' ? (fechaFutura ? <p className="text-sm text-warning-ink">La fecha es futura: comprueba que sea correcta.</p> : null)
+      : n === 'timestamp' ? (fechaFutura ? <p className="text-sm text-warning-ink">La fecha es futura: no se podrá guardar.</p> : null)
       : n === 'tx_hash' ? (hashMal ? <p role="alert" className="text-sm text-negative-ink">Solo letras, cifras y . _ : + / = -, hasta 128 caracteres.</p> : null)
       : saldoBajo(n)
     const reserva = esPrecio || n === 'timestamp' || n === 'tx_hash' || (n === 'cost_amount' && FIAT_CON_IMPORTE.has(tipo.id)) || (!!salida && n === salida.amount)

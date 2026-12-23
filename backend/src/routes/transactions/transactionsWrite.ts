@@ -11,7 +11,7 @@ import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente'
 import { CABECERA_IDEMPOTENCIA, claveValida, conIdempotencia, huellaDe, type Respuesta } from './idempotencia';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { recordarCoinGeckoId } from '../../modules/prices/coingeckoIds';
-import { prepararOperacion, escribirOperacion } from './transactionsInsert';
+import { prepararOperacion, escribirOperacion, validarAltaManual } from './transactionsInsert';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
 const router = Router();
@@ -23,6 +23,8 @@ const router = Router();
  * recálculo del FIFO, que queda programado (#713).
  */
 async function guardarOperacion(data: TransactionFields, editId: string | null, contexto: string): Promise<Respuesta> {
+  const invalida = await validarAltaManual(data);
+  if (invalida) return { status: 400, body: { error: invalida } };
   const op = await prepararOperacion(data, editId);
   if ('error' in op) return { status: 400, body: { error: op.error } };
   let escrito: Awaited<ReturnType<typeof escribirOperacion>>;

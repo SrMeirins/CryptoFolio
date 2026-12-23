@@ -98,10 +98,10 @@ describe('Nueva operación: simulación y validación (#551)', () => {
     expect(res.body.error).toContain('ZZZ');
   });
 
-  it('una compra de un activo nuevo sí se permite', async () => {
+  it('una compra de un activo nuevo del catálogo sí se permite (#720)', async () => {
     const res = await request(app).post('/api/transactions/manual').send({
-      operationType: 'BUY', asset: 'NEWCOIN', amount: 5, costAsset: 'EUR', costAmount: 50,
-      wallet_id: walletId, timestamp: '2024-02-01T12:00:00.000Z',
+      operationType: 'BUY', asset: 'NEWCOIN', amount: 5, costAsset: 'EUR', costAmount: 50, pricePerUnit: 10,
+      wallet_id: walletId, timestamp: '2024-02-01T12:00:00.000Z', activoCatalogo: { id: 'new-coin', name: 'New Coin' },
     });
     expect(res.status).toBe(200);
     await alDia();

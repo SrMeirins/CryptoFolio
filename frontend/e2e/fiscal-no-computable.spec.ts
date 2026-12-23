@@ -1,5 +1,6 @@
 import { expect, test } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Pérdidas no computables (#708, art. 33.5 LIRPF): donar con pérdida no resta
 // del neto de Fiscal y se ve aparte como «No computable»; una pérdida (LOST)
@@ -18,6 +19,7 @@ const PERDIDO = 'E2EPERDIDO'
 type Api = import('@playwright/test').APIRequestContext
 
 async function alta(request: Api, data: Record<string, unknown>) {
+  if (typeof data.asset === 'string' && [DONADO, PERDIDO].includes(data.asset)) await registrarActivo(request, data.asset)
   const r = await request.post('/api/transactions/manual', { data })
   expect(r.ok()).toBe(true)
   return (await r.json() as { id?: string })

@@ -51,7 +51,7 @@ describe('POST /api/transactions/manual/preview', () => {
       operationType: 'DEPOSIT_CRYPTO', asset: 'BTC', amount: 1,
       timestamp: new Date(Date.now() + 86_400_000).toISOString(),
     });
-    expect(res.body.warnings.some((w: string) => w.includes('fecha introducida es futura'))).toBe(true);
+    expect(res.body.warnings.some((w: string) => w.includes('fecha no puede ser futura'))).toBe(true);
   });
 
   it('valida el cuerpo con el esquema de la operación (#551): 400 con una cantidad no numérica', async () => {

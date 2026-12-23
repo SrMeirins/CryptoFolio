@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // «Nueva operación» (#551): botón y atajo N, buscador de tipos, resumen en vivo
 // con el efecto fiscal, saldo con «Máx.» y que lo estimado coincida con Fiscal
@@ -13,6 +14,7 @@ async function crearEscenario(request: APIRequestContext) {
   const wallet = await request.post('/api/wallets', { data: { name: 'E2E nueva operación', type: 'hardware' } })
   expect(wallet.ok()).toBe(true)
   const walletId = (await wallet.json() as { id: string }).id
+  await registrarActivo(request, ACTIVO)
   const compra = await request.post('/api/transactions/manual', {
     data: { operationType: 'BUY_FIAT', asset: ACTIVO, amount: 10, costAsset: 'EUR', costAmount: 1000, pricePerUnit: 100, wallet_id: walletId, timestamp: `${ANIO}-01-10T12:00:00.000Z` },
   })
