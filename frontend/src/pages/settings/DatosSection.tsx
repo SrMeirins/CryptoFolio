@@ -15,6 +15,9 @@ import { ImportacionCard } from './ImportacionCard'
 import { FifoRunPanel } from './FifoRunPanel'
 import { healthCards, type HealthCard } from '../../utils/dataHealth'
 import { failure } from '../../utils/queryFailure'
+import { useRevertSnapshot } from './backup/useRevertSnapshot'
+import { recalculoEnCurso } from '../../hooks/useRecalculo'
+import { ALCANCE_BORRADO, ESPERA_RECALCULO, RESUMEN_BORRADO, SIN_DATOS_BORRADO } from './backup/textos'
 
 const CONFIRM_WORD = 'CONFIRMAR'
 const HEALTH_ICON: Record<HealthCard['key'], LucideIcon> = { size: HardDrive, import: Upload, fifo: Calculator, backup: CalendarClock }
@@ -22,6 +25,7 @@ const HEALTH_ICON: Record<HealthCard['key'], LucideIcon> = { size: HardDrive, im
 export function DatosSection() {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const { revert } = useRevertSnapshot()
   const statsQ = useQuery({
     queryKey: ['settings-stats'],
     queryFn: portfolioApi.getStats,
@@ -53,11 +57,19 @@ export function DatosSection() {
     if (resetInput !== CONFIRM_WORD) return
     setResetting(true)
     try {
-      await portfolioApi.resetAllData()
-      queryClient.invalidateQueries({ refetchType: 'all' })
+      const { snapshotId } = await portfolioApi.resetAllData()
+      await queryClient.invalidateQueries({ refetchType: 'all' })
       setShowResetConfirm(false)
       setResetInput('')
-      toast.success('Datos borrados', 'Operaciones y lotes FIFO borrados.')
+      // Igual que al restaurar (#453): el estado anterior queda guardado y se puede recuperar al momento.
+      const enCurso = recalculoEnCurso(queryClient)
+      toast.addToast({
+        type: 'success', title: 'Datos borrados',
+        message: snapshotId === null ? SIN_DATOS_BORRADO
+          : enCurso ? `El estado anterior se ha guardado. ${ESPERA_RECALCULO}`
+          : 'El estado anterior se ha guardado en Copias de seguridad.',
+        action: snapshotId === null || enCurso ? undefined : { label: 'Deshacer', onClick: () => void revert(snapshotId) },
+      })
     } catch (e) {
       toast.fail('No se pudieron borrar los datos', e)
     } finally {
@@ -154,9 +166,9 @@ export function DatosSection() {
         {!showResetConfirm ? (
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium">Eliminar todos los datos</p>
+              <p className="text-sm font-medium">Borrar todos los datos</p>
               <p className="text-xs text-fg-subtle mt-0.5">
-                Borra transacciones, lotes FIFO, importaciones y caché de precios. Irreversible.
+                {RESUMEN_BORRADO}
               </p>
             </div>
             <button type="button" onClick={() => setShowResetConfirm(true)}
@@ -167,10 +179,9 @@ export function DatosSection() {
         ) : (
           <div className="space-y-3">
             <div className="px-4 py-3 rounded-xl border border-negative/40 bg-negative/8 space-y-1">
-              <p className="text-sm font-medium text-negative">Se borrarán todos los datos</p>
+              <p className="text-sm font-medium text-negative">Borrar todos los datos</p>
               <p className="text-xs text-fg-muted">
-                Todas las operaciones, importaciones, lotes FIFO y la caché de precios. Se mantienen las wallets y los activos.
-                No se puede deshacer: exporta antes una copia de seguridad si quieres conservarlos.
+                {ALCANCE_BORRADO}
               </p>
             </div>
             <div className="space-y-1.5">
