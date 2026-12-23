@@ -2,6 +2,11 @@ import { db } from '../../db/client';
 import { readAjustesImportacion } from '../importar/ajustesImportacion';
 import { autoBackupAvailability, lastAutoBackupFailure, runAutoBackup } from './autoBackup';
 
+// Copia de seguridad previa a IMPORTAR (#550). No confundir con
+// copiaPreviaMigracion.ts (#729), la previa a MIGRAR la base al actualizar la app de
+// escritorio: aquella tiene nombre propio y no depende del ajuste de Importar.
+// Esta usa runAutoBackup, así que cuenta y rota como una copia automática.
+//
 // Copia de seguridad previa a importar (#550). Se hace antes de escribir nada.
 // Sin carpeta o sin clave de copias no se puede hacer (nunca se guarda en claro):
 // se avisa y se sigue, porque la campana ya lo señala. Si se puede y falla, no se

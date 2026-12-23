@@ -139,11 +139,62 @@ async function applyPendingMigrations(client: PoolClient, dbDir: string, subdir 
   }
 }
 
-export async function runMigrations(): Promise<void> {
+/** Código de salida del backend cuando la base es más nueva que la app (lo reconoce Electron). */
+export const EXIT_ESQUEMA_MAS_NUEVO = 20;
+
+/** La base de datos tiene migraciones que esta versión de la app no conoce (#729). */
+export class EsquemaMasNuevoError extends Error {
+  constructor(readonly desconocidas: string[]) {
+    super('La base de datos es de una versión más nueva de CryptoFolio que esta, así que no se ha abierto para no estropearla. '
+      + 'Instala la versión más reciente de CryptoFolio y vuelve a abrirla.');
+    this.name = 'EsquemaMasNuevoError';
+  }
+}
+
+export interface PlanMigraciones {
+  /** Ya hay datos de una versión anterior (no es una base recién creada). */
+  existente: boolean;
+  /** Migraciones aún sin aplicar (con el puente del legado, `legado`). */
+  pendientes: string[];
+  /** Migraciones aplicadas que esta versión no trae. */
+  desconocidas: string[];
+}
+
+export interface OpcionesMigracion {
+  /** Falla con EsquemaMasNuevoError si la base trae migraciones que la app no conoce. */
+  bloquearEsquemaMasNuevo?: boolean;
+  /** Se llama antes de aplicar nada, solo si hay una base existente con migraciones pendientes. */
+  antesDeMigrar?: (plan: PlanMigraciones) => Promise<void>;
+}
+
+function versionesEn(dbDir: string, subdir: string): string[] {
+  const dir = path.join(dbDir, subdir);
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort().map(f => f.slice(0, -'.sql'.length));
+}
+
+async function planificar(client: PoolClient, dbDir: string): Promise<PlanMigraciones> {
+  const { rows } = await client.query(`
+    SELECT to_regclass('public.transactions') IS NOT NULL AS hay_esquema,
+           EXISTS (SELECT 1 FROM pg_type WHERE typname = 'eur_amount' AND typtype = 'd') AS hay_dominio
+  `);
+  const existente: boolean = rows[0].hay_esquema;
+  const aplicadas = new Set((await client.query('SELECT version FROM schema_migrations')).rows.map((r: { version: string }) => r.version));
+  const conocidas = new Set(['000_schema_base', ...versionesEn(dbDir, 'migrations'), ...versionesEn(dbDir, path.join('migrations', 'legado'))]);
+  const pendientes = versionesEn(dbDir, 'migrations').filter(v => !aplicadas.has(v));
+  if (existente && !rows[0].hay_dominio) pendientes.unshift('legado');
+  const desconocidas = [...aplicadas].filter(v => !conocidas.has(v)).sort();
+  return { existente, pendientes, desconocidas };
+}
+
+export async function runMigrations(opts: OpcionesMigracion = {}): Promise<void> {
   const client = await pool.connect();
   try {
     await ensureMigrationsTable(client);
     const dbDir = resolveDbDir();
+    const plan = await planificar(client, dbDir);
+    if (opts.bloquearEsquemaMasNuevo && plan.desconocidas.length > 0) throw new EsquemaMasNuevoError(plan.desconocidas);
+    if (plan.existente && plan.pendientes.length > 0 && opts.antesDeMigrar) await opts.antesDeMigrar(plan);
     await applyBaseSchemaIfNeeded(client, dbDir);
     await applyLegacyBridgeIfNeeded(client, dbDir);
     await applyPendingMigrations(client, dbDir);

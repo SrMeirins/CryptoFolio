@@ -48,7 +48,7 @@ export function isDue(newest: Date | null, now: Date, frequencyHours: number): b
 }
 
 // Motivo legible sin detalles internos (rutas, pila).
-function failureMessage(err: unknown): string {
+export function failureMessage(err: unknown): string {
   const code = (err as NodeJS.ErrnoException).code;
   if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return 'Sin permiso para escribir en la carpeta de copias.';
   if (code === 'ENOSPC') return 'No queda espacio en el disco.';

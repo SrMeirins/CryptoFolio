@@ -38,10 +38,18 @@ export type Queryable = { query: <T extends QueryResultRow = BackupRow>(text: st
 export type BackupData = Record<BackupTable, BackupRow[]>;
 export type BackupCounts = Record<BackupTable, number>;
 
-/** Lee todas las tablas de la copia (los nombres salen de la lista fija, nunca de la petición). */
-export async function readBackupData(client: Queryable): Promise<BackupData> {
+/**
+ * Lee todas las tablas de la copia (los nombres salen de la lista fija, nunca de la petición).
+ * Con `omitirAusentes` una tabla que aún no existe se da por vacía: es el caso de una base
+ * anterior a las migraciones pendientes (#729), que no tiene las tablas añadidas después.
+ */
+export async function readBackupData(client: Queryable, opts: { omitirAusentes?: boolean } = {}): Promise<BackupData> {
   const data = {} as BackupData;
   for (const t of BACKUP_TABLES) {
+    if (opts.omitirAusentes) {
+      const { rows: [r] } = await client.query<{ existe: boolean }>('SELECT to_regclass($1) IS NOT NULL AS existe', [`public.${t.name}`]);
+      if (!r.existe) { data[t.name] = []; continue; }
+    }
     const { rows } = await client.query(`SELECT * FROM ${t.name} ORDER BY ${t.order}`);
     data[t.name] = rows;
   }

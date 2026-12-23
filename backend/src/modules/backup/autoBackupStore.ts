@@ -52,9 +52,13 @@ export function autoBackupPath(dir: string, name: string): string | null {
 }
 
 export async function writeAutoBackup(dir: string, name: string, content: string): Promise<void> {
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const final = autoBackupPath(dir, name);
   if (!final) throw new Error('Nombre de copia inválido');
+  await writeAtomic(dir, final, content);
+}
+
+async function writeAtomic(dir: string, final: string, content: string): Promise<void> {
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   const tmp = `${final}.tmp`;
   try {
     await fs.writeFile(tmp, content, { mode: 0o600, flag: 'wx' });
@@ -81,4 +85,44 @@ export async function readAutoBackup(dir: string, name: string): Promise<string 
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
+}
+
+// Copias previas a migrar (#729): nombre propio, para que no cuenten en el límite
+// de las automáticas ni las rote su rotación (ni se listen como automáticas). Se
+// conservan solo las PREVIAS_CONSERVADAS más recientes. La huella identifica el
+// contenido (HMAC con la clave del equipo): si no ha cambiado, se reutiliza la copia.
+
+export const PREVIAS_CONSERVADAS = 3;
+
+const PREVIA_RE = /^cryptofolio-previa-(\d{8})-(\d{6})-([0-9a-f]{16})\.json$/;
+
+export function previaName(now: Date, huella: string): string {
+  return autoBackupName(now).replace('cryptofolio-auto-', 'cryptofolio-previa-').replace(/\.json$/, `-${huella}.json`);
+}
+
+export interface PreviaFile { name: string; huella: string }
+
+/** Copias previas de la carpeta, de más reciente a más antigua. */
+export async function listPreviaBackups(dir: string): Promise<PreviaFile[]> {
+  let names: string[];
+  try {
+    names = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  return names.filter(n => PREVIA_RE.test(n)).sort().reverse()
+    .map(name => ({ name, huella: (PREVIA_RE.exec(name) as RegExpExecArray)[3] }));
+}
+
+export async function writePreviaBackup(dir: string, name: string, content: string): Promise<void> {
+  if (!PREVIA_RE.test(name)) throw new Error('Nombre de copia inválido');
+  await writeAtomic(dir, path.join(dir, name), content);
+}
+
+/** Borra las previas que sobran (solo las de este tipo). Devuelve las borradas. */
+export async function rotatePreviaBackups(dir: string, keep = PREVIAS_CONSERVADAS): Promise<string[]> {
+  const sobran = (await listPreviaBackups(dir)).slice(keep).map(f => f.name);
+  for (const name of sobran) await fs.unlink(path.join(dir, name));
+  return sobran;
 }

@@ -3,7 +3,8 @@ import { parsePriceSourcesOffline } from './modules/prices/offlineMode';
 import { envTimezone } from './modules/time/appTimezone';
 import app from './app';
 import { db, pool } from './db/client';
-import { runMigrations } from './db/run-migrations';
+import { runMigrations, EsquemaMasNuevoError, EXIT_ESQUEMA_MAS_NUEVO } from './db/run-migrations';
+import { copiaPreviaMigracion, CopiaPreviaMigracionError, EXIT_COPIA_PREVIA_FALLIDA } from './modules/backup/copiaPreviaMigracion';
 import { claveMaestraDisponible } from './modules/walletSync/apiKeyCrypto';
 import { cargarClaveCoinGecko } from './modules/conexiones/conexiones';
 import { setupPricesWebSocket } from './routes/prices';
@@ -38,7 +39,12 @@ async function bootstrap() {
     // Aplicar schema y migraciones automáticamente en cada arranque — tanto en
     // Docker como en Electron. Idempotente (runMigrations solo aplica lo pendiente,
     // registrado en schema_migrations), así que es seguro correrlo siempre.
-    await runMigrations();
+    // En escritorio (#729): copia cifrada antes de migrar y arranque bloqueado si la
+    // base es de una versión más nueva. En Docker la base la gestiona quien la despliega.
+    const escritorio = process.env.ELECTRON_MODE === 'true';
+    await runMigrations(escritorio
+      ? { bloquearEsquemaMasNuevo: true, antesDeMigrar: async () => { await copiaPreviaMigracion(); } }
+      : {});
     // Clave maestra (versión 1.0): si está definida pero no es válida, mejor
     // parar con un mensaje claro que fallar después al cifrar claves o copias.
     if (process.env.WALLET_SYNC_ENCRYPTION_KEY && !claveMaestraDisponible()) {
@@ -77,6 +83,16 @@ async function bootstrap() {
       );
     });
   } catch (err) {
+    // Fallos de migración con mensaje propio para el usuario (#729): Electron los
+    // reconoce por el código de salida y enseña el texto tal cual.
+    if (err instanceof EsquemaMasNuevoError) {
+      console.error('[FATAL]', err.message);
+      process.exit(EXIT_ESQUEMA_MAS_NUEVO);
+    }
+    if (err instanceof CopiaPreviaMigracionError) {
+      console.error('[FATAL]', err.message);
+      process.exit(EXIT_COPIA_PREVIA_FALLIDA);
+    }
     console.error('[FATAL] Cannot connect to PostgreSQL:', err);
     process.exit(1);
   }
