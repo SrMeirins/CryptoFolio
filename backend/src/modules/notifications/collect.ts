@@ -7,6 +7,7 @@ import { getAppTimezone } from '../time/appTimezone';
 import { coberturaActual } from '../csv/coberturaDb';
 import { avisosCobertura } from '../csv/coberturaAvisos';
 import { avisosVerificacion } from '../walletSync/avisos';
+import { avisosRenombradas } from '../wallets/avisoRenombradas';
 import { getLivePrice } from '../prices/liveFeed';
 import { avisosCopias } from '../backup/autoBackupNotices';
 import { listarAlertas } from '../alertas/alertasRepo';
@@ -148,6 +149,9 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
      ORDER BY bsl.wallet_address_id, bsl.asset, bsl.checked_at DESC`,
   );
   notifications.push(...avisosVerificacion(verif.rows));
+
+  // Wallets renombradas por repetir el nombre de otra con distinta caja (#722).
+  notifications.push(...await avisosRenombradas());
 
   // Cobertura de importaciones (#328): exchanges sin importar hace más de 60 días y huecos sin revisar.
   const { despues: coberturas } = await coberturaActual();

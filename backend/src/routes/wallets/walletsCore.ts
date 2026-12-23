@@ -4,11 +4,13 @@ import { db } from '../../db/client';
 import { estadoRecalculo } from '../../modules/fifo/recalculo';
 import { longText, sendZodError, shortText, walletIdParamSchema, WALLET_KINDS } from './shared';
 import { diagnosticar } from '../../modules/walletSync/diagnostico';
+import { esNombreRepetido, mensajeNombreRepetido, nombreOcupadoPor } from '../../modules/wallets/nombres';
 
 const router = Router();
 
+// El nombre sin espacios en los extremos (#722): «Ledger » no se distingue de «Ledger».
 const walletCreateBodySchema = z.object({
-  name:  shortText('name').min(1, 'name es requerido'),
+  name:  shortText('name').trim().min(1, 'name es requerido'),
   type:  z.enum(WALLET_KINDS, { error: `type debe ser uno de: ${WALLET_KINDS.join(', ')}` }),
   color: shortText('color').regex(/^#[0-9a-fA-F]{6}$/, 'color debe ser un color hexadecimal #RRGGBB').nullish(),
   notes: longText('notes').nullish(),
@@ -17,7 +19,7 @@ const walletCreateBodySchema = z.object({
 // Edición (#448): solo se tocan los campos enviados. Antes, editar nombre y
 // color sin enviar las notas las borraba. `type` ya se puede cambiar.
 const walletUpdateBodySchema = z.object({
-  name:  shortText('name').min(1, 'name es requerido'),
+  name:  shortText('name').trim().min(1, 'name es requerido'),
   type:  z.enum(WALLET_KINDS, { error: `type debe ser uno de: ${WALLET_KINDS.join(', ')}` }).optional(),
   color: shortText('color').regex(/^#[0-9a-fA-F]{6}$/, 'color debe ser un color hexadecimal #RRGGBB').optional(),
   notes: longText('notes').nullish(),
@@ -130,13 +132,25 @@ router.post('/', async (req: Request, res: Response) => {
   }
   const { name, type, color, notes } = validation.data;
 
-  const result = await db.query(
-    `INSERT INTO wallets (name, type, color, notes)
-     VALUES ($1, $2, $3, $4)
-     RETURNING *`,
-    [name, type, color ?? '#6366f1', notes ?? null]
-  );
-  res.status(201).json(result.rows[0]);
+  // Sin distinguir mayúsculas (#722): «aud ledger» choca con «AUD Ledger».
+  const ocupado = await nombreOcupadoPor(db, name);
+  if (ocupado !== null) {
+    res.status(409).json({ error: mensajeNombreRepetido(ocupado) });
+    return;
+  }
+  try {
+    const result = await db.query(
+      `INSERT INTO wallets (name, type, color, notes)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [name, type, color ?? '#6366f1', notes ?? null]
+    );
+    res.status(201).json(result.rows[0]);
+  } catch (e) {
+    // Otra alta con el mismo nombre entre la comprobación y el INSERT.
+    if (!esNombreRepetido(e)) throw e;
+    res.status(409).json({ error: mensajeNombreRepetido((await nombreOcupadoPor(db, name)) ?? name) });
+  }
 });
 
 // ── PUT /api/wallets/:id ───────────────────────────────────────────────────
@@ -154,7 +168,7 @@ router.put('/:id', async (req: Request, res: Response) => {
   const { id } = paramsValidation.data;
   const { name, type, color, notes } = bodyValidation.data;
 
-  const wallet = await db.query('SELECT is_system, color FROM wallets WHERE id = $1', [id]);
+  const wallet = await db.query('SELECT name, is_system, color FROM wallets WHERE id = $1', [id]);
   if (wallet.rows.length === 0) {
     res.status(404).json({ error: 'Wallet no encontrada' });
     return;
@@ -170,17 +184,34 @@ router.put('/:id', async (req: Request, res: Response) => {
     return;
   }
 
-  // Lista cerrada de columnas: los campos ausentes se conservan; notes: null las vacía.
-  await db.query(
-    `UPDATE wallets SET
-       name  = $1,
-       type  = COALESCE($2, type),
-       color = COALESCE($3, color),
-       notes = CASE WHEN $4::boolean THEN $5 ELSE notes END
-     WHERE id = $6`,
-    // En las del sistema el color no se escribe nunca (es el de su exchange).
-    [name, type ?? null, wallet.rows[0].is_system ? null : color ?? null, notes !== undefined, notes ?? null, id]
-  );
+  // Sin distinguir mayúsculas (#722), salvo consigo misma: «Ledger» puede pasar a «LEDGER».
+  const ocupado = await nombreOcupadoPor(db, name, id);
+  if (ocupado !== null) {
+    res.status(409).json({ error: mensajeNombreRepetido(ocupado) });
+    return;
+  }
+
+  try {
+    await db.transaction(async (client) => {
+      // Lista cerrada de columnas: los campos ausentes se conservan; notes: null las vacía.
+      await client.query(
+        `UPDATE wallets SET
+           name  = $1,
+           type  = COALESCE($2, type),
+           color = COALESCE($3, color),
+           notes = CASE WHEN $4::boolean THEN $5 ELSE notes END
+         WHERE id = $6`,
+        // En las del sistema el color no se escribe nunca (es el de su exchange).
+        [name, type ?? null, wallet.rows[0].is_system ? null : color ?? null, notes !== undefined, notes ?? null, id]
+      );
+      // Con un nombre nuevo, el aviso de que se renombró sola deja de tener sentido (#722).
+      if (name !== wallet.rows[0].name) await client.query('DELETE FROM wallets_renombradas WHERE wallet_id = $1', [id]);
+    });
+  } catch (e) {
+    if (!esNombreRepetido(e)) throw e;
+    res.status(409).json({ error: mensajeNombreRepetido((await nombreOcupadoPor(db, name, id)) ?? name) });
+    return;
+  }
   res.json({ success: true });
 });
 
