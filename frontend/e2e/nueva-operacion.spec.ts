@@ -376,7 +376,7 @@ test('Escape con algo escrito pide confirmar el descarte; sin cambios cierra sin
   await expect(confirmar).toBeVisible()
   await confirmar.getByRole('button', { name: 'Seguir editando' }).click()
   await dialog.getByRole('button', { name: 'Cerrar' }).click()
-  await confirmar.getByRole('button', { name: 'Descartar' }).click()
+  await confirmar.getByRole('button', { name: 'Descartar la operación' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 

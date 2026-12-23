@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { tabulables } from '../hooks/useModalA11y'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, ChevronLeft, CheckCircle, X } from 'lucide-react'
 import { portfolioApi, type OperationType, type CatalogData, type Transaction } from '../api/portfolio'
@@ -262,14 +261,15 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const contenido = useRef<HTMLDivElement>(null)
   useEffect(() => { contenido.current?.scrollTo({ top: 0 }) }, [step])
 
-  // Al cambiar de paso el botón enfocado se desmonta y el foco caería a body: pasa al primer campo del
-  // paso nuevo (no al montar, donde el diálogo ya coloca el foco) y la región «status» anuncia el cambio.
+  // Al cambiar de paso el botón enfocado se desmonta y el foco caería a body: pasa al encabezado del paso
+  // «Detalles» (no a su primer campo: el combobox de activo abre su lista al recibir el foco y taparía el
+  // formulario). Al volver a «Tipo», el buscador ya se enfoca solo. La región «status» anuncia el cambio.
   const pasoPrevio = useRef(step)
+  const encabezadoPaso = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (pasoPrevio.current === step) return
     pasoPrevio.current = step
-    const raiz = contenido.current
-    if (raiz) tabulables(raiz)[0]?.focus()
+    if (step === 'fields') encabezadoPaso.current?.focus()
   }, [step])
 
   const pasos = [{ key: 'type', label: 'Tipo' }, { key: 'fields', label: 'Detalles' }] as const
@@ -327,6 +327,7 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
 
       {/* Contenido */}
       <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
+        {step === 'fields' && <h3 ref={encabezadoPaso} tabIndex={-1} className="sr-only focus:outline-hidden">Detalles de la operación</h3>}
         {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
         {step === 'fields' && selectedType && desfase && original && (
           <AvisoPrecioDesfasado desfase={desfase} guardado={Number(original.price_per_unit)} mercado={mercadoNuevo}

@@ -12,8 +12,26 @@ const ACTIVO = 'E2EFOCO'
 const ANIO = 2024
 const PULSACIONES = 30
 
+const WALLET = 'E2E foco modales'
+
+/** Restos de una ejecución cortada: sin ellos, el alta de la wallet o de la compra chocaría (409). */
+async function limpiarRestos(request: APIRequestContext) {
+  const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
+  if (lista.ok()) {
+    for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
+    await esperarRecalculo(request)
+  }
+  const wallets = await request.get('/api/wallets')
+  if (wallets.ok()) {
+    for (const w of (await wallets.json()) as { id: string; name: string }[]) {
+      if (w.name === WALLET) await request.delete(`/api/wallets/${w.id}`)
+    }
+  }
+}
+
 async function crearEscenario(request: APIRequestContext) {
-  const wallet = await request.post('/api/wallets', { data: { name: 'E2E foco modales', type: 'hardware' } })
+  await limpiarRestos(request)
+  const wallet = await request.post('/api/wallets', { data: { name: WALLET, type: 'hardware' } })
   expect(wallet.ok()).toBe(true)
   const walletId = (await wallet.json() as { id: string }).id
   await registrarActivo(request, ACTIVO)
@@ -26,13 +44,11 @@ async function crearEscenario(request: APIRequestContext) {
   return { walletId, txId }
 }
 
-async function limpiar(request: APIRequestContext, walletId: string) {
-  const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
-  const filas = ((await lista.json()) as { transactions: { id: string }[] }).transactions
-  for (const f of filas) await borrarOperacion(request, f.id)
-  await esperarRecalculo(request)
-  await request.delete(`/api/wallets/${walletId}`)
+async function limpiar(request: APIRequestContext, _walletId: string) {
+  await limpiarRestos(request)
 }
+
+test.afterAll(async ({ request }) => { await limpiarRestos(request) })
 
 /** Pulsa Tab (o Shift+Tab) varias veces y comprueba que el foco sigue dentro del diálogo y que el fondo es inerte. */
 async function foco_dentro(page: Page, dialogo: Locator) {
@@ -58,13 +74,11 @@ test('Nueva operación: paso 2 con «Revisar y guardar» deshabilitado atrapa el
   await foco_dentro(page, dialogo)
 
   await dialogo.getByRole('button', { name: /^Compra con EUR/ }).click()
-  // El botón enfocado se desmonta: el foco pasa al primer campo del paso y se anuncia el paso.
+  // El botón enfocado se desmonta: el foco pasa al encabezado del paso (sin abrir la lista del primer
+  // combobox) y se anuncia el paso.
   await expect(dialogo.getByRole('status').filter({ hasText: 'Paso 2 de 2: Detalles' })).toBeAttached()
-  const enCampo = await dialogo.evaluate(d => {
-    const a = document.activeElement
-    return !!a && d.contains(a) && a !== document.body && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(a.tagName)
-  })
-  expect(enCampo).toBe(true)
+  await expect(dialogo.getByRole('heading', { name: 'Detalles de la operación' })).toBeFocused()
+  await expect(dialogo.getByRole('listbox')).toHaveCount(0)
   await expect(dialogo.getByRole('button', { name: /Revisar y guardar/ })).toBeDisabled()
   await foco_dentro(page, dialogo)
   // El fondo no se alcanza ni se ve para el lector.
@@ -81,8 +95,71 @@ test('Nueva operación: la confirmación de descarte mantiene el foco en «Segui
   const alerta = page.getByRole('alertdialog')
   await expect(alerta).toBeVisible()
   await expect(alerta.getByRole('button', { name: 'Seguir editando' })).toBeFocused()
-  await alerta.getByRole('button', { name: 'Descartar' }).focus()
+  await alerta.getByRole('button', { name: 'Descartar la operación' }).focus()
   await foco_dentro(page, alerta)
+})
+
+test('Nueva operación: «Seguir editando» (clic o Escape) devuelve el foco a donde estaba', async ({ page }) => {
+  await page.goto('/portfolio')
+  await pulsarN(page)
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('button', { name: /^Compra con EUR/ }).click()
+  const cantidad = dialogo.getByLabel(/^Cantidad/).first()
+  await cantidad.fill('1')
+  for (const cerrar of ['clic', 'Escape'] as const) {
+    await cantidad.focus()
+    await page.keyboard.press('Escape')
+    const alerta = page.getByRole('alertdialog')
+    await expect(alerta).toBeVisible()
+    if (cerrar === 'clic') await alerta.getByRole('button', { name: 'Seguir editando' }).click()
+    else await page.keyboard.press('Escape')
+    await expect(alerta).toHaveCount(0)
+    await expect(cantidad).toBeFocused()
+  }
+})
+
+test('Nueva operación: con la lista de activos abierta, la confirmación de descarte queda por encima', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/portfolio')
+  await pulsarN(page)
+  const dialogo = page.getByRole('dialog')
+  await dialogo.getByRole('button', { name: /^Compra con EUR/ }).click()
+  await dialogo.getByLabel(/^Cantidad/).first().fill('1')
+  await dialogo.getByRole('combobox').first().click()
+  await dialogo.getByRole('listbox').waitFor()
+  await dialogo.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  const alerta = page.getByRole('alertdialog')
+  await expect(alerta).toBeVisible()
+  const boton = alerta.getByRole('button', { name: 'Descartar la operación' })
+  const caja = await boton.boundingBox()
+  expect(caja).not.toBeNull()
+  const encima = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[role="alertdialog"]') !== null,
+    { x: caja!.x + caja!.width / 2, y: caja!.y + caja!.height / 2 })
+  expect(encima).toBe(true)
+})
+
+test('Fiscal: el desplegable de Ejercicio del diálogo de exportar se maneja con teclado y devuelve el foco', async ({ page, request }) => {
+  const { walletId } = await crearEscenario(request)
+  try {
+    await page.goto(`/fiscal?anio=${ANIO}`)
+    await page.getByRole('button', { name: 'Exportar' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Exportar el ejercicio' })
+    const disparador = dialogo.getByRole('button', { name: /Ejercicio/ })
+    const antes = await disparador.textContent()
+    await disparador.focus()
+    await page.keyboard.press('Enter')
+    const lista = page.getByRole('listbox')
+    await expect(lista).toBeVisible()
+    await expect(lista).toBeFocused()
+    const opciones = await lista.getByRole('option').count()
+    test.skip(opciones < 2, 'Sin un segundo ejercicio para elegir')
+    await page.keyboard.press('ArrowDown')
+    await expect(lista).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('listbox')).toHaveCount(0)
+    await expect(disparador).toBeFocused()
+    expect(await disparador.textContent()).not.toBe(antes)
+  } finally { await limpiar(request, walletId) }
 })
 
 test('Historial: el detalle de una operación (drawer) mantiene el foco dentro', async ({ page, request }) => {

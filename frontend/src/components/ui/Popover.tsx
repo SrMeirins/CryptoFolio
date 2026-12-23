@@ -76,6 +76,7 @@ export function Popover({ open, onClose, anchorRef, align = 'start', matchWidth 
     <div
       ref={ref}
       {...ariaProps}
+      data-modal-portal=""
       className={`fixed z-[60] bg-background-card border border-border rounded-xl shadow-2xl overflow-auto animate-date-picker-in ${className}`}
       style={{
         top: position?.top ?? 0,

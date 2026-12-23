@@ -91,6 +91,39 @@ describe('useModalA11y', () => {
     expect(document.activeElement?.id).toBe('uno')
   })
 
+  it('un desplegable en portal (data-modal-portal) no pierde el foco ni se hace inerte', () => {
+    montar()
+    const portal = document.createElement('div')
+    portal.setAttribute('data-modal-portal', '')
+    portal.innerHTML = '<div tabindex="0" id="lista">lista</div>'
+    document.body.appendChild(portal)
+    const lista = document.getElementById('lista') as HTMLElement
+    act(() => { lista.focus() })
+    expect(document.activeElement?.id).toBe('lista')
+    // Tab dentro del portal no lo gestiona el hook (la lista cierra y devuelve el foco por su cuenta).
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    document.dispatchEvent(e)
+    expect(e.defaultPrevented).toBe(false)
+    expect(portal.hasAttribute('inert')).toBe(false)
+  })
+
+  it('un portal añadido antes de abrir el diálogo tampoco se vuelve inerte', () => {
+    document.body.innerHTML = '<div data-modal-portal id="p"></div><div id="portal"></div>'
+    function D() { const ref = useModalA11y<HTMLDivElement>(() => {}); return createElement('div', { ref }, createElement('button', null, 'x')) }
+    const root = createRoot(document.getElementById('portal')!)
+    act(() => { root.render(createElement(D)) })
+    expect(document.getElementById('p')?.hasAttribute('inert')).toBe(false)
+  })
+
+  it('el contenedor de avisos (data-sin-inert) no se vuelve inerte', () => {
+    document.body.innerHTML = '<div id="fondo"></div><div id="toasts" data-sin-inert><div class="t"><button>Deshacer</button></div></div><div id="portal"></div>'
+    function D() { const ref = useModalA11y<HTMLDivElement>(() => {}); return createElement('div', { ref }, createElement('button', null, 'x')) }
+    const root = createRoot(document.getElementById('portal')!)
+    act(() => { root.render(createElement(D)) })
+    expect(document.getElementById('toasts')?.hasAttribute('inert')).toBe(false)
+    expect(document.getElementById('fondo')?.hasAttribute('inert')).toBe(true)
+  })
+
   it('Escape llama a onClose', () => {
     const { onClose } = montar()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

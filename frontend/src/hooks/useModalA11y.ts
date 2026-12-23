@@ -39,7 +39,11 @@ const abiertos: HTMLElement[] = []
 // Cuántos diálogos mantienen inerte cada elemento del fondo: se restaura al cerrar el último.
 const inertes = new Map<Element, { cuenta: number; teniaInert: boolean }>()
 
-const VIVOS = '[aria-live], [role="status"], [role="alert"], script, style'
+// Lo que no se vuelve inerte: regiones vivas (el lector sigue oyendo los avisos), el contenedor de toasts
+// (`data-sin-inert`) y los desplegables que el diálogo pinta en un portal de <body> (`data-modal-portal`).
+const VIVOS = '[aria-live], [role="status"], [role="alert"], [data-sin-inert], [data-modal-portal], script, style'
+/** Piezas ajenas al árbol del diálogo que forman parte de él: los desplegables en portal y los avisos. */
+const PORTAL = '[data-modal-portal], [data-sin-inert]'
 
 /** Marca como inerte todo lo que rodea al diálogo (hermanos de él y de sus ancestros). Devuelve el deshacer. */
 function aislarFondo(dialogo: HTMLElement): () => void {
@@ -112,6 +116,8 @@ export function useModalA11y<T extends HTMLElement = HTMLDivElement>(
       const first = lista[0]
       const last  = lista[lista.length - 1]
       const actual = document.activeElement
+      // El foco está en un desplegable en portal: gestiona su propio Tab (cierra la lista y devuelve el foco).
+      if (actual instanceof Element && actual.closest(PORTAL) && !dialogo.contains(actual)) return
       const dentro = actual instanceof HTMLElement && dialogo.contains(actual)
       const enLista = dentro && lista.includes(actual)
       if (e.shiftKey && (!enLista || actual === first)) {
@@ -128,6 +134,7 @@ export function useModalA11y<T extends HTMLElement = HTMLDivElement>(
       if (!dialogo || !activo()) return
       const objetivo = e.target as Node | null
       if (objetivo && dialogo.contains(objetivo)) return
+      if (objetivo instanceof Element && objetivo.closest(PORTAL)) return
       const lista = tabulables(dialogo)
       lista[0]?.focus()
     }
