@@ -27,18 +27,23 @@ describe('proyectos de e2e (#744)', () => {
     expect((lectura.testIgnore as RegExp[]).some(r => r.test('/x/e2e/fiscal-menu.spec.ts'))).toBe(false)
   })
 
-  it('un spec que crea operaciones por API está en la lista de escritores', () => {
+  it('un spec que escribe en el backend real está en la lista de escritores', () => {
+    // Escrituras por API sin interceptar: operaciones, wallets, importaciones,
+    // restauración de copias, vistas, alertas y configuración.
+    const ESCRIBE = /\.(post|put|delete|patch)\(\s*[`'"]\/api\/(transactions|wallets|imports|settings\/(backup\/restore|config|assets|price-cache)|v1\/(historial\/vistas|alertas|metas))/
     const escribe = readdirSync('e2e').filter(f => f.endsWith('.spec.ts'))
-      .filter(f => /post\('\/api\/transactions\/manual/.test(readFileSync(`e2e/${f}`, 'utf8')))
+      .filter(f => ESCRIBE.test(readFileSync(`e2e/${f}`, 'utf8')))
       .map(f => f.replace('.spec.ts', ''))
+    expect(escribe.length).toBeGreaterThan(0)
     for (const f of escribe) expect(ESCRITORES as readonly string[], f).toContain(f)
   })
 })
 
 describe('esperas fijas en los e2e (#744)', () => {
-  it('ningún spec usa waitForTimeout: se espera a una condición', () => {
-    const con = readdirSync('e2e').filter(f => f.endsWith('.ts'))
-      .filter(f => /waitForTimeout/.test(readFileSync(`e2e/${f}`, 'utf8')))
+  it('ningún spec usa waitForTimeout ni setTimeout: se espera a una condición', () => {
+    // espera.ts es el único que sondea con setTimeout (y lo justifica); test.setTimeout fija el límite de la prueba, no espera.
+    const con = readdirSync('e2e').filter(f => f.endsWith('.ts') && f !== 'espera.ts')
+      .filter(f => /waitForTimeout|(?<!test\.)setTimeout/.test(readFileSync(`e2e/${f}`, 'utf8')))
     expect(con).toEqual([])
   })
 })

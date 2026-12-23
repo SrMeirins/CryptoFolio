@@ -44,7 +44,7 @@ test('todas las pérdidas sugeridas muestran su ahorro, también a partir de la 
   await expect(lista(page).getByText(/ahorra .* de IRPF este año/)).toHaveCount(N)
   await expect(lista(page).getByRole('status', { name: 'Calculando el ahorro' })).toHaveCount(0)
   // Una sola petición con los 60 importes (caben en el límite de la API) y ninguna más con los mismos precios.
-  await red.quieta(1_000)
+  await red.observar(2_000)
   expect(cuotas.peticiones).toBe(1)
 })
 

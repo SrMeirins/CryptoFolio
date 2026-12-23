@@ -98,6 +98,7 @@ for (const theme of ['dark', 'light'] as const) {
   test(`Fiscal en Ajustes sin violaciones de axe (tema ${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.goto('/settings?tab=fiscal')
+    await expect(page.getByRole('heading', { level: 2, name: 'Fiscal' })).toBeVisible()
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

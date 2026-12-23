@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { axeEstable } from './axe'
-import { esConsulta, esperarFotogramas } from './espera'
+import { esConsulta, vigilarRed } from './espera'
 
 // Mapa de movimientos del Dashboard (#438): con una tesela activa, el resto se
 // atenúa solo en el fondo; el texto conserva su opacidad y su contraste.
@@ -83,11 +83,12 @@ test('cambiar de métrica no hace peticiones y mantiene contadores y distintivos
   page.on('request', r => { if (esConsulta(r.url())) peticiones.push(r.url()) })
   const grupo = page.getByRole('radiogroup', { name: 'Métrica de mejores y peores' })
   const actual = await grupo.getByRole('radio', { checked: true }).textContent()
+  const red = vigilarRed(page)
   const otra = grupo.getByRole('radio', { name: actual?.trim() === 'Total' ? '24h' : 'Total' })
   await otra.click()
   await expect(otra).toBeChecked()
-  // El cambio de métrica es local: cualquier consulta que provocara saldría en los fotogramas siguientes al render.
-  await esperarFotogramas(page, 3)
+  // El cambio de métrica es local: se observa una ventana por si provocara alguna consulta.
+  await red.observar(400)
   expect(peticiones).toEqual([])
   await expect(page.locator('[data-heat-tile][aria-label*=", mejor activo:"], [data-heat-tile][aria-label*=", peor activo:"]').first()).toBeAttached()
 })

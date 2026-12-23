@@ -28,8 +28,9 @@ export const esConsulta = (url: string) => url.includes('/api/') && !/\/api\/ass
 
 /**
  * Sigue las peticiones a la API desde antes de cargar la página. `quieta()`
- * espera a que pasen `ms` sin ninguna en vuelo ni nueva (como mucho `max`):
- * al responder, una consulta lenta dispara otras que dependen de ella.
+ * espera a que pasen `ms` sin ninguna en vuelo ni nueva y lanza un error si no
+ * se calma en `max`: al responder, una consulta lenta dispara otras que dependen
+ * de ella. `observar(ms)` exige además `ms` de calma a partir de ahora.
  */
 export function vigilarRed(page: Page) {
   const api = (r: { url(): string }) => esConsulta(r.url())
@@ -44,7 +45,31 @@ export function vigilarRed(page: Page) {
       const inicio = Date.now()
       // Espera activa sobre un contador de red, no un tiempo fijo: acaba en cuanto
       // hay `ms` de calma. El reloj de la página (page.clock) no lo afecta.
-      while ((enVuelo > 0 || Date.now() - ultima < ms) && Date.now() - inicio < max) await new Promise(r => setTimeout(r, 250))
+      while (enVuelo > 0 || Date.now() - ultima < ms) {
+        if (Date.now() - inicio >= max) throw new Error(`La red no se calmó en ${max} ms (${enVuelo} peticiones en vuelo)`)
+        await new Promise(r => setTimeout(r, 250))
+      }
     },
+    /** Ventana de observación: cuenta `ms` de calma desde ahora, no desde la última petición anterior. */
+    async observar(ms: number, max = 30_000) {
+      ultima = Date.now()
+      await this.quieta(ms, max)
+    },
+  }
+}
+
+/**
+ * Espera a que `leer()` no cambie durante `ms` (como mucho `max`, y lanza si no
+ * se estabiliza). Para listas que crecen con retraso, como los errores de consola.
+ */
+export async function esperarEstable<T>(leer: () => T, ms = 1_000, max = 15_000): Promise<void> {
+  const inicio = Date.now()
+  let valor = JSON.stringify(leer())
+  let desde = Date.now()
+  while (Date.now() - desde < ms) {
+    if (Date.now() - inicio >= max) throw new Error(`El valor no se estabilizó en ${max} ms`)
+    await new Promise(r => setTimeout(r, 100))
+    const ahora = JSON.stringify(leer())
+    if (ahora !== valor) { valor = ahora; desde = Date.now() }
   }
 }

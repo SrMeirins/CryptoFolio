@@ -93,7 +93,8 @@ for (const theme of ['dark', 'light'] as const) {
     await sinPreciosEnVivo(page)
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.goto('/settings?tab=alertas')
-    await page.getByTestId('ajustes-alertas').waitFor({ timeout: 15_000 })
+    // En frío (Vite compilando la pestaña) tarda más que una vista ya vista: margen amplio, sin superar el límite de la prueba.
+    await expect(page.getByTestId('ajustes-alertas')).toBeVisible({ timeout: 40_000 })
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     const { violations } = await (await axeEstable(page)).include('[data-testid="ajustes-alertas"]').withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

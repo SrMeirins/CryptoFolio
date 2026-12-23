@@ -12,6 +12,7 @@ async function open(page: Page, path: string, theme: 'dark' | 'light') {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   await page.goto(path)
   await page.waitForLoadState('networkidle').catch(() => { /* el WebSocket puede mantenerla abierta */ })
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
 }
 
