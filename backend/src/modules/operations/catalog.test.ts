@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_META, OPERATION_CATALOG, getOperationsByCategory, getOperationType } from './catalog';
 import { DB_OPERATION_TYPES } from '../history/operationGroups';
+import { OPS_BASE_GENERAL, OPS_RCM_AHORRO } from '../fiscal/clasificacionRentas';
 
 describe('OPERATION_CATALOG', () => {
+  it('el tratamiento fiscal de las rentas en especie coincide con la base que aplica Fiscal (#719)', () => {
+    for (const id of OPS_BASE_GENERAL) {
+      const op = getOperationType(id);
+      expect(op?.fiscalTreatment, id).toBe('GENERAL_INCOME');
+      expect(op?.badge, id).toBe('Base general');
+      expect(op?.fiscalHelper, id).toContain('ganancia no derivada de transmisión');
+      expect(op?.fiscalHelper, id).not.toMatch(/capital mobiliario|actividad económica,/i);
+    }
+    for (const id of OPS_RCM_AHORRO) {
+      expect(getOperationType(id)?.fiscalTreatment, id).toBe('CAPITAL_INCOME');
+    }
+  });
+
   it('mantiene los 21 tipos creables y 3 solo editables: margen y subcuentas (#394, #676)', () => {
     expect(OPERATION_CATALOG).toHaveLength(24);
     expect(OPERATION_CATALOG.filter((op) => op.editOnly).map((op) => op.id)).toEqual(['TRANSFER_INTERNAL', 'MARGIN_BORROW', 'MARGIN_REPAY']);

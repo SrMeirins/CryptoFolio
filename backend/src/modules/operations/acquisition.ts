@@ -58,10 +58,10 @@ export const ACQUISITION_OPERATIONS: OperationType[] = [
     label: 'Airdrop',
     description: 'Recepción gratuita de tokens',
     helper: 'Tokens recibidos gratuitamente. El precio histórico se consulta automáticamente.',
-    fiscalHelper: 'Criterio prudente Hacienda España: rendimiento del capital mobiliario por el valor de mercado en el momento de recepción.',
-    fiscalTreatment: 'CAPITAL_INCOME',
+    fiscalHelper: 'Base general: ganancia no derivada de transmisión (art. 33.1 LIRPF), por el valor de mercado en el momento de recepción. Se informa aparte y no entra en la cuota del ahorro.',
+    fiscalTreatment: 'GENERAL_INCOME',
     fifoEffect: 'OPEN_LOT',
-    badge: 'Rendimiento Cap. Mob.',
+    badge: 'Base general',
     badgeColor: 'amber',
     example: 'Recibes 1000 tokens de un proyecto nuevo',
     fields: [

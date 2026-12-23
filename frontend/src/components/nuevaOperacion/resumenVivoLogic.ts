@@ -226,7 +226,8 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
 
   // Fork: sin efecto al recibirlo; el lote entra con coste cero.
   if (t.fiscalTreatment === 'COST_BASIS_ZERO') return { titulo: 'Efecto fiscal', valor: null, tono: 'neutro', detalle: 'Sin efecto fiscal al recibirlo: el lote entra con coste cero.' }
-  const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' || t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Ganancia o pérdida estimada' : 'Rendimiento estimado'
+  const generalIncome = t.fiscalTreatment === 'GENERAL_INCOME'
+  const titulo = t.fiscalTreatment === 'CAPITAL_GAIN_LOSS' || t.fiscalTreatment === 'DEDUCTIBLE_EXPENSE' ? 'Ganancia o pérdida estimada' : generalIncome ? 'Ganancia estimada (base general)' : 'Rendimiento estimado'
   if (!preview) {
     return { titulo, valor: null, tono: 'neutro', detalle: calculando ? CALCULANDO : 'Completa los campos obligatorios para estimarlo.' }
   }
@@ -267,7 +268,7 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
   }
   // Ingresos (staking, minería...): valor de mercado de lo recibido.
   const valor = efecto.lotesNuevos[0]?.costeBaseEur ?? null
-  return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${t.badge.replace(/\.$/, '')}. Valor de lo recibido en la fecha.` }
+  return { titulo, valor: valor == null ? null : formatEur(valor), tono: 'neutro', detalle: `${generalIncome ? 'Base general: ganancia no derivada de transmisión' : t.badge.replace(/\.$/, '')}. Valor de lo recibido en la fecha.` }
 }
 
 export function construirResumen({ tipo, campos, preview, calculando, saldo, nombreWallet }: EntradaResumen): Resumen {

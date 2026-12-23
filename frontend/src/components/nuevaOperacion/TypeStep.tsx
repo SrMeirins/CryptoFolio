@@ -19,7 +19,6 @@ const SIN_SIGLAS: Record<string, string> = {
   'Rendimiento Cap. Mob.': 'Rendimiento del capital mobiliario',
   'Gasto Deducible': 'Gasto deducible',
   'Pérdida Patrimonial': 'Pérdida patrimonial',
-  'Actividad Económica': 'Actividad económica',
 }
 /** Tipos que no se ofrecen para una operación nueva, solo al catalogar una de un CSV. */
 const SOLO_AL_CATALOGAR = new Set(['IGNORED'])
