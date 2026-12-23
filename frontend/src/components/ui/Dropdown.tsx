@@ -88,7 +88,7 @@ export function Dropdown<T extends string | number>({
       case 'End': return move(edgeEnabled(visible, 'last'))
       case 'Enter': e.preventDefault(); return choose(active)
       case ' ': if (!withSearch) { e.preventDefault(); return choose(active) } return
-      case 'Tab': return close(false)
+      case 'Tab': e.preventDefault(); return close()
       default:
         // Búsqueda por letra (sin buscador): acumula lo tecleado durante 600 ms.
         if (!withSearch && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {

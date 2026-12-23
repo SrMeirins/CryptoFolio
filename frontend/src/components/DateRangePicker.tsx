@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, Calendar, X } from 'lucide-react'
 import {
   DAYS_ES, MONTHS_ES,
@@ -79,6 +79,7 @@ function DayCell({ day, isFrom, isTo, isInRange, isToday, disabled, onClick, onH
 
 export function DateRangePicker({ from, to, onChange, placeholder = 'Rango de fechas', align = 'left', max }: Props) {
   const [open,     setOpen]     = useState(false)
+  const botonRef = useRef<HTMLButtonElement>(null)
   const [hover,    setHover]    = useState<string | null>(null)
   const [picking,  setPicking]  = useState<'from' | 'to'>('from')
   const [tmpFrom,  setTmpFrom]  = useState(from)
@@ -98,6 +99,22 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'Rango de fe
     setViewY(d.getFullYear()); setViewM(d.getMonth())
     setOpen(true)
   }
+
+  // El foco entra al calendario al abrirlo (#746): en un modal el portal queda al final de <body>, fuera de
+  // la secuencia de Tab del diálogo, y sin esto solo se alcanzaría con el ratón.
+  useEffect(() => {
+    if (!open) return
+    // Mientras entra con su animación el calendario aún no es enfocable: se reintenta unos instantes.
+    let intentos = 0
+    let id = 0
+    const probar = () => {
+      const b = document.querySelector<HTMLElement>('[data-modal-portal][aria-label="Elegir rango de fechas"] button:not([disabled])')
+      b?.focus()
+      if (document.activeElement !== b && ++intentos < 15) id = window.setTimeout(probar, 30)
+    }
+    id = window.setTimeout(probar, 0)
+    return () => window.clearTimeout(id)
+  }, [open])
 
   function close() { setOpen(false); setHover(null) }
 
@@ -168,6 +185,7 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'Rango de fe
           : 'bg-background-tertiary border-border text-fg-muted hover:border-fg-subtle hover:text-fg'
       }`}>
         <button
+          ref={botonRef}
           type="button"
           onClick={openPicker}
           aria-expanded={open}
@@ -189,7 +207,7 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'Rango de fe
       </div>
 
       {/* Desplegable: Popover (#240) se coloca en la ventana y se abre hacia arriba si no cabe debajo */}
-      <Popover open={open} onClose={close} anchorRef={ref} align={align === 'right' ? 'end' : 'start'}
+      <Popover open={open} onClose={() => { close(); botonRef.current?.focus() }} anchorRef={ref} align={align === 'right' ? 'end' : 'start'}
         ariaProps={{ role: 'dialog', 'aria-label': 'Elegir rango de fechas' }}>
         <div style={{ minWidth: 280 }}>
           {/* Atajos */}

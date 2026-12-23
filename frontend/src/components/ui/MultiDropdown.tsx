@@ -90,7 +90,7 @@ export function MultiDropdown<T extends string>({
       case 'Enter': e.preventDefault(); return toggle(active)
       case ' ': if (!withSearch) { e.preventDefault(); return toggle(active) } return
       case 'Escape': e.preventDefault(); return close()
-      case 'Tab': return close(false)
+      case 'Tab': e.preventDefault(); return close()
     }
   }
 

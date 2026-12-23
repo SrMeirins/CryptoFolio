@@ -214,7 +214,7 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
 }
 
 /** Confirmación de descarte dentro del diálogo (#551): el foco va a «Seguir editando». */
-function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: boolean; onSeguir: () => void; onDescartar: () => void }) {
+export function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: boolean; onSeguir: () => void; onDescartar: () => void }) {
   const tituloId = useId()
   const seguir = useRef<HTMLButtonElement>(null)
   useEffect(() => { seguir.current?.focus() }, [])
@@ -228,7 +228,7 @@ function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: bool
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button ref={seguir} variant="secondary" onClick={onSeguir}>Seguir editando</Button>
-          <Button variant="danger" onClick={onDescartar}>Descartar la operación</Button>
+          <Button variant="danger" onClick={onDescartar}>{editando ? 'Descartar los cambios' : 'Descartar la operación'}</Button>
         </div>
       </div>
     </div>

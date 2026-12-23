@@ -39,6 +39,9 @@ const abiertos: HTMLElement[] = []
 // Cuántos diálogos mantienen inerte cada elemento del fondo: se restaura al cerrar el último.
 const inertes = new Map<Element, { cuenta: number; teniaInert: boolean }>()
 
+// Limitación aceptada: una región «status» o «alert» anidada dentro de la página (no hermana directa del
+// diálogo ni de sus ancestros) queda inerte con el diálogo abierto, como el resto del fondo. Las regiones
+// que se anuncian mientras hay un modal viven en el propio diálogo o en el contenedor de avisos.
 // Lo que no se vuelve inerte: regiones vivas (el lector sigue oyendo los avisos), el contenedor de toasts
 // (`data-sin-inert`) y los desplegables que el diálogo pinta en un portal de <body> (`data-modal-portal`).
 const VIVOS = '[aria-live], [role="status"], [role="alert"], [data-sin-inert], [data-modal-portal], script, style'

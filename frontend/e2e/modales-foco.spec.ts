@@ -4,8 +4,10 @@ import { registrarActivo } from './activos'
 
 // Trampa de foco de los modales (#746): con cualquier diálogo, drawer o
 // alertdialog abierto, 30 Tab y 30 Shift+Tab no sacan el foco, y el fondo queda
-// inerte. Además, al cambiar de paso en «Nueva operación» el foco va al primer
-// campo y el cambio se anuncia en una región «status». Crea sus datos por API
+// inerte. Además, al pasar al paso «Detalles» de «Nueva operación» el foco va a
+// su encabezado (no al primer campo: el combobox de activo abre su lista al
+// enfocarse y tapa el formulario; decisión del #746), al volver a «Tipo» vuelve
+// al buscador, y el cambio se anuncia en una región «status». Crea sus datos por API
 // (una wallet y una compra de un activo inventado) y los borra al terminar.
 
 const ACTIVO = 'E2EFOCO'
@@ -35,6 +37,11 @@ async function crearEscenario(request: APIRequestContext) {
   expect(wallet.ok()).toBe(true)
   const walletId = (await wallet.json() as { id: string }).id
   await registrarActivo(request, ACTIVO)
+  // Una compra en un segundo ejercicio: el desplegable de Ejercicio de Exportar ofrece al menos dos.
+  const previa = await request.post('/api/transactions/manual', {
+    data: { operationType: 'BUY_FIAT', asset: ACTIVO, amount: 1, costAsset: 'EUR', costAmount: 50, pricePerUnit: 50, wallet_id: walletId, timestamp: `${ANIO - 1}-03-10T12:00:00.000Z` },
+  })
+  expect(previa.ok()).toBe(true)
   const compra = await request.post('/api/transactions/manual', {
     data: { operationType: 'BUY_FIAT', asset: ACTIVO, amount: 10, costAsset: 'EUR', costAmount: 1000, pricePerUnit: 100, wallet_id: walletId, timestamp: `${ANIO}-01-10T12:00:00.000Z` },
   })
@@ -81,6 +88,10 @@ test('Nueva operación: paso 2 con «Revisar y guardar» deshabilitado atrapa el
   await expect(dialogo.getByRole('listbox')).toHaveCount(0)
   await expect(dialogo.getByRole('button', { name: /Revisar y guardar/ })).toBeDisabled()
   await foco_dentro(page, dialogo)
+  // Al volver a «Tipo», el foco vuelve al buscador.
+  await dialogo.getByRole('button', { name: 'Atrás' }).click()
+  await expect(dialogo.getByLabel('Buscar tipo de operación')).toBeFocused()
+  await dialogo.getByRole('button', { name: /^Compra con EUR/ }).first().click()
   // El fondo no se alcanza ni se ve para el lector.
   expect(await page.locator('nav').first().evaluate(n => !!n.closest('[inert]'))).toBe(true)
 })
@@ -152,7 +163,7 @@ test('Fiscal: el desplegable de Ejercicio del diálogo de exportar se maneja con
     await expect(lista).toBeVisible()
     await expect(lista).toBeFocused()
     const opciones = await lista.getByRole('option').count()
-    test.skip(opciones < 2, 'Sin un segundo ejercicio para elegir')
+    expect(opciones).toBeGreaterThanOrEqual(2)
     await page.keyboard.press('ArrowDown')
     await expect(lista).toBeFocused()
     await page.keyboard.press('Enter')
@@ -160,6 +171,45 @@ test('Fiscal: el desplegable de Ejercicio del diálogo de exportar se maneja con
     await expect(disparador).toBeFocused()
     expect(await disparador.textContent()).not.toBe(antes)
   } finally { await limpiar(request, walletId) }
+})
+
+test('Fiscal: Tab y Shift+Tab con la lista de Ejercicio abierta la cierran y el foco queda en el disparador', async ({ page, request }) => {
+  const { walletId } = await crearEscenario(request)
+  try {
+    await page.goto(`/fiscal?anio=${ANIO}`)
+    await page.getByRole('button', { name: 'Exportar' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Exportar el ejercicio' })
+    const disparador = dialogo.getByRole('button', { name: /Ejercicio/ })
+    for (const tecla of ['Tab', 'Shift+Tab']) {
+      await disparador.focus()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('listbox')).toBeFocused()
+      await page.keyboard.press(tecla)
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      await expect(disparador).toBeFocused()
+    }
+    // Y el foco sigue dentro del diálogo al seguir tabulando.
+    await foco_dentro(page, dialogo)
+  } finally { await limpiar(request, walletId) }
+})
+
+test('Historial móvil: el selector de fechas de la hoja de filtros mantiene el foco y Escape lo cierra sin cerrar la hoja', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/history')
+  await expect(page.getByRole('table')).toBeVisible()
+  await page.getByRole('button', { name: /^Filtros(,|$)/ }).click()
+  const hoja = page.getByRole('dialog')
+  await expect(hoja).toBeVisible()
+  const selector = hoja.locator('button[aria-expanded]:has(svg.lucide-calendar)').first()
+  await selector.focus()
+  await page.keyboard.press('Enter')
+  const popover = page.locator('[data-modal-portal]')
+  await expect(popover).toBeVisible()
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-modal-portal]'))).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(popover).toHaveCount(0)
+  await expect(hoja).toBeVisible()
+  await expect(selector).toBeFocused()
 })
 
 test('Historial: el detalle de una operación (drawer) mantiene el foco dentro', async ({ page, request }) => {

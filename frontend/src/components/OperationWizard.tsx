@@ -326,8 +326,9 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
       </p>
 
       {/* Contenido */}
-      <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
-        {step === 'fields' && <h3 ref={encabezadoPaso} tabIndex={-1} className="sr-only focus:outline-hidden">Detalles de la operación</h3>}
+      <div ref={contenido} className="relative flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
+        {step === 'fields' && <h3 ref={encabezadoPaso} tabIndex={-1}
+          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-1 focus:z-10 focus:rounded-md focus:bg-background-card focus:px-2 focus:py-0.5 focus:text-xs focus:font-medium focus:text-fg-muted focus:outline-hidden focus:ring-2 focus:ring-brand">Detalles de la operación</h3>}
         {step === 'type' && <TypeStep catalog={catalog} onSelect={handleSelectType} soloTiposPropios={!!unknownOperation} />}
         {step === 'fields' && selectedType && desfase && original && (
           <AvisoPrecioDesfasado desfase={desfase} guardado={Number(original.price_per_unit)} mercado={mercadoNuevo}
