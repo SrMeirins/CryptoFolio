@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
 import { runFifoEngine } from '../../modules/fifo/engine';
-import { RECALCULO_PENDIENTE_KEY } from '../../modules/fifo/recalculoPendiente';
+import { exclusive, borrarTodo, sendBackupError } from './backupShared';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requireConfirm, sendZodError } from './settingsShared';
 import { sendInternalError } from '../../middleware/errorHandler';
@@ -191,22 +191,21 @@ router.post('/bulk-set-costs', async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/settings/data/transactions ────────────────────────────────
-// Elimina todas las transacciones, lotes FIFO e importaciones.
-// La configuración (wallets, activos, app_config) se conserva.
-// Destructivo de alcance total — exige { confirm: true } en el body.
+// Borra los datos de uso (operaciones, importaciones, lotes y déficits FIFO,
+// cachés de precios, revisiones, plan de ventas y declaraciones) y los activos
+// sin uso (#723). Se conservan los ajustes, las claves, las wallets y las redes.
+// Antes guarda el estado actual como copia previa, la de «Volver al estado
+// anterior». Destructivo de alcance total: exige { confirm: true } en el body.
 router.delete('/data/transactions', async (req: Request, res: Response) => {
   if (!requireConfirm(res, req.body)) return;
-  await db.transaction(async (client) => {
-    await client.query('DELETE FROM fifo_lot_consumptions');
-    await client.query('DELETE FROM fifo_lots');
-    await client.query('DELETE FROM raw_transactions');
-    await client.query('DELETE FROM transactions');
-    await client.query('DELETE FROM csv_imports');
-    await client.query('DELETE FROM price_cache');
-    // Sin operaciones no queda nada por recalcular (#712).
-    await client.query('DELETE FROM app_config WHERE key = $1', [RECALCULO_PENDIENTE_KEY]);
+  await exclusive(res, async () => {
+    try {
+      const { snapshotId } = await borrarTodo();
+      res.json({ success: true, snapshotId });
+    } catch (err) {
+      sendBackupError(res, err, '/data/transactions');
+    }
   });
-  res.json({ success: true });
 });
 
 export default router;

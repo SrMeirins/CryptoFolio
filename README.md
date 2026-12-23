@@ -340,6 +340,7 @@ En la aplicación de escritorio, Ajustes es el único sitio para ponerlas; la cl
 
 - **Tus datos no salen de tu equipo.** Las únicas conexiones externas son consultas de solo lectura: precios (Binance y CoinGecko, con CoinPaprika y OKX de respaldo), logos de los activos, banderas y, si activas la comprobación on-chain, el saldo de tus direcciones públicas en el explorador de cada red. Los detalles están en [SECURITY.md](SECURITY.md).
 - **Copias automáticas** desde Ajustes, cifradas con AES-256-GCM y una clave del propio equipo. Para llevarlas a otro equipo, descárgalas protegidas con una contraseña.
+- **Borrar todos los datos** (Ajustes, Datos) guarda antes el estado actual y se puede deshacer con «Volver al estado anterior». Borra operaciones, importaciones, lotes FIFO, cachés de precios, revisiones, plan de ventas, declaraciones y los activos sin uso; conserva los ajustes, las claves de servicio y las wallets.
 - Con Docker, además, una copia semanal de la base de datos en `BACKUP_HOST_DIR`.
 
 ---

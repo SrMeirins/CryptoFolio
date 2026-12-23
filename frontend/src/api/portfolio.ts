@@ -1100,7 +1100,7 @@ export const portfolioApi = {
     `/settings/price-cache/failed${asset ? `?asset=${encodeURIComponent(asset)}` : ''}`
   ),
   fixStaleWithdrawals: () => api.post<{ fixed: number; records: { id: string; asset: string; timestamp: string }[] }>('/settings/transactions/fix-stale-withdrawals', {}),
-  resetAllData: () => api.delete<{ success: boolean }>('/settings/data/transactions', { confirm: true }),
+  resetAllData: () => api.delete<{ success: boolean; snapshotId: string }>('/settings/data/transactions', { confirm: true }),
   getRealizedPnl: () => api.get<{
     totalGains:  number
     totalLosses: number

@@ -7,6 +7,7 @@ import { marcarRecalculoPendiente } from '../../modules/fifo/recalculoPendiente'
 import { sendInternalError } from '../../middleware/errorHandler';
 import { BackupFormatError, type OpenedBackup } from '../../modules/backup/backupEnvelope';
 import { restoreBackup, revertSnapshot } from '../../modules/backup/backupRestore';
+import { borrarTodosLosDatos } from '../../modules/backup/borrarDatos';
 import { esNombreRepetido } from '../../modules/wallets/nombres';
 
 // Piezas comunes de las rutas de copias manuales (#453) y automáticas (#454).
@@ -78,4 +79,12 @@ export async function revertAndRecalc(id: string): Promise<boolean> {
     await marcarRecalculoPendiente(client);
     return true;
   }));
+}
+
+/** Borra todos los datos tras guardar el estado actual como copia previa (#723). */
+export async function borrarTodo(): Promise<{ snapshotId: string }> {
+  return db.transaction(async client => {
+    await exigirMotorLibre(client);
+    return borrarTodosLosDatos(client);
+  });
 }

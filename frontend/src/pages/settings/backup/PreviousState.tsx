@@ -22,7 +22,7 @@ export function PreviousState({ snapshot }: { snapshot: BackupSnapshot }) {
       <div>
         <p className="text-sm font-medium flex items-center gap-1.5"><History size={13} aria-hidden="true" className="text-fg-subtle" /> Estado anterior</p>
         <p className="text-xs text-fg-subtle mt-0.5">
-          Guardado el {formatBackupDate(snapshot.created_at)} antes de restaurar, con {formatNumber(ops, 0)} {ops === 1 ? 'operación' : 'operaciones'}.{enCurso && ` ${ESPERA_RECALCULO}`}
+          Guardado el {formatBackupDate(snapshot.created_at)} antes de restaurar o de borrar los datos, con {formatNumber(ops, 0)} {ops === 1 ? 'operación' : 'operaciones'}.{enCurso && ` ${ESPERA_RECALCULO}`}
         </p>
       </div>
       <Button onClick={() => setConfirming(true)} loading={reverting} disabled={enCurso}>

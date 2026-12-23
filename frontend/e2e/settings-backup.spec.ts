@@ -155,3 +155,24 @@ for (const theme of ['dark', 'light'] as const) {
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })
 }
+
+test('borrar todos los datos: el texto dice el alcance y Deshacer vuelve al estado guardado (#723)', async ({ page }) => {
+  const calls = await fakeBackupApi(page)
+  const borrados: unknown[] = []
+  await page.route('**/api/settings/data/transactions', async route => {
+    borrados.push(route.request().postDataJSON())
+    await route.fulfill({ json: { success: true, snapshotId: SNAPSHOT_ID } })
+  })
+  await page.goto('/settings?tab=datos')
+  const zona = page.getByRole('region', { name: 'Zona de peligro' })
+  await expect(zona).toContainText('puedes volver atrás')
+  await zona.getByRole('button', { name: 'Borrar todos los datos' }).click()
+  await expect(zona).toContainText('Se conservan los ajustes, las claves de servicio')
+  await expect(zona).toContainText('Volver al estado anterior')
+  await zona.getByPlaceholder('CONFIRMAR').fill('CONFIRMAR')
+  await zona.getByRole('button', { name: 'Borrar todos los datos' }).click()
+  await expect.poll(() => borrados).toEqual([{ confirm: true }])
+
+  await page.getByRole('button', { name: 'Deshacer' }).click()
+  await expect.poll(() => calls.reverts).toEqual([SNAPSHOT_ID])
+})
