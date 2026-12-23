@@ -58,22 +58,38 @@ describe('confirmImport — gates y split de depositCosts', () => {
   });
 
   describe('checkPendingDepositGate', () => {
-    it('bloquea si hay una transacción en BD con la nota de depósito externo y sin price_per_unit', async () => {
+    // La marca deposito_externo decide, no la nota, que el usuario puede editar (#721).
+    it('bloquea si hay un depósito externo en BD sin price_per_unit, aunque su nota se haya editado', async () => {
       const wallet = await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet gate test', 'hardware') RETURNING id`);
       await pool.query(
-        `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, notes)
-         VALUES ('DEPOSIT_CRYPTO', NOW(), 'BTC', 1, 1, $1, 'Depósito de cripto externo — pendiente')`,
+        `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, notes, deposito_externo)
+         VALUES ('DEPOSIT_CRYPTO', NOW(), 'BTC', 1, 1, $1, 'nota cambiada por el usuario', TRUE)`,
         [wallet.rows[0].id]
       );
       const result = await confirmImport.checkPendingDepositGate();
-      expect(result.blocked).toBe(true);
-      expect(result.missingCount).toBeGreaterThanOrEqual(1);
+      expect(result).toEqual({ blocked: true, missingCount: 1 });
+      const buffer = Buffer.from(csv(['123,2024-05-12 10:00:00,Spot,Deposit,EUR,100,']), 'utf-8');
+      const pre = await confirmImport.checkPreImportDepositGate('binance', buffer, {});
+      expect(pre.missingCount).toBe(1);
     });
 
     it('no bloquea si no hay ninguna transacción pendiente de coste', async () => {
-      await pool.query(`DELETE FROM transactions WHERE notes LIKE '%Depósito de cripto externo%'`);
+      await pool.query(`DELETE FROM transactions WHERE deposito_externo`);
       const result = await confirmImport.checkPendingDepositGate();
       expect(result).toEqual({ blocked: false, missingCount: 0 });
+    });
+
+    it('una operación manual con la frase de depósito externo en la nota no bloquea', async () => {
+      const wallet = await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet frase manual', 'hardware') RETURNING id`);
+      await pool.query(
+        `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, notes, manually_added)
+         VALUES ('DEPOSIT_CRYPTO', NOW(), 'ETH', 1, 1, $1, 'Depósito de cripto externo — copiado a mano', TRUE)`,
+        [wallet.rows[0].id]
+      );
+      expect(await confirmImport.checkPendingDepositGate()).toEqual({ blocked: false, missingCount: 0 });
+      const buffer = Buffer.from(csv(['123,2024-05-13 10:00:00,Spot,Deposit,EUR,100,']), 'utf-8');
+      const pre = await confirmImport.checkPreImportDepositGate('binance', buffer, {});
+      expect(pre.blocked).toBe(false);
     });
   });
 

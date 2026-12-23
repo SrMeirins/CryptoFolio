@@ -107,8 +107,8 @@ describe('vista previa y confirmación con la llegada de un traspaso (#693)', ()
 
   it('un depósito guardado sin coste se cuenta una sola vez aunque haya varios archivos', async () => {
     await pool.query(
-      `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, wallet_id, destination_pending, account, notes)
-       VALUES ($1, 'DEPOSIT_CRYPTO', '2024-01-01T00:00:00Z', 'DOT', 5, 5, (SELECT id FROM wallets WHERE name = 'Bitvavo'), FALSE, 'Bitvavo', 'Depósito de cripto externo')`,
+      `INSERT INTO transactions (id, operation_type, timestamp, asset, amount, amount_net, wallet_id, destination_pending, account, notes, deposito_externo)
+       VALUES ($1, 'DEPOSIT_CRYPTO', '2024-01-01T00:00:00Z', 'DOT', 5, 5, (SELECT id FROM wallets WHERE name = 'Bitvavo'), FALSE, 'Bitvavo', 'Depósito de cripto externo', TRUE)`,
       [randomUUID()],
     );
     const res = await request(app).post('/api/imports/confirm')

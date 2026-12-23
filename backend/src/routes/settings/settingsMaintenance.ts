@@ -119,7 +119,7 @@ router.get('/pending-deposits', async (_req: Request, res: Response) => {
     `SELECT t.id, t.timestamp, t.asset, t.amount, t.price_per_unit, t.cost_amount, w.name AS wallet_name
      FROM transactions t
      JOIN wallets w ON w.id = t.wallet_id
-     WHERE t.notes LIKE '%Depósito de cripto externo%'
+     WHERE t.deposito_externo
        AND t.price_per_unit IS NULL
      ORDER BY t.timestamp`
   );

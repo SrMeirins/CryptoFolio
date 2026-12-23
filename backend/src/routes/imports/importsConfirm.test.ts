@@ -156,8 +156,32 @@ describe('POST /api/imports/confirm', () => {
     const events = parseSseEvents(res.text);
     expect(events.at(-1)?.phase).toBe('done');
 
-    const tx = await pool.query(`SELECT price_per_unit FROM transactions WHERE asset = 'ETH' AND notes LIKE '%externo%'`);
+    const tx = await pool.query(`SELECT price_per_unit, deposito_externo FROM transactions WHERE asset = 'ETH' AND notes LIKE '%externo%'`);
     expect(Number(tx.rows[0].price_per_unit)).toBe(2000);
+    // Se guarda con la marca propia (#721), que no depende de la nota.
+    expect(tx.rows[0].deposito_externo).toBe(true);
+  });
+
+  it('un depósito importado sin coste sigue bloqueando aunque se borre su nota (#721)', async () => {
+    const buffer = Buffer.from(csv(['123,2024-07-04 10:00:00,Spot,Deposit,SOL,3,']), 'utf-8');
+    const { parseExchangeCsv } = await import('../../modules/csv/exchanges');
+    const hash = (await parseExchangeCsv('binance', buffer)).transactions.find(tx => tx.needsCostReview)!.rawRowHashes[0];
+    const res = await request(app).post('/api/imports/confirm')
+      .field('depositCosts', JSON.stringify({ [hash]: null }))
+      .attach('file', buffer, 'test.csv');
+    expect(parseSseEvents(res.text).at(-1)?.phase).toBe('done');
+    const id = (await pool.query(`SELECT id FROM transactions WHERE asset = 'SOL' AND deposito_externo`)).rows[0].id;
+    // Sin precio de mercado del día y con la nota borrada por el usuario.
+    await pool.query(`UPDATE transactions SET notes = NULL, price_per_unit = NULL, cost_amount = NULL WHERE id = $1`, [id]);
+    try {
+      const otro = await request(app).post('/api/imports/confirm')
+        .attach('file', Buffer.from(csv(['123,2024-07-05 10:00:00,Spot,Deposit,EUR,10,']), 'utf-8'), 'otro.csv');
+      const final = parseSseEvents(otro.text).at(-1);
+      expect(final?.phase).toBe('error');
+      expect(final?.message).toMatch(/Revisión requerida/);
+    } finally {
+      await pool.query(`UPDATE transactions SET price_per_unit = 1, cost_amount = 3 WHERE id = $1`, [id]);
+    }
   });
 
   it('un fichero con cabecera binaria (magic bytes) se rechaza sin llegar a parsear el CSV', async () => {

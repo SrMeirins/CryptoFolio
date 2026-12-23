@@ -76,7 +76,7 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
   // 3. Depósitos de cripto externo sin coste de adquisición — bloquean el FIFO
   const cryptoDepositRes = await db.query(
     `SELECT COUNT(*) AS cnt FROM transactions
-     WHERE notes LIKE '%Depósito de cripto externo%'
+     WHERE deposito_externo
        AND price_per_unit IS NULL`
   );
   const cryptoDepositCount = parseInt(cryptoDepositRes.rows[0].cnt);

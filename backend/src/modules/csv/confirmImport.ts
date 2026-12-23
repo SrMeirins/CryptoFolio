@@ -63,7 +63,7 @@ export async function checkPreImportDepositGate(
 
   const dbPendingRes = await db.query(
     `SELECT id::text FROM transactions
-     WHERE notes LIKE '%Depósito de cripto externo%' AND price_per_unit IS NULL`
+     WHERE deposito_externo AND price_per_unit IS NULL`
   );
   const dbPendingIds: string[] = dbPendingRes.rows.map((r: { id: string }) => r.id);
   const missingDbDeposits = dbPendingIds.filter(id => !(id in depositCostsRaw));
@@ -92,7 +92,7 @@ export async function checkPreImportDepositGate(
 export async function checkPendingDepositGate(): Promise<DepositGateResult> {
   const pendingDepRes = await db.query(
     `SELECT id::text AS id FROM transactions
-     WHERE notes LIKE '%Depósito de cripto externo%' AND price_per_unit IS NULL`
+     WHERE deposito_externo AND price_per_unit IS NULL`
   );
   // Ya con todo importado, los depósitos que son la llegada de un traspaso no necesitan coste (#693).
   const exentos = pendingDepRes.rows.length > 0 ? await clavesDeLlegadas(db, []) : new Set<string>();
