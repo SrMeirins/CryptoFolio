@@ -27,11 +27,12 @@ export const ACTIVOS_DE_SERIE = [
 // que guardar y un snapshot vacío taparía al bueno (#723).
 const CON_COPIA = ['transactions', 'csv_imports', 'raw_transactions', 'cobertura_revisiones', 'plan_ventas', 'fiscal_declaraciones'] as const;
 
-// Un activo sin uso: no es de serie, ninguna alerta lo usa y no tiene ajustes
+// Un activo sin uso: no es de serie, ninguna alerta ni contrato de red lo usa y no tiene ajustes
 // hechos a mano (logo fijado o pares desactivados). Tras vaciar las operaciones
 // ninguno está en uso; los de operaciones manuales, también los del catálogo, caen aquí.
 const ACTIVO_SIN_USO = `NOT (am.symbol = ANY($1))
   AND NOT EXISTS (SELECT 1 FROM alertas a WHERE a.activo = am.symbol)
+  AND NOT EXISTS (SELECT 1 FROM network_assets na WHERE na.asset = am.symbol)
   AND am.icon_id_source IS DISTINCT FROM 'manual'
   AND cardinality(am.disabled_pairs) = 0`;
 

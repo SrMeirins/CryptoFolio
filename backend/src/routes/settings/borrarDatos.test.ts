@@ -45,6 +45,9 @@ async function seed(): Promise<void> {
   // una con alerta y una con ajustes hechos a mano.
   await pool.query(`INSERT INTO asset_metadata (symbol, name, auto_detected) VALUES ('SINT', 'Sintética', TRUE), ('CATAL', 'Del catálogo', FALSE), ('CONALERTA', 'Con alerta', FALSE)`);
   await pool.query(`INSERT INTO asset_metadata (symbol, name, disabled_pairs) VALUES ('AJUSTADO', 'Ajustado', ARRAY['AJUSTADOBTC'])`);
+  // Un activo con contrato en una red se conserva aunque ninguna operación lo use.
+  await pool.query(`INSERT INTO asset_metadata (symbol, name) VALUES ('CONRED', 'Con contrato')`);
+  await pool.query(`INSERT INTO network_assets (network_id, asset, contract_address) SELECT id, 'CONRED', '0xSINTETICO' FROM networks WHERE name = 'Ethereum'`);
   await pool.query(`INSERT INTO asset_icons (symbol, status) VALUES ('SINT', 'missing'), ('CATAL', 'missing'), ('BTC', 'missing')`);
   await pool.query(`INSERT INTO alertas (tipo, activo, sentido, precio) VALUES ('precio', 'CONALERTA', 'por_encima', 10)`);
   await pool.query(`INSERT INTO app_config (key, value) VALUES ('theme', 'dark') ON CONFLICT (key) DO UPDATE SET value = 'dark'`);
@@ -110,7 +113,7 @@ describe('DELETE /data/transactions: borrado total (#723)', () => {
     expect(await count('irpf_escalas')).toBe(1);
     expect(await count('wallets')).toBeGreaterThan(0);
     expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol = 'BTC'`)).rowCount).toBe(1);
-    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('AJUSTADO', 'CONALERTA')`)).rowCount).toBe(2);
+    expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('AJUSTADO', 'CONALERTA', 'CONRED')`)).rowCount).toBe(3);
     expect(await count('alertas')).toBe(1);
     // Los activos sin uso se retiran, también el del catálogo, y sus logos; la marca de recálculo, también.
     expect((await pool.query(`SELECT 1 FROM asset_metadata WHERE symbol IN ('SINT', 'CATAL')`)).rowCount).toBe(0);
