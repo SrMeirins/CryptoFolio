@@ -7,7 +7,7 @@ import type { FeePaymentEffect } from '../history/consumptionRole';
 
 const ROTULOS: Record<string, string> = {
   SELL: 'Venta', BUY: 'Permuta', FEE_EXCHANGE: 'Comisión', FEE_NETWORK: 'Comisión', FEE: 'Comisión',
-  WITHDRAW: 'Comisión', LOST: 'Pérdida', GIFT_SENT: 'Donación', MARGIN_REPAY: 'Margen',
+  WITHDRAW: 'Comisión', TRANSFER_INTERNAL: 'Comisión', LOST: 'Pérdida', GIFT_SENT: 'Donación', MARGIN_REPAY: 'Margen',
 };
 
 const TRADES = new Set(['BUY', 'BUY_FIAT', 'BUY_CRYPTO', 'SELL', 'SELL_FIAT', 'SELL_CRYPTO']);
