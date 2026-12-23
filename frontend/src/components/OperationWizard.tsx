@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { tabulables } from '../hooks/useModalA11y'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, ChevronLeft, CheckCircle, X } from 'lucide-react'
 import { portfolioApi, type OperationType, type CatalogData, type Transaction } from '../api/portfolio'
@@ -261,6 +262,16 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
   const contenido = useRef<HTMLDivElement>(null)
   useEffect(() => { contenido.current?.scrollTo({ top: 0 }) }, [step])
 
+  // Al cambiar de paso el botón enfocado se desmonta y el foco caería a body: pasa al primer campo del
+  // paso nuevo (no al montar, donde el diálogo ya coloca el foco) y la región «status» anuncia el cambio.
+  const pasoPrevio = useRef(step)
+  useEffect(() => {
+    if (pasoPrevio.current === step) return
+    pasoPrevio.current = step
+    const raiz = contenido.current
+    if (raiz) tabulables(raiz)[0]?.focus()
+  }, [step])
+
   const pasos = [{ key: 'type', label: 'Tipo' }, { key: 'fields', label: 'Detalles' }] as const
   const titulo = unknownOperation ? 'Catalogar operación' : initialValues ? 'Editar operación' : 'Nueva operación'
 
@@ -309,6 +320,10 @@ function OperationWizardForm({ catalog, unknownOperation, initialValues, onCompl
         <span className="ml-auto text-sm px-3 py-0.5 rounded-full font-medium bg-overlay/8 text-fg-muted">{selectedType.label}</span>
       )}
       </div>
+
+      <p role="status" className="sr-only">
+        Paso {step === 'type' ? 1 : 2} de {pasos.length}: {step === 'type' ? pasos[0].label : pasos[1].label}
+      </p>
 
       {/* Contenido */}
       <div ref={contenido} className="flex-1 overflow-y-auto scroll-pb-44 max-md:scroll-pb-64">
