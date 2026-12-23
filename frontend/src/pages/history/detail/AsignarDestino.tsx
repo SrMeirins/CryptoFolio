@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { portfolioApi } from '../../../api/portfolio'
 import { Notice, buttonClasses } from '../../../components/ui'
@@ -14,6 +14,7 @@ import { WithdrawalSelector } from '../../import/WithdrawalSelector'
 export function AsignarDestino({ txId }: { txId: string }) {
   const wallets = useWalletsQuery()
   const coldWallets = useMemo(() => wallets.filter(w => w.type !== 'exchange' && w.name !== 'Wallets externas'), [wallets])
+  const ayudaId = useId()
   const [destino, setDestino] = useState('')
   const [guardando, setGuardando] = useState(false)
   const queryClient = useQueryClient()
@@ -42,10 +43,11 @@ export function AsignarDestino({ txId }: { txId: string }) {
       <div className="flex items-center gap-2 flex-wrap mt-2.5">
         <WithdrawalSelector value={destino} coldWallets={coldWallets} onChange={setDestino}
           label="Destino del retiro" placeholder="Elige un destino" />
-        <button type="button" disabled={!destino || guardando} onClick={() => void asignar()} className={buttonClasses('primary', 'sm')}>
+        <button type="button" disabled={!destino || guardando} aria-describedby={ayudaId} onClick={() => void asignar()} className={buttonClasses('primary', 'sm')}>
           {guardando ? 'Guardando…' : 'Asignar destino'}
         </button>
       </div>
+      <p id={ayudaId} className="text-[11px] text-fg-muted mt-1.5">Elige la wallet a la que fue y pulsa «Asignar destino».</p>
     </Notice>
   )
 }

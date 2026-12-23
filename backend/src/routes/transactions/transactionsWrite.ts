@@ -138,16 +138,23 @@ router.patch('/:id/destino', async (req: Request, res: Response) => {
   try {
     const { valor, fifo } = await conRecalculo(async client => {
       const fila = await client.query(
-        `SELECT operation_type, destination_pending FROM transactions WHERE id = $1 FOR UPDATE`, [idCheck.data]);
+        `SELECT operation_type, destination_pending, wallet_id FROM transactions WHERE id = $1 FOR UPDATE`, [idCheck.data]);
       if (fila.rows.length === 0) return 'no-existe' as const;
       if (fila.rows[0].operation_type !== 'WITHDRAW' || !fila.rows[0].destination_pending) return 'no-pendiente' as const;
+      // Un retiro no puede tener como destino su propia wallet de origen.
+      if (body.data.destino === fila.rows[0].wallet_id) return 'mismo-origen' as const;
+      // Sin la wallet «Wallets externas» el retiro seguiría pendiente: no se escribe nada.
+      const externa = await walletExterna(client);
+      if (body.data.destino === '__external__' && externa === null) return 'sin-externa' as const;
       try { await validarDestinosPropios(client, [body.data.destino]); }
       catch (e) { if (e instanceof DestinoInvalido) return 'destino-invalido' as const; throw e; }
-      await escribirDestino(client, idCheck.data, body.data.destino, await walletExterna(client));
+      await escribirDestino(client, idCheck.data, body.data.destino, externa);
       return 'ok' as const;
     }, async v => v === 'ok');
     if (valor === 'no-existe') { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
     if (valor === 'no-pendiente') { res.status(400).json({ error: 'Este retiro no está pendiente de destino' }); return; }
+    if (valor === 'mismo-origen') { res.status(400).json({ error: 'El destino no puede ser la wallet de origen del retiro' }); return; }
+    if (valor === 'sin-externa') { res.status(409).json({ error: 'No existe la wallet «Wallets externas»: créala en Ajustes, Wallets, o elige otra wallet de destino' }); return; }
     if (valor === 'destino-invalido') { res.status(400).json({ error: 'El destino no es una wallet propia' }); return; }
     res.json({ success: true, fifo });
   } catch (err) {

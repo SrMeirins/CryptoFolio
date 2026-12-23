@@ -81,6 +81,25 @@ describe('Retiros pendientes de destino en el Historial (#724)', () => {
     expect((await request(app).patch(`/api/transactions/${SIN_ID}/destino`).send({ destino })).status).toBe(404);
   });
 
+  it('rechaza la propia wallet de origen como destino', async () => {
+    const r = await request(app).patch(`/api/transactions/${pendienteId}/destino`).send({ destino: origen });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/origen/);
+  });
+
+  it('«mi wallet no registrada» sin la wallet «Wallets externas» responde 409 y deja el retiro pendiente', async () => {
+    const guardada = (await pool.query(`SELECT * FROM wallets WHERE name = 'Wallets externas'`)).rows[0];
+    if (guardada) await pool.query(`UPDATE wallets SET name = 'Wallets externas (renombrada)' WHERE id = $1`, [guardada.id]);
+    try {
+      const r = await request(app).patch(`/api/transactions/${pendienteId}/destino`).send({ destino: '__external__' });
+      expect(r.status).toBe(409);
+      expect(r.body.error).toMatch(/Wallets externas/);
+      expect((await pool.query('SELECT destination_pending AS p FROM transactions WHERE id = $1', [pendienteId])).rows[0].p).toBe(true);
+    } finally {
+      if (guardada) await pool.query(`UPDATE wallets SET name = 'Wallets externas' WHERE id = $1`, [guardada.id]);
+    }
+  });
+
   it('asigna la wallet, quita el aviso y el filtro deja de devolverlo', async () => {
     const r = await request(app).patch(`/api/transactions/${pendienteId}/destino`).send({ destino });
     expect(r.status).toBe(200);

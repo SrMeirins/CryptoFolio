@@ -139,7 +139,7 @@ export function NotificationsBell() {
                         </div>
                         {n.id === 'pending-withdrawals' && (
                           <p className="text-[11px] leading-snug text-fg-muted mt-1.5">
-                            Los retiros forzados son los que Binance hace por su cuenta (retirada de un activo del mercado): no van a ninguna wallet y pasan a pérdida.
+                            Los retiros forzados son los que el CSV marca como «Asset Recovery» o «Token Swap - Distribution» (retirada de un activo del mercado): no van a ninguna wallet y pasan a pérdida.
                           </p>
                         )}
                       </div>

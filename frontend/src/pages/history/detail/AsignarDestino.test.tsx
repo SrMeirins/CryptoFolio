@@ -38,6 +38,9 @@ describe('panel de un retiro pendiente de destino', () => {
     expect(html).toContain('Pendiente de destino')
     expect(html).toContain('Asignar destino')
     expect(html).toContain('Destino del retiro')
+    const ayuda = /aria-describedby="([^"]+)"/.exec(html)?.[1]
+    expect(ayuda).toBeTruthy()
+    expect(html).toMatch(new RegExp(`id="${ayuda}"[^>]*>Elige la wallet a la que fue`))
   })
 
   it('un retiro con destino, o una operación que no es retiro, no lo muestran', () => {
