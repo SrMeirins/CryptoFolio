@@ -31,6 +31,8 @@ beforeAll(async () => {
   ({ runFifoEngine } = await import('./engine'));
   app = (await import('../../app')).default;
   walletId = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Spot'`)).rows[0].id;
+  // Activos del catálogo para las altas manuales (#720).
+  await db.query(`INSERT INTO asset_metadata (symbol, name) VALUES ('BBB', 'BBB'), ('ZZZ', 'ZZZ') ON CONFLICT DO NOTHING`);
 }, 30000);
 
 afterAll(async () => {

@@ -2,6 +2,7 @@ import { expect, test, type Page } from './base'
 import { axeEstable } from './axe'
 import { abrirMasFiltros } from './historyHelpers'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Teclado en Historial (#351): foco visible, panel de detalle (#373) y borrado
 // cancelable.
@@ -284,6 +285,7 @@ test.describe('foco visible (#715)', () => {
     const wallet = await request.post('/api/wallets', { data: { name: 'E2E foco 715', type: 'hardware' } })
     expect(wallet.ok()).toBe(true)
     walletId = (await wallet.json() as { id: string }).id
+    await registrarActivo(request, ACTIVO)
     const compra = await request.post('/api/transactions/manual', {
       data: { operationType: 'BUY_FIAT', asset: ACTIVO, wallet_id: walletId, amount: 1, costAsset: 'EUR', costAmount: 100, pricePerUnit: 100, timestamp: '2024-01-10T12:00:00.000Z' },
     })

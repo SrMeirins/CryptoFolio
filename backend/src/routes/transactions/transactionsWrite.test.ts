@@ -70,6 +70,7 @@ describe('routes/transactions — escritura', () => {
 
   it('POST /manual: si el recálculo falla, la operación queda guardada y el estado en «fallido», sin lotes a medias (#703, #713)', async () => {
     await alDia();
+    await pool.query(`INSERT INTO asset_metadata (symbol, name) VALUES ('FALLO', 'Fallo') ON CONFLICT DO NOTHING`);
     const antes = (await pool.query('SELECT count(*)::int AS n FROM fifo_lots')).rows[0].n;
     await pool.query(`ALTER TABLE fifo_lots ADD CONSTRAINT prueba_703_manual CHECK (asset <> 'FALLO')`);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);

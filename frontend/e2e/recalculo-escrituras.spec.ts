@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Escrituras sin esperar al FIFO (#713): el alta responde al guardar, el
 // recálculo va en segundo plano agrupando las escrituras seguidas, reintentar
@@ -26,6 +27,7 @@ async function limpiar(request: APIRequestContext) {
 async function crearWallet(request: APIRequestContext) {
   const r = await request.post('/api/wallets', { data: { name: WALLET, type: 'exchange' } })
   expect(r.ok()).toBe(true)
+  await registrarActivo(request, ACTIVO)
   return (await r.json() as { id: string }).id
 }
 

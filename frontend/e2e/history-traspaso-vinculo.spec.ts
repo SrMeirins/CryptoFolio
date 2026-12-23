@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Vínculo entre la salida y la llegada de un traspaso (#693). Crea sus propios
 // datos por API (dos wallets y un activo inventado) y los borra al terminar: no
@@ -16,6 +17,7 @@ async function crearEscenario(request: APIRequestContext) {
   const origen = await wallet('E2E traspaso origen')
   const destino = await wallet('E2E traspaso destino')
   const op = async (data: Record<string, unknown>) => {
+    await registrarActivo(request, ACTIVO)
     const r = await request.post('/api/transactions/manual', { data: { asset: ACTIVO, ...data } })
     expect(r.ok()).toBe(true)
   }

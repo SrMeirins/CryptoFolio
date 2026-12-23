@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // «Nueva operación» (#551): botón y atajo N, buscador de tipos, resumen en vivo
 // con el efecto fiscal, saldo con «Máx.» y que lo estimado coincida con Fiscal
@@ -13,6 +14,7 @@ async function crearEscenario(request: APIRequestContext) {
   const wallet = await request.post('/api/wallets', { data: { name: 'E2E nueva operación', type: 'hardware' } })
   expect(wallet.ok()).toBe(true)
   const walletId = (await wallet.json() as { id: string }).id
+  await registrarActivo(request, ACTIVO)
   const compra = await request.post('/api/transactions/manual', {
     data: { operationType: 'BUY_FIAT', asset: ACTIVO, amount: 10, costAsset: 'EUR', costAmount: 1000, pricePerUnit: 100, wallet_id: walletId, timestamp: `${ANIO}-01-10T12:00:00.000Z` },
   })
@@ -396,6 +398,31 @@ test('vender más de lo que hay avisa junto a la cantidad pero deja guardar', as
     await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeEnabled()
   } finally {
     await limpiar(request, walletId)
+  }
+})
+
+test('el rechazo del servidor por una fecha imposible se muestra al guardar (#720)', async ({ page, request }) => {
+  const wallet = await request.post('/api/wallets', { data: { name: 'E2E rechazo fecha', type: 'exchange' } })
+  const walletId = (await wallet.json() as { id: string }).id
+  const mensaje = 'La fecha no puede ser anterior al 1 de enero de 2009'
+  await page.route('**/api/transactions/manual', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 400, json: { error: mensaje } }) : route.fallback()))
+  try {
+    await page.goto('/portfolio')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('depósito eur')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Importe en EUR/).fill('123')
+    await elegirWallet(dialog, /^Exchange o plataforma/, 'E2E rechazo fecha')
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    const alerta = dialog.getByRole('alert')
+    await expect(alerta).toContainText('No se ha guardado la operación')
+    await expect(alerta).toContainText(mensaje)
+    await expect(alerta.getByRole('button', { name: 'Reintentar' })).toHaveCount(0)
+  } finally {
+    await request.delete(`/api/wallets/${walletId}`)
   }
 })
 

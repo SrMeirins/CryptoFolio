@@ -2,6 +2,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { expect, test } from './base'
 import { axeEstable } from './axe'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Ventas con lotes insuficientes (#709): una venta mayor que lo registrado
 // avisa en Fiscal, en la campana y en su detalle. Datos sintéticos creados por
@@ -39,6 +40,7 @@ test.describe('venta sin saldo suficiente (#709)', () => {
     expect(wallet.ok()).toBe(true)
     const walletId = (await wallet.json() as { id: string }).id
     const alta = async (data: Record<string, unknown>) => {
+      await registrarActivo(request, ACTIVO)
       const r = await request.post('/api/transactions/manual', { data: { asset: ACTIVO, wallet_id: walletId, ...data } })
       expect(r.ok(), await r.text()).toBe(true)
     }

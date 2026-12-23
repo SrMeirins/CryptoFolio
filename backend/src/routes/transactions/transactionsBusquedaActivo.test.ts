@@ -67,7 +67,7 @@ describe('Nueva operación: búsqueda de activos con índices (#684)', () => {
   });
 
   it('la vista previa marca como nuevo un símbolo que no aparece en ninguna parte', async () => {
-    const res = await preview({ asset: 'ZZZ684', costAsset: 'EUR' });
+    const res = await preview({ asset: 'ZZZ684', costAsset: 'EUR', activoCatalogo: { id: 'zzz-684', name: 'ZZZ 684' } });
     expect(res.status).toBe(200);
     expect(res.body.motivoSinEfecto).toBe(ACTIVO_NUEVO);
   });

@@ -8,6 +8,11 @@ describe('errorGuardado (#551)', () => {
     const r = errorGuardado(new ApiError(400, 'Falta el importe en euros', {}), false)
     expect(r).toEqual({ titulo: 'No se ha guardado la operación', detalle: 'Falta el importe en euros. Vuelve atrás, corrígelo y guarda de nuevo.', reintentable: false })
   })
+  it('un rechazo por fecha imposible o activo fuera del catálogo (#720) muestra el mensaje del servidor', () => {
+    const r = errorGuardado(new ApiError(400, 'La fecha no puede ser anterior al 1 de enero de 2009', {}), false)
+    expect(r.detalle).toBe('La fecha no puede ser anterior al 1 de enero de 2009. Vuelve atrás, corrígelo y guarda de nuevo.')
+    expect(r.reintentable).toBe(false)
+  })
   it('un fallo del servidor (500) se puede reintentar', () => {
     expect(errorGuardado(new ApiError(500, 'Internal Server Error', {}), true)).toMatchObject({ reintentable: true, titulo: 'No se han guardado los cambios' })
   })

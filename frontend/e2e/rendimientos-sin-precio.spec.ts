@@ -1,5 +1,6 @@
 import { expect, test } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Rendimientos sin precio (#707): un rendimiento de un activo sin precio de
 // mercado no se suma a 0 € en silencio. Se lista en el aviso de Fiscal, se
@@ -19,6 +20,7 @@ const WALLET = 'E2E sin precio 707'
 
 /** Pérdida de las unidades recibidas, una hora después y el mismo día. */
 async function perder(request: import('@playwright/test').APIRequestContext, walletId: string, amount: number) {
+  await registrarActivo(request, ACTIVO)
   const r = await request.post('/api/transactions/manual', {
     data: { operationType: 'LOST', asset: ACTIVO, wallet_id: walletId, amount, notes: 'e2e #707', timestamp: `${ANIO}-06-15T13:00:00.000Z` },
   })
@@ -50,6 +52,7 @@ test.describe('rendimiento sin precio (#707)', () => {
     const wallet = await request.post('/api/wallets', { data: { name: WALLET, type: 'hardware' } })
     expect(wallet.ok()).toBe(true)
     walletId = (await wallet.json() as { id: string }).id
+    await registrarActivo(request, ACTIVO)
     const alta = await request.post('/api/transactions/manual', {
       data: { operationType: 'STAKING_REWARD', asset: ACTIVO, wallet_id: walletId, amount: 4, timestamp: `${ANIO}-06-15T12:00:00.000Z` },
     })

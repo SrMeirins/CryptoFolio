@@ -26,6 +26,15 @@ const assetSymbol = (name: string) => z.string()
   // En mayúsculas desde el límite: los símbolos se guardan y se consultan así.
   .transform(v => v.toUpperCase());
 
+/** Una fecha ISO (AAAA-MM-DD...) cuyo día existe; el resto de formatos lo valida `new Date`. */
+function existeElDia(v: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
+  if (!m) return true;
+  const [y, mes, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const f = new Date(Date.UTC(y, mes - 1, d));
+  return f.getUTCFullYear() === y && f.getUTCMonth() === mes - 1 && f.getUTCDate() === d;
+}
+
 export const transactionFieldsSchema = z.object({
   operationType:        z.enum(DB_OPERATION_TYPES, { error: 'tipo de operación no válido' }),
   asset:                assetSymbol('asset').nullish(),
@@ -43,7 +52,9 @@ export const transactionFieldsSchema = z.object({
   // Activo nuevo elegido en el catálogo de CoinGecko (#677): se registra al guardar, nunca antes.
   activoCatalogo:       activoCatalogoSchema.optional(),
   timestamp:            z.string().min(1, 'timestamp es requerido')
-    .refine(v => !Number.isNaN(new Date(v).getTime()), 'timestamp no es una fecha válida'),
+    .refine(v => !Number.isNaN(new Date(v).getTime()), 'timestamp no es una fecha válida')
+    // `new Date` normaliza el desbordamiento (2024-02-31 pasa a 2 de marzo): el día debe existir (#720).
+    .refine(existeElDia, 'timestamp no es una fecha válida: ese día no existe en el calendario'),
   // Hash de la transacción en la cadena (#551): la columna admite 128 caracteres.
   txHash:               z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v),
     z.string().trim().max(128, 'txHash no puede superar 128 caracteres').regex(/^[A-Za-z0-9._:+/=-]+$/, 'txHash tiene caracteres no válidos').nullish()),

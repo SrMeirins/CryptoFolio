@@ -7,6 +7,7 @@ import {
 } from './transactionsShared';
 import { registrarActivoDelCatalogo, precioDelCatalogo, type ActivoCatalogoElegido } from '../../modules/prices/catalogoCoinGecko';
 import { updateTrackingOriginal } from '../../modules/history/importEdits';
+import { SQL_SIMBOLO_CONOCIDO } from './busquedaActivoSql';
 
 // Escritura de una operación manual (#551). POST, PUT y la vista previa pasan
 // por las mismas dos funciones: `prepararOperacion` valida y resuelve la fila
@@ -68,6 +69,44 @@ export async function resolverFilaManual(data: TransactionFields, walletId: stri
     txHash: data.txHash,
     perdidaJustificada: data.perdidaJustificada,
   };
+}
+
+/** Primer día en que puede haber una operación: Bitcoin nace en enero de 2009 (#720). */
+export const FECHA_MINIMA_OPERACION = new Date('2009-01-01T00:00:00.000Z');
+/** Margen frente al reloj del cliente: la hora «ahora» del formulario no se rechaza por unos minutos. */
+const MARGEN_FUTURO_MS = 5 * 60 * 1000;
+
+/** Símbolos (en mayúsculas) que la app no conoce: ni en asset_metadata ni en ninguna transacción. */
+export async function simbolosDesconocidos(simbolos: string[]): Promise<string[]> {
+  const lista = [...new Set(simbolos.map(x => x.toUpperCase()))].filter(s => s !== 'EUR');
+  // En secuencia (como mucho tres símbolos): una sola conexión del pool por petición.
+  const desconocidos: string[] = [];
+  for (const s of lista) {
+    const { rows } = await db.query<{ conocido: boolean }>(SQL_SIMBOLO_CONOCIDO, [s]);
+    if (!rows[0].conocido) desconocidos.push(s);
+  }
+  return desconocidos;
+}
+
+/**
+ * Validación del alta y la edición manuales (#720): la fecha entre 2009 y hoy y
+ * los activos dentro del catálogo (conocidos por la app o dados de alta con
+ * `activoCatalogo`). No se aplica a las importaciones. Devuelve el mensaje de
+ * error (400) o null. Una venta sin saldo no se rechaza: hay importaciones
+ * parciales legítimas y el aviso persistente lo da el motor (#709).
+ */
+export async function validarAltaManual(data: TransactionFields): Promise<string | null> {
+  const ts = new Date(data.timestamp);
+  if (ts < FECHA_MINIMA_OPERACION) return 'La fecha no puede ser anterior al 1 de enero de 2009';
+  if (ts.getTime() > Date.now() + MARGEN_FUTURO_MS) return 'La fecha no puede ser futura';
+  const { finalAsset } = resolveFinalAssetAmount(data.operationType, data.asset, data.amount, data.feeAsset, data.feeAmount);
+  const elegido = data.activoCatalogo && finalAsset ? finalAsset.toUpperCase() : null;
+  const simbolos = [finalAsset, data.costAsset, data.feeAsset].filter((a): a is string => !!a);
+  const desconocidos = (await simbolosDesconocidos(simbolos)).filter(s => s !== elegido);
+  if (desconocidos.length > 0) {
+    return `El activo ${desconocidos[0]} no está en el catálogo: elígelo de la lista de activos o búscalo en CoinGecko para darlo de alta`;
+  }
+  return null;
 }
 
 export interface OperacionPreparada {

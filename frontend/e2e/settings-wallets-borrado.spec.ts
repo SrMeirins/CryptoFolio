@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
+import { registrarActivo } from './activos'
 
 // Borrado de wallets y direcciones en Ajustes (#711). Crea sus propios datos por
 // API (wallets y un activo inventado) y los borra al terminar.
@@ -31,6 +32,7 @@ test('una wallet con un traspaso no se borra y se dice por qué', async ({ page,
   const destino = await crearWallet(request, `E2E borrado destino ${sello}`)
   try {
     const op = async (data: Record<string, unknown>) => {
+      await registrarActivo(request, ACTIVO)
       const r = await request.post('/api/transactions/manual', { data: { asset: ACTIVO, ...data } })
       expect(r.ok()).toBe(true)
     }
