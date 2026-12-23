@@ -349,6 +349,8 @@ CREATE TABLE transactions (
   included_fee_amount     NUMERIC(38, 18),
   -- Pérdida (LOST) justificada (#708): solo así computa como pérdida patrimonial.
   perdida_justificada     BOOLEAN NOT NULL DEFAULT FALSE,
+  -- Depósito de cripto externo importado (#721): coste de adquisición por revisar.
+  deposito_externo        BOOLEAN NOT NULL DEFAULT FALSE,
   created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -364,6 +366,7 @@ CREATE INDEX idx_transactions_asset_upper      ON transactions(UPPER(asset));
 CREATE INDEX idx_transactions_cost_asset_upper ON transactions(UPPER(cost_asset));
 CREATE INDEX idx_transactions_fee_asset_upper  ON transactions(UPPER(fee_asset));
 CREATE INDEX idx_transactions_import           ON transactions(import_id);
+CREATE INDEX idx_transactions_deposito_externo ON transactions(timestamp) WHERE deposito_externo AND price_per_unit IS NULL;
 ALTER TABLE transactions ADD CONSTRAINT chk_transactions_included_fee CHECK (
   (included_fee_asset IS NULL) = (included_fee_amount IS NULL)
   AND (included_fee_amount IS NULL OR included_fee_amount > 0)
