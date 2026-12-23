@@ -6,7 +6,7 @@ import { Toggle } from '../../../components/Toggle'
 import { PairInputsGrid } from './PairInputsGrid'
 import { CoinGeckoIdEditor } from './CoinGeckoIdEditor'
 import { AssetLogoEditor } from './AssetLogoEditor'
-import { T, alpha } from '../../../utils/colors'
+import { T, alpha, ink } from '../../../utils/colors'
 import { buttonClasses, fieldClasses, Button } from '../../../components/ui'
 import { formatNumber } from '../../../utils/format'
 
@@ -70,7 +70,7 @@ export function AssetEditPanel({ asset, onSaved, onCancel, embedded = false }: {
       <div className="flex items-center justify-between">
         <p className="text-xs font-medium text-fg-muted">Editar pares de <span className="mono">{asset.symbol}</span></p>
         <Button variant="ghost" size="sm" onClick={handleDetect} loading={detecting} icon={<Zap size={11} aria-hidden="true" />}
-          className="gap-1.5" style={{ backgroundColor: alpha(T.brand, 9), color: T.brand }}>
+          className="gap-1.5" style={{ backgroundColor: alpha(T.brand, 9), color: ink(T.brand) }}>
           Auto-detectar
         </Button>
       </div>
