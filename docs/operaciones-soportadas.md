@@ -618,6 +618,8 @@ Recepción de cripto en Binance enviada desde una wallet propia externa (ej. Met
 
 Se abre un lote al precio de mercado en la fecha del depósito como valor de referencia. **Importante:** si el activo tenía un coste de adquisición distinto en la wallet de origen, deberías ajustarlo manualmente, ya que el CSV de Binance no incluye ese dato.
 
+Al importarlo queda marcado como depósito externo (#721). Mientras no tenga coste de adquisición, se lista en el aviso de la campana y en Importación, y bloquea la siguiente importación hasta revisarlo. La marca no depende de la nota: editarla o borrarla no lo saca de la revisión, y escribir la frase de la nota en una operación manual no la convierte en depósito pendiente. Los depósitos cripto dados de alta a mano no llevan la marca.
+
 ### En el historial
 
 Aparece como **"Depósito crypto"**.
