@@ -61,14 +61,14 @@ function recordFailure(err: unknown, now: Date): void {
 }
 
 /** Hace una copia ahora y rota las antiguas. Si ya hay una en curso, espera a esa. */
-export function runAutoBackup(now = new Date()): Promise<{ name: string; rotated: string[] }> {
+export function runAutoBackup(now = new Date(), opts: { omitirAusentes?: boolean } = {}): Promise<{ name: string; rotated: string[] }> {
   if (running) return running;
   running = (async () => {
     const av = autoBackupAvailability();
     if (!av.available) throw new Error(av.reason);
     try {
       const { keep } = await readAutoBackupSettings(db);
-      const file = await buildBackup(await readBackupData(db), { machineKey: av.key }, now);
+      const file = await buildBackup(await readBackupData(db, opts), { machineKey: av.key }, now);
       const name = autoBackupName(now);
       await writeAutoBackup(av.dir, name, JSON.stringify(file));
       const rotated = await rotateAutoBackups(av.dir, keep);

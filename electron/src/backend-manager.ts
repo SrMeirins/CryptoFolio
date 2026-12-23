@@ -5,6 +5,7 @@ import { BACKEND_PORT_BASE } from './shared/ports';
 import { detectSystemTimezone } from './shared/system-timezone';
 import { backendEnv } from './shared/backend-env';
 import { backendEntryPath } from './shared/backend-entry';
+import { mensajeSalidaTemprana } from './shared/backend-exit';
 
 interface BackendOptions {
   databaseUrl: string;
@@ -111,10 +112,7 @@ export class BackendManager {
         if (hasExited()) {
           const stderr = this.recentStderr.join('').trim();
           const code = getExitCode();
-          throw new Error(
-            `El backend terminó inesperadamente (código ${code}).\n\n` +
-            (stderr ? `Error:\n${stderr}` : 'Sin detalles adicionales en los logs.')
-          );
+          throw new Error(mensajeSalidaTemprana(code, stderr));
         }
         try {
           const res = await fetch(url);

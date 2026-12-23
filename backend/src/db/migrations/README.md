@@ -41,3 +41,21 @@ Cada migración `NNN_descripcion.sql` tiene su script de reversión en
 `down/NNN_descripcion.sql`. El runner no lee ese subdirectorio: la reversión
 se aplica a mano y se cubre con un test (p. ej.
 `src/db/migrationPriceCloseMadrid.test.ts`).
+
+## Actualizar la app de escritorio
+
+En la app de escritorio (`ELECTRON_MODE=true`), `runMigrations` mira antes de
+aplicar nada qué falta por migrar (#729):
+
+- Si la base ya tiene datos y hay migraciones pendientes, hace una copia cifrada
+  en la carpeta de copias automáticas (`copiaPreviaMigracion.ts`). Las tablas que
+  aún no existan en esa base se dan por vacías. Si la copia falla, no se migra y
+  el arranque se detiene con el motivo. Sin carpeta o sin clave de copias se avisa
+  en el log y se migra igualmente, porque nunca se guarda una copia en claro.
+- Si la base tiene migraciones que esta versión no trae (se abrió antes con una
+  versión más nueva), el arranque se bloquea sin tocar nada. El backend sale con
+  los códigos 20 (esquema más nuevo) o 21 (copia previa fallida) y Electron enseña
+  el mensaje tal cual en el diálogo de error.
+- Sin migraciones pendientes, o en una base recién creada, no hay copia adicional.
+
+En Docker no se aplica ninguna de las dos cosas: el despliegue gestiona sus copias.
