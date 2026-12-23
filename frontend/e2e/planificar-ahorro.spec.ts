@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { vigilarRed } from './espera'
 import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Ahorro de IRPF en Planificar (#533). Solo lectura: el planificador, los
@@ -36,13 +37,14 @@ const lista = (page: Page) => page.getByRole('heading', { name: 'Pérdidas laten
 test('todas las pérdidas sugeridas muestran su ahorro, también a partir de la 51', async ({ page }) => {
   const cuotas = { fallar: false, peticiones: 0 }
   await fakePlanificador(page, cuotas)
+  const red = vigilarRed(page)
   await page.goto('/fiscal?vista=planificar')
   const filas = lista(page).getByRole('listitem')
   await expect(filas).toHaveCount(N)
   await expect(lista(page).getByText(/ahorra .* de IRPF este año/)).toHaveCount(N)
   await expect(lista(page).getByRole('status', { name: 'Calculando el ahorro' })).toHaveCount(0)
   // Una sola petición con los 60 importes (caben en el límite de la API) y ninguna más con los mismos precios.
-  await page.waitForTimeout(2_000)
+  await red.quieta(1_000)
   expect(cuotas.peticiones).toBe(1)
 })
 

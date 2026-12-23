@@ -212,12 +212,14 @@ test('la pantalla no salta: el formulario no se mueve al aparecer saldo, precio 
     await dialog.getByLabel(/^Cantidad vendida/).fill('4')
     await dialog.getByLabel(/^EUR recibidos/).fill('800')
     await expect(dialog.getByTestId('efecto-fiscal')).toContainText('400,00', { timeout: 15_000 })
-    expect(await distancia()).toBe(antes)
+    // Bajo carga el subpíxel varía (30,00001 frente a 29,99998): medio píxel de margen.
+    expect(await distancia()).toBeCloseTo(antes, 0)
     // El diálogo tampoco cambia de alto ni de posición al pasar a la confirmación (#551).
     const caja = await dialog.boundingBox()
     await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
     await expect(dialog.getByRole('heading', { name: 'Confirmar operación' })).toBeVisible()
-    expect(await dialog.boundingBox()).toEqual(caja)
+    const despues = (await dialog.boundingBox())!
+    for (const k of ['x', 'y', 'width', 'height'] as const) expect(despues[k], k).toBeCloseTo(caja![k], 0)
   } finally {
     await limpiar(request, walletId)
   }

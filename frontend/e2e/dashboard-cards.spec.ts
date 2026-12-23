@@ -43,7 +43,6 @@ for (const theme of ['dark', 'light'] as const) {
     await best.click()
     await expect(page.getByRole('region', { name: /^Detalle del / })).toBeVisible()
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })
@@ -66,7 +65,6 @@ for (const theme of ['dark', 'light'] as const) for (const fecha of FECHAS) {
     // Al pulsar, la página se desplaza y el ratón puede quedar sobre el mapa de
     // movimientos, que atenúa el resto: se aparta para medir el estado de reposo.
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(400)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

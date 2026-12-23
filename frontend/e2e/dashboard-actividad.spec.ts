@@ -81,7 +81,6 @@ for (const theme of ['dark', 'light'] as const) {
     await abrir(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     const sel = await panel(page).evaluate(el => { el.setAttribute('data-panel-actividad', ''); return '[data-panel-actividad]' })
     const { violations } = await (await axeEstable(page)).include(sel).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

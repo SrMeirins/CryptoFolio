@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { esperarFotogramas } from './espera'
 
 // Vistas guardadas del Historial como pestañas (#369, #552): guardar, aplicar
 // con las flechas, marcar «modificada», actualizar y borrar, con el teclado.
@@ -103,7 +104,7 @@ test('la predeterminada no pisa un filtro elegido antes de que lleguen las vista
   await expect(page).toHaveURL(/[?&]buscar=BTC/)
   // Llegan las vistas: el filtro sigue y la vista no se aplica.
   await expect(page.getByRole('tablist', { name: 'Vistas guardadas' }).getByRole('tab', { name: new RegExp(nombre) })).toBeVisible({ timeout: 10_000 })
-  await page.waitForTimeout(500)
+  await esperarFotogramas(page, 3)
   await expect(page).toHaveURL(/[?&]buscar=BTC/)
   await expect(buscador).toHaveValue('BTC')
   await page.unrouteAll({ behavior: 'ignoreErrors' })

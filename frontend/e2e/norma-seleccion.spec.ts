@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { esConsulta, vigilarRed } from './espera'
 
 // Norma de selección en tres niveles (#492): secciones (SectionNav), vistas
 // (ViewTabs) y opciones de panel (SegmentedControl), todas con flechas,
@@ -32,34 +33,6 @@ test('nivel 2, Fiscal: pestañas con URL y teclado', async ({ page }) => {
   await page.keyboard.press('End')
   await expect(page).toHaveURL(/vista=planificar/)
 })
-
-/**
- * Sigue las peticiones a la API desde antes de cargar la página. `quieta()`
- * espera a que pasen `ms` sin ninguna en vuelo ni nueva (como mucho `max`):
- * al responder, una consulta lenta dispara otras que dependen de ella.
- */
-/**
- * Petición de datos de la API. Los iconos de activo (/api/assets/X/icon) son
- * imágenes con carga diferida: llegan cuando entran en pantalla, no por el
- * cambio de opción, así que no cuentan.
- */
-const esConsulta = (url: string) => url.includes('/api/') && !/\/api\/assets\/[^/]+\/icon/.test(url)
-
-function vigilarRed(page: Page) {
-  const api = (r: { url(): string }) => esConsulta(r.url())
-  let enVuelo = 0
-  let ultima = Date.now()
-  page.on('request', r => { if (api(r)) { enVuelo++; ultima = Date.now() } })
-  const acaba = (r: { url(): string }) => { if (api(r)) { enVuelo = Math.max(0, enVuelo - 1); ultima = Date.now() } }
-  page.on('requestfinished', acaba)
-  page.on('requestfailed', acaba)
-  return {
-    async quieta(ms = 1500, max = 30_000) {
-      const inicio = Date.now()
-      while ((enVuelo > 0 || Date.now() - ultima < ms) && Date.now() - inicio < max) await page.waitForTimeout(250)
-    },
-  }
-}
 
 test('nivel 3, Evolución: opción del panel sin URL y sin peticiones nuevas', async ({ page }) => {
   await soloLectura(page)

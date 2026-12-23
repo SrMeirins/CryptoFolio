@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
+import { esperarFotogramas } from './espera'
 
 // axe sobre la pantalla asentada. Las tarjetas y paneles entran con un fundido
 // escalonado; en CI, con el runner cargado, axe llegaba a medir el contraste a
@@ -11,6 +12,9 @@ const ESPERA_MAXIMA_MS = 5_000
 
 /** Espera a que no quede ninguna animación finita en marcha (o hasta 5 s; después axe analiza igual). */
 export async function esperarSinAnimaciones(page: Page): Promise<void> {
+  // Un cambio de tema o un clic programa sus transiciones en el siguiente
+  // fotograma: sin este paso podría mirarse antes de que empiecen.
+  await esperarFotogramas(page)
   await page.waitForFunction(() => document.getAnimations().every(a => {
     if (a.playState !== 'running') return true
     const iteraciones = a.effect?.getComputedTiming().iterations

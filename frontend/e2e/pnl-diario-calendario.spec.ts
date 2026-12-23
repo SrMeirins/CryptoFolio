@@ -126,13 +126,11 @@ for (const theme of ['dark', 'light'] as const) for (const fecha of FECHAS) {
     const dia = grid.locator('button.tesela').first()
     if (await dia.count()) await dia.click()
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     const analizar = async () => (await (await axeEstable(page)).include('section[aria-labelledby="pnl-calendario-titulo"]').withTags(WCAG).analyze()).violations
       .map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)
     expect(await analizar()).toEqual([])
     await page.getByRole('radio', { name: 'Año', exact: true }).click()
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     expect(await analizar()).toEqual([])
   })
 }

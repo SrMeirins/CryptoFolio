@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './base'
+import { esperarPaginaAsentada } from './espera'
 
 // Prueba de humo de consola (#201): ninguna vista debe escribir errores ni
 // avisos en la consola del navegador, ni lanzar excepciones no capturadas.
@@ -13,8 +14,7 @@ function watchConsole(page: Page): string[] {
 }
 
 async function settle(page: Page) {
-  await page.waitForLoadState('networkidle').catch(() => { /* el WebSocket puede mantenerla abierta */ })
-  await page.waitForTimeout(1_000)
+  await esperarPaginaAsentada(page)
 }
 
 const VIEWS = [

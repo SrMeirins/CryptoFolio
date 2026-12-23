@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { axeEstable } from './axe'
+import { esConsulta, esperarFotogramas } from './espera'
 
 // Mapa de movimientos del Dashboard (#438): con una tesela activa, el resto se
 // atenúa solo en el fondo; el texto conserva su opacidad y su contraste.
@@ -21,7 +22,6 @@ for (const theme of ['dark', 'light'] as const) {
     // Ni la tesela ni su texto llevan opacidad: solo la capa del fondo.
     const opacity = await dimmed.first().evaluate(el => [getComputedStyle(el).opacity, getComputedStyle(el.querySelector('.font-semibold')!).opacity])
     expect(opacity).toEqual(['1', '1'])
-    await page.waitForTimeout(300)
     const { violations } = await (await axeEstable(page)).include('[data-heat-tile]').withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })
@@ -80,12 +80,14 @@ test('cambiar de métrica no hace peticiones y mantiene contadores y distintivos
   const peticiones: string[] = []
   // Los iconos de activo (/api/assets/X/icon) son imágenes con carga diferida
   // que llegan al entrar en pantalla, no por el cambio de métrica: no cuentan.
-  const esConsulta = (url: string) => url.includes('/api/') && !/\/api\/assets\/[^/]+\/icon/.test(url)
   page.on('request', r => { if (esConsulta(r.url())) peticiones.push(r.url()) })
   const grupo = page.getByRole('radiogroup', { name: 'Métrica de mejores y peores' })
   const actual = await grupo.getByRole('radio', { checked: true }).textContent()
-  await grupo.getByRole('radio', { name: actual?.trim() === 'Total' ? '24h' : 'Total' }).click()
-  await page.waitForTimeout(400)
+  const otra = grupo.getByRole('radio', { name: actual?.trim() === 'Total' ? '24h' : 'Total' })
+  await otra.click()
+  await expect(otra).toBeChecked()
+  // El cambio de métrica es local: cualquier consulta que provocara saldría en los fotogramas siguientes al render.
+  await esperarFotogramas(page, 3)
   expect(peticiones).toEqual([])
   await expect(page.locator('[data-heat-tile][aria-label*=", mejor activo:"], [data-heat-tile][aria-label*=", peor activo:"]').first()).toBeAttached()
 })
@@ -96,7 +98,6 @@ for (const theme of ['dark', 'light'] as const) {
     await mapa(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(400)
     const panel = page.locator('[data-heat-tile]').first().locator('xpath=ancestor::div[contains(@class,"overflow-hidden")][1]')
     const sel = await panel.evaluate(el => { el.setAttribute('data-panel-variacion', ''); return '[data-panel-variacion]' })
     const { violations } = await (await axeEstable(page)).include(sel).withTags(WCAG).analyze()

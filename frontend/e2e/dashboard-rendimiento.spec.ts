@@ -61,7 +61,6 @@ for (const theme of ['dark', 'light'] as const) {
     expect(await analizar()).toEqual([])
     await panel(page).getByRole('radio', { name: 'Riesgo' }).click()
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     expect(await analizar()).toEqual([])
   })
 }

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import { puertoE2E } from './puertoE2E'
+import { proyectosE2E } from './proyectosE2E'
 
 // Prueba de humo de consola (#201): abre cada vista contra un backend real con
 // datos sintéticos y falla ante cualquier error o aviso en la consola del
@@ -25,7 +26,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  // Lectores en paralelo y, después, los specs que escriben, de uno en uno (#744): ver e2e/escritores.ts.
+  projects: proyectosE2E(devices['Desktop Chrome'], process.argv.some(a => /\.spec\.ts/.test(a))),
   webServer: {
     command: `npx vite --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
