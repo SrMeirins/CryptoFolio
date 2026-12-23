@@ -48,10 +48,21 @@ En la app de escritorio (`ELECTRON_MODE=true`), `runMigrations` mira antes de
 aplicar nada qué falta por migrar (#729):
 
 - Si la base ya tiene datos y hay migraciones pendientes, hace una copia cifrada
-  en la carpeta de copias automáticas (`copiaPreviaMigracion.ts`). Las tablas que
-  aún no existan en esa base se dan por vacías. Si la copia falla, no se migra y
-  el arranque se detiene con el motivo. Sin carpeta o sin clave de copias se avisa
-  en el log y se migra igualmente, porque nunca se guarda una copia en claro.
+  en la carpeta de copias (`copiaPreviaMigracion.ts`). Las tablas que aún no
+  existan en esa base se dan por vacías. Si la copia falla, no se migra y el
+  arranque se detiene con el motivo.
+  - Se hace siempre, aunque las copias automáticas estén desactivadas en Ajustes:
+    protege la actualización.
+  - Lleva nombre propio (`cryptofolio-previa-AAAAMMDD-HHMMSS-<huella>.json`): no
+    cuenta en el límite de las automáticas ni las rota, y no aparece en su lista.
+    Se conservan solo las 3 más recientes, y si la base no ha cambiado desde la
+    última (la huella es un HMAC con la clave del equipo) se reutiliza, de modo que
+    una migración que falla en cada arranque no llena la carpeta.
+  - No confundir con la copia previa a importar (`copiaPrevia.ts`, #550).
+  - Sin carpeta o sin clave de copias se avisa en el log y se migra sin copia,
+    porque nunca se guarda una copia en claro. En la app de escritorio no ocurre:
+    Electron siempre fija `AUTO_BACKUP_DIR` (`electron/src/main.ts`) y la clave
+    (`electron/src/secrets-manager.ts`).
 - Si la base tiene migraciones que esta versión no trae (se abrió antes con una
   versión más nueva), el arranque se bloquea sin tocar nada. El backend sale con
   los códigos 20 (esquema más nuevo) o 21 (copia previa fallida) y Electron enseña

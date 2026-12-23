@@ -1,11 +1,23 @@
-import { autoBackupAvailability, lastAutoBackupFailure, runAutoBackup } from './autoBackup';
+import { createHmac } from 'crypto';
+import { db } from '../../db/client';
+import { autoBackupAvailability, failureMessage } from './autoBackup';
+import { buildBackup } from './backupEnvelope';
+import { readBackupData } from './backupTables';
+import { listPreviaBackups, previaName, rotatePreviaBackups, writePreviaBackup } from './autoBackupStore';
 
-// Copia previa a migrar la base de datos (#729). En la app de escritorio, tras
-// instalar una versión nueva, las migraciones pendientes se aplican al arrancar:
-// antes se hace una copia cifrada, porque la última automática puede ser antigua.
-// Sin carpeta o sin clave de copias no se puede (nunca se guarda en claro): se
-// avisa y se sigue. Si se puede y falla, no se migra: sin red de seguridad no se
-// toca la base de datos.
+// Copia de seguridad previa a MIGRAR la base de datos (#729), en la app de
+// escritorio. No confundir con copiaPrevia.ts (#550), que es la copia previa a
+// IMPORTAR operaciones, la hace runAutoBackup y respeta el ajuste de Importar.
+//
+// Esta copia protege la actualización de la app, así que se hace siempre que haya
+// migraciones pendientes, aunque las copias automáticas estén desactivadas en
+// Ajustes. Para que no estropee las automáticas lleva nombre propio
+// (cryptofolio-previa-...): no cuenta en su límite ni las rota. Se conservan solo
+// las PREVIAS_CONSERVADAS más recientes, y si la base no ha cambiado desde la
+// última se reutiliza en lugar de crear otra (una migración que falla en cada
+// arranque no llena la carpeta). Cifrada con la clave del equipo, nunca en claro:
+// sin carpeta o sin clave se avisa y se sigue (Electron siempre fija ambas).
+// Si se puede y falla, no se migra: sin red de seguridad no se toca la base.
 
 /** Código de salida del backend cuando falla la copia previa (lo reconoce Electron). */
 export const EXIT_COPIA_PREVIA_FALLIDA = 21;
@@ -18,19 +30,34 @@ export class CopiaPreviaMigracionError extends Error {
   }
 }
 
-export type ResultadoCopiaMigracion = { estado: 'hecha'; nombre: string } | { estado: 'no-disponible' };
+export type ResultadoCopiaMigracion =
+  | { estado: 'hecha'; nombre: string }
+  | { estado: 'reutilizada'; nombre: string }
+  | { estado: 'no-disponible' };
 
-export async function copiaPreviaMigracion(): Promise<ResultadoCopiaMigracion> {
-  if (!autoBackupAvailability().available) {
+export async function copiaPreviaMigracion(now = new Date()): Promise<ResultadoCopiaMigracion> {
+  const av = autoBackupAvailability();
+  if (!av.available) {
     console.warn('[migrations] Sin carpeta o clave de copias: se migra sin copia previa.');
     return { estado: 'no-disponible' };
   }
   try {
     // La base aún tiene el esquema anterior: las tablas que no existan se dan por vacías.
-    const { name } = await runAutoBackup(new Date(), { omitirAusentes: true });
-    console.log(`[migrations] Copia previa hecha: ${name}`);
-    return { estado: 'hecha', nombre: name };
-  } catch {
-    throw new CopiaPreviaMigracionError(lastAutoBackupFailure()?.message);
+    const data = await readBackupData(db, { omitirAusentes: true });
+    const huella = createHmac('sha256', av.key).update(JSON.stringify(data)).digest('hex').slice(0, 16);
+    const [ultima] = await listPreviaBackups(av.dir);
+    if (ultima?.huella === huella) {
+      console.log(`[migrations] La base no ha cambiado desde la copia previa ${ultima.name}: se reutiliza.`);
+      return { estado: 'reutilizada', nombre: ultima.name };
+    }
+    const file = await buildBackup(data, { machineKey: av.key }, now);
+    const nombre = previaName(now, huella);
+    await writePreviaBackup(av.dir, nombre, JSON.stringify(file));
+    await rotatePreviaBackups(av.dir);
+    console.log(`[migrations] Copia previa hecha: ${nombre}`);
+    return { estado: 'hecha', nombre };
+  } catch (err) {
+    console.error('[migrations] copia previa fallida:', (err as NodeJS.ErrnoException).code ?? (err as Error).name);
+    throw new CopiaPreviaMigracionError(failureMessage(err));
   }
 }
