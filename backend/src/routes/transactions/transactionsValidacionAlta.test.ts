@@ -6,9 +6,10 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 
 // Validación del alta manual (#720): fecha entre 2009 y hoy y activo dentro del
 // catálogo; una venta sin saldo se guarda (la avisa el motor, #709).
+const { lookup } = vi.hoisted(() => ({ lookup: vi.fn(() => Promise.resolve(100)) }));
 vi.mock('../../modules/prices/binance', () => ({
   getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
-  lookupHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
+  lookupHistoricalPriceEur: lookup,
   loadAssetMetadata: vi.fn(() => Promise.resolve()),
   prefetchHistoricalPrices: vi.fn(() => Promise.resolve()),
 }));
@@ -54,6 +55,16 @@ describe('routes/transactions: validación del alta manual (#720)', () => {
     expect(await total()).toBe(0);
     const desde = await request(app).post('/api/transactions/manual').send(compra({ timestamp: '2009-01-01T00:00:00.000Z' }));
     expect(desde.status).toBe(200);
+  });
+
+  it('rechaza un día que no existe (2024-02-31, 2023-02-29) y acepta el 2024-02-29', async () => {
+    for (const timestamp of ['2024-02-31T10:00:00.000Z', '2023-02-29T10:00:00Z', '2024-04-31']) {
+      const res = await request(app).post('/api/transactions/manual').send(compra({ timestamp }));
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/ese día no existe/);
+    }
+    const bisiesto = await request(app).post('/api/transactions/manual').send(compra({ timestamp: '2024-02-29T10:00:00.000Z' }));
+    expect(bisiesto.status).toBe(200);
   });
 
   it('rechaza una fecha futura', async () => {
@@ -105,10 +116,14 @@ describe('routes/transactions: validación del alta manual (#720)', () => {
   });
 
   it('la vista previa avisa de lo que el guardado rechaza', async () => {
+    lookup.mockClear();
     const res = await request(app).post('/api/transactions/manual/preview').send(compra({ timestamp: '1999-05-01T00:00:00.000Z' }));
     expect(res.status).toBe(200);
     expect(res.body.warnings.join(' ')).toMatch(/anterior al 1 de enero de 2009/);
     const desconocido = await request(app).post('/api/transactions/manual/preview').send(compra({ asset: 'INVENTADO' }));
     expect(desconocido.body.warnings.join(' ')).toMatch(/no está en el catálogo/);
+    // Con la operación inválida no se consulta el precio externo.
+    expect(desconocido.body.priceEur).toBeNull();
+    expect(lookup).not.toHaveBeenCalled();
   });
 });

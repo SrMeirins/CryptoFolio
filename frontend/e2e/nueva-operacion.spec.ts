@@ -401,6 +401,31 @@ test('vender más de lo que hay avisa junto a la cantidad pero deja guardar', as
   }
 })
 
+test('el rechazo del servidor por una fecha imposible se muestra al guardar (#720)', async ({ page, request }) => {
+  const wallet = await request.post('/api/wallets', { data: { name: 'E2E rechazo fecha', type: 'exchange' } })
+  const walletId = (await wallet.json() as { id: string }).id
+  const mensaje = 'La fecha no puede ser anterior al 1 de enero de 2009'
+  await page.route('**/api/transactions/manual', route => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 400, json: { error: mensaje } }) : route.fallback()))
+  try {
+    await page.goto('/portfolio')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('depósito eur')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Importe en EUR/).fill('123')
+    await elegirWallet(dialog, /^Exchange o plataforma/, 'E2E rechazo fecha')
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    const alerta = dialog.getByRole('alert')
+    await expect(alerta).toContainText('No se ha guardado la operación')
+    await expect(alerta).toContainText(mensaje)
+    await expect(alerta.getByRole('button', { name: 'Reintentar' })).toHaveCount(0)
+  } finally {
+    await request.delete(`/api/wallets/${walletId}`)
+  }
+})
+
 test('si falla el guardado, mensaje propio con «Reintentar»; un depósito de EUR no muestra precio del día', async ({ page, request }) => {
   const wallet = await request.post('/api/wallets', { data: { name: 'E2E error guardado', type: 'exchange' } })
   const walletId = (await wallet.json() as { id: string }).id

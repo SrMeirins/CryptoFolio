@@ -91,7 +91,8 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   // que no registra símbolos desconocidos ni guarda el centinela de «sin precio» (#551).
   const { finalAsset } = resolveFinalAssetAmount(datos.operationType, datos.asset, datos.amount, datos.feeAsset, datos.feeAmount);
   let priceEur: number | null = null;
-  if (finalAsset && !ZERO_COST_OPS.has(datos.operationType)) {
+  // Con la fecha o el activo ya inválidos no se consulta la red (#720).
+  if (!invalida && finalAsset && !ZERO_COST_OPS.has(datos.operationType)) {
     try { const p = await lookupHistoricalPriceEur(finalAsset, date); priceEur = p !== null && p > 0 ? p : null; } catch { /* ignorar */ }
   }
 
