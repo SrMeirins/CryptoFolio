@@ -62,7 +62,6 @@ for (const theme of ['dark', 'light'] as const) {
     let r = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(r.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
     await page.getByRole('button', { name: /^Editar [A-Z0-9]+$/ }).first().click()
-    await page.waitForTimeout(400)
     r = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(r.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

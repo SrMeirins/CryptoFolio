@@ -195,7 +195,9 @@ test('marcas como banderas fuera de la línea, elegibles en el gráfico y guarda
   let previa = ''
   let iguales = 0
   await expect.poll(async () => {
-    const actual = JSON.stringify(await curva.boundingBox())
+    // Redondeada al píxel: el subpíxel varía entre lecturas aunque la curva ya esté quieta.
+    const caja = await curva.boundingBox()
+    const actual = JSON.stringify(caja && Object.values(caja).map(Math.round))
     iguales = actual === previa ? iguales + 1 : 0
     previa = actual
     return iguales >= 2

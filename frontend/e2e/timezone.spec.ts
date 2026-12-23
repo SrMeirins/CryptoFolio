@@ -79,7 +79,6 @@ test('Ajustes con el selector de zona sin violaciones WCAG 2.2 AA en ambos temas
   for (const theme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
-    await page.waitForTimeout(400)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).include('main').analyze()
     expect(violations.map(v => `${theme}: ${v.id}`)).toEqual([])
   }

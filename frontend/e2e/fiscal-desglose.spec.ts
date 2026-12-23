@@ -56,10 +56,8 @@ for (const theme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     const vista = await abrir(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
-    await page.waitForTimeout(300)
     for (const v of ['Ranking', 'Contribución']) {
       await vista.getByRole('radio', { name: v }).click()
-      await page.waitForTimeout(300)
       const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
       expect(violations.map(x => `${v} ${x.id}: ${x.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
     }

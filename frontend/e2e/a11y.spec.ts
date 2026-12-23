@@ -12,8 +12,8 @@ async function open(page: Page, path: string, theme: 'dark' | 'light') {
   await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
   await page.goto(path)
   await page.waitForLoadState('networkidle').catch(() => { /* el WebSocket puede mantenerla abierta */ })
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
-  await page.waitForTimeout(500)
 }
 
 for (const theme of ['dark', 'light'] as const) {
@@ -23,7 +23,6 @@ for (const theme of ['dark', 'light'] as const) {
       if (path === '/history') {
         // También con la analítica abierta (#351).
         await page.getByRole('button', { name: /Analítica de actividad/ }).click()
-        await page.waitForTimeout(300)
       }
       const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
       expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
@@ -38,7 +37,6 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Ver detalle' }).first().click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('heading', { name: 'Flujo FIFO' })).toBeVisible()
-    await page.waitForTimeout(300)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).include('[role="dialog"]').analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

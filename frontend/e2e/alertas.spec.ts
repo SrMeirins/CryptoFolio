@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { axeEstable } from './axe'
+import { sinPreciosEnVivo } from './sinPreciosEnVivo'
 
 // Alertas (#519): validación de la API, crear una alerta desde el detalle del
 // activo y verla disparada en la campana, la gestión en Ajustes y axe. Las
@@ -29,6 +30,7 @@ test('la API valida con esquema: precio positivo y activo existente', async ({ p
 })
 
 test('crear una alerta desde el detalle del activo y verla disparada en la campana', async ({ page }) => {
+  await sinPreciosEnVivo(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const activo = await activoEnCartera(page)
   test.skip(!activo, 'Sin activos en cartera con precio en vivo')
@@ -59,6 +61,7 @@ test('crear una alerta desde el detalle del activo y verla disparada en la campa
 })
 
 test('Ajustes › Alertas: alerta de cartera, pausar y borrar', async ({ page }) => {
+  await sinPreciosEnVivo(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const previa = (await (await page.request.get('/api/v1/alertas')).json() as { alertas: Array<{ tipo: string }> }).alertas.some(a => a.tipo === 'cartera')
   test.skip(previa, 'Ya hay una alerta de cartera configurada: no se toca')
@@ -80,15 +83,18 @@ test('Ajustes › Alertas: alerta de cartera, pausar y borrar', async ({ page })
 })
 
 test('la categoría «Alertas» se puede silenciar en Notificaciones', async ({ page }) => {
+  await sinPreciosEnVivo(page)
   await page.goto('/settings?tab=general')
   await expect(page.getByText('Alertas de precio y de cartera disparadas').first()).toBeVisible()
 })
 
 for (const theme of ['dark', 'light'] as const) {
   test(`Ajustes › Alertas sin violaciones de axe (tema ${theme})`, async ({ page }) => {
+    await sinPreciosEnVivo(page)
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     await page.goto('/settings?tab=alertas')
-    await page.getByTestId('ajustes-alertas').waitFor({ timeout: 15_000 })
+    // En frío (Vite compilando la pestaña) tarda más que una vista ya vista: margen amplio, sin superar el límite de la prueba.
+    await expect(page.getByTestId('ajustes-alertas')).toBeVisible({ timeout: 40_000 })
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     const { violations } = await (await axeEstable(page)).include('[data-testid="ajustes-alertas"]').withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])

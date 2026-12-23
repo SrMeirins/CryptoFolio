@@ -85,7 +85,6 @@ for (const theme of ['dark', 'light'] as const) {
     let res = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(res.violations.map(v => v.id)).toEqual([])
     await editar.click()
-    await page.waitForTimeout(400)
     res = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(res.violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

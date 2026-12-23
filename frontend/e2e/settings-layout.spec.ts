@@ -115,7 +115,6 @@ for (const theme of ['dark', 'light'] as const) {
     for (const tab of ['fiscal', 'datos']) {
       await page.goto(`/settings?tab=${tab}`)
       await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
-      await page.waitForTimeout(500)
       const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
       expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
     }

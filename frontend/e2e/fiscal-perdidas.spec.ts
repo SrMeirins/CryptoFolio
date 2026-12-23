@@ -60,7 +60,6 @@ for (const theme of ['dark', 'light'] as const) {
     await abrir(page)
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     await page.getByRole('button', { name: /^Ver el detalle de \d{4}$/ }).click()
-    await page.waitForTimeout(300)
     const { violations } = await (await axeEstable(page)).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

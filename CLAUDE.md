@@ -16,6 +16,18 @@ saturarla:
   Nunca en bucle.
 - **No solapar en local** `test:e2e` con `build` ni con un `npm run dev` propio.
 
+Los specs que escriben en el backend compartido (operaciones, wallets, importaciones,
+configuración, vistas, alertas, metas) están en `frontend/e2e/escritores.ts`, con el
+criterio escrito allí: `playwright.config.ts` los ejecuta después de los demás y de
+uno en uno, para que `esperarRecalculo` no compita con otro worker. Un spec nuevo
+que escriba así debe añadirse a esa lista (`proyectosE2E.test.ts` detecta lo
+habitual). Matices del encadenado: si falla algún spec de lectura, Playwright no
+ejecuta los escritores (arregla la lectura y vuelve a lanzar, o usa `--no-deps`); y
+al pasar uno o varios ficheros por línea de órdenes (cualquier argumento que acabe
+en `.spec.ts`) no se encadena nada y corren solo esos. Los specs no usan
+`waitForTimeout` ni `setTimeout`: esperan a una condición (lo vigila
+`proyectosE2E.test.ts`).
+
 Los comandos de Playwright se ejecutan desde `frontend/`; contra el backend de
 desarrollo hace falta `BACKEND_PROXY_HOST` (por ejemplo, `127.0.0.1:43001`).
 En un worktree de worker añade además `E2E_PORT=<4200 + N de la issue>`:

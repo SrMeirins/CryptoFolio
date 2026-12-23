@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './base'
+import { vigilarRed } from './espera'
 
 // Preferencias de General (#446): umbral de polvo, privacidad al abrir y
 // página de inicio. Solo lectura: /api/settings/config se intercepta con los
@@ -58,8 +59,10 @@ test('página de inicio: al entrar por la raíz se abre la elegida; un enlace di
 
 test('página de inicio fuera de la lista: se queda en el Dashboard', async ({ page }) => {
   await withConfig(page, { start_page: 'https://ejemplo.invalid' })
+  const red = vigilarRed(page)
   await page.goto('/')
-  await page.waitForTimeout(1500)
+  // Ventana de observación: con la configuración leída, una redirección saldría en ella.
+  await red.observar(1_500)
   await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/)
 })
 

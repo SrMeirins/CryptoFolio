@@ -151,7 +151,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.goto('/settings?tab=datos')
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     await card(page).getByLabel('Elegir copia').setInputFiles({ name: 'copia.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SEALED)) })
-    await page.waitForTimeout(800)
+    await expect(card(page).getByRole('form', { name: 'Copia elegida' })).toContainText('copia.json')
     const { violations } = await (await axeEstable(page)).include('section[aria-label="Copias de seguridad"]').withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
   })

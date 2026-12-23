@@ -78,7 +78,6 @@ for (const theme of ['dark', 'light'] as const) {
     if (await anterior.isEnabled()) await anterior.click()
     await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme)
     await page.mouse.move(0, 0)
-    await page.waitForTimeout(300)
     const sel = await heroe.evaluate(el => { const p = el.closest('[class*="overflow-hidden"]')!; p.setAttribute('data-panel-fiscal', ''); return '[data-panel-fiscal]' })
     const { violations } = await (await axeEstable(page)).include(sel).withTags(WCAG).analyze()
     expect(violations.map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).slice(0, 3).join(' | ')}`)).toEqual([])
