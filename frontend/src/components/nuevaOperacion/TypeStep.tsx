@@ -17,9 +17,9 @@ const ESTILO_GRUPO: Record<GrupoTipo, { icono: LucideIcon; tono: string }> = {
 const SIN_SIGLAS: Record<string, string> = {
   'G/P Patrimonial': 'Ganancia o pérdida patrimonial',
   'Rendimiento Cap. Mob.': 'Rendimiento del capital mobiliario',
+  'Base general': 'Base general: ganancia no derivada de transmisión',
   'Gasto Deducible': 'Gasto deducible',
   'Pérdida Patrimonial': 'Pérdida patrimonial',
-  'Actividad Económica': 'Actividad económica',
 }
 /** Tipos que no se ofrecen para una operación nueva, solo al catalogar una de un CSV. */
 const SOLO_AL_CATALOGAR = new Set(['IGNORED'])
