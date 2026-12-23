@@ -6,6 +6,7 @@ import { portfolioApi } from '../api/portfolio'
 import { FISCAL_STALE_TIME } from './fiscal/constants'
 import { fiscalYearQueries, prefetchOrder } from './fiscal/fiscalYearQueries'
 import { baseTramosCompensada } from '../utils/tramosIrpf'
+import { recuentosEjercicio } from '../utils/recuentosFiscal'
 import { adjacentYear, cuotaAhorro, FISCAL_VISTAS, localMonthDay, parseVista, yearComparison, type FiscalVista } from '../utils/fiscalHeader'
 import { useTramos } from '../hooks/useTramos'
 import { ComparativaAnual } from './fiscal/charts/ComparativaAnual'
@@ -305,7 +306,7 @@ export function Fiscal() {
   })
   const datoVivo: Record<FiscalVista, string | undefined> = {
     resumen: summary ? `Neto ${formatEur(summary.netoPatrimonial)}` : undefined,
-    operaciones: events ? `${formatNumber(events.fiscalEvents.length, 0)} ${events.fiscalEvents.length === 1 ? 'operación' : 'operaciones'}` : undefined,
+    operaciones: summary ? `${formatNumber(summary.numOperacionesPatrimoniales, 0)} ${summary.numOperacionesPatrimoniales === 1 ? 'operación' : 'operaciones'}` : undefined,
     modelo721: estado721 ? MODELO721_LABELS[estado721] : undefined,
     planificar: carryforward ? `${formatEur(carryforward.pendienteTotal)} de pérdidas pendientes` : undefined,
   }
@@ -331,8 +332,10 @@ export function Fiscal() {
         onSelect: () => openOperaciones({ avisos: '1' }), destination: 'Operaciones' }] : []),
       { key: 'rendimientos', label: 'Rendimientos', value: summary.totalRendimientos, format: formatEur,
         onSelect: () => openOperaciones({ seccion: 'rendimientos' }), destination: 'Operaciones' },
-      { key: 'ops', label: 'Operaciones', value: summary.numOperacionesPatrimoniales + summary.numRendimientos, format: v => formatNumber(v, 0),
-        onSelect: () => openOperaciones({}), destination: 'Operaciones' },
+      // Tres cifras con rótulo propio (#718): operaciones (transacción y activo), lotes y cobros no se suman.
+      ...recuentosEjercicio(summary).map(r => ({ key: r.key, label: r.label, value: r.value, format: (v: number) => formatNumber(v, 0),
+        ...(r.key === 'ops' && { onSelect: () => openOperaciones({}), destination: 'Operaciones' }),
+        ...(r.key === 'cobros' && { onSelect: () => openOperaciones({ seccion: 'rendimientos' }), destination: 'Operaciones' }) })),
     ] : [],
     operaciones: ov ? [
       { key: 'ganancias', label: 'Ganancias', value: ov.totalGanancias, format: formatEur, tone: tono(ov.totalGanancias) },
@@ -381,6 +384,7 @@ export function Fiscal() {
             <BotonExportar year={activeYear} />
           </>}
           stats={cifras[vista]}
+          statsColumnas={cifras[vista].length > 4 ? 3 : undefined}
           footer={
             <Link to={historyYearLink(activeYear)} className="text-brand-ink hover:underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
               Ver las operaciones de {activeYear} en Historial

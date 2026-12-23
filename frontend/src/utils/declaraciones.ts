@@ -7,6 +7,7 @@ export const CAMPO_LABEL: Record<string, string> = {
   neto: 'Neto',
   rendimientos: 'Rendimientos',
   operaciones: 'Operaciones',
+  numRendimientos: 'Cobros de rendimientos',
   base: 'Base del ahorro',
   cuota: 'Cuota IRPF',
 }

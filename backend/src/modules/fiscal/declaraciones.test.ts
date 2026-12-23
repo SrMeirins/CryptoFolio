@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compararCifras, type CifrasRenta } from './declaraciones';
 
 // Ejercicios declarados (#311). Datos sintéticos.
-const base: CifrasRenta = { ganancias: 100, perdidas: -40, neto: 60, rendimientos: 5, operaciones: 12, base: 65, cuota: 12.35 };
+const base: CifrasRenta = { ganancias: 100, perdidas: -40, neto: 60, rendimientos: 5, operaciones: 12, numRendimientos: 2, base: 65, cuota: 12.35 };
 
 describe('compararCifras', () => {
   it('sin cambios por debajo del céntimo', () => {
@@ -17,5 +17,17 @@ describe('compararCifras', () => {
   });
   it('una cifra que faltaba cuenta como 0', () => {
     expect(compararCifras({ ...base, cuota: undefined }, base)).toEqual([{ campo: 'cuota', declarado: 0, actual: 12.35 }]);
+  });
+});
+
+describe('compararCifras con recuentos (#718)', () => {
+  it('una declaración anterior, sin cobros de rendimientos, no compara el recuento de operaciones', () => {
+    const antigua: Partial<CifrasRenta> = { ...base };
+    delete antigua.numRendimientos;
+    expect(compararCifras({ ...antigua, operaciones: 99 }, base)).toEqual([]);
+  });
+
+  it('una nueva compara operaciones y cobros por separado', () => {
+    expect(compararCifras(base, { ...base, numRendimientos: 3 })).toEqual([{ campo: 'numRendimientos', declarado: 2, actual: 3 }]);
   });
 });

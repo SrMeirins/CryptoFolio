@@ -150,10 +150,13 @@ export interface ResumenExport {
   compensado: number;
   baseAhorro: number;
   cuota: number;
-  /** Filas de operaciones, computables y no computables. */
+  /** Operaciones (#718): una transacción y un activo, computables y no computables. */
   operaciones: number;
-  /** De ellas, las no computables (#708). */
+  /** Lotes FIFO consumidos por esas operaciones (#718). */
+  lotes: number;
+  /** Filas de operaciones no computables (#708). */
   operacionesNoComputables: number;
+  /** Cobros de rendimientos (#718). */
   rendimientos: number;
 }
 
@@ -273,9 +276,15 @@ export function construirExport(e: {
   // Ganancias y pérdidas por lote consumido, como el resumen y el desglose de
   // la pantalla: una venta con lotes en ganancia y en pérdida suma a los dos.
   const porActivo = new Map<string, ActivoExport>();
+  // Una operación es una transacción y un activo (#718): la parte computable y
+  // la no computable de una misma donación cuentan como una.
+  const operacionesDe = new Map<string, Set<string>>();
+  for (const ev of e.eventos) {
+    if (!operacionesDe.has(ev.activoTransmitido)) operacionesDe.set(ev.activoTransmitido, new Set());
+    operacionesDe.get(ev.activoTransmitido)!.add(ev.txId);
+  }
   for (const o of todas) {
-    const a = porActivo.get(o.activo) ?? { activo: o.activo, operaciones: 0, ganancias: 0, perdidas: 0, neto: 0, noComputable: 0 };
-    a.operaciones += 1;
+    const a = porActivo.get(o.activo) ?? { activo: o.activo, operaciones: operacionesDe.get(o.activo)?.size ?? 0, ganancias: 0, perdidas: 0, neto: 0, noComputable: 0 };
     porActivo.set(o.activo, a);
   }
   for (const l of e.eventos) {
@@ -319,7 +328,8 @@ export function construirExport(e: {
     compensado: suma(aplicadas.map(c => c.aplicadaEnEjercicio)),
     baseAhorro: redondearEur(base),
     cuota: redondearEur(calcularIrpfAhorro(base, e.tipos)),
-    operaciones: todas.length,
+    operaciones: [...operacionesDe.values()].reduce((s, t) => s + t.size, 0),
+    lotes: e.eventos.length,
     operacionesNoComputables: operacionesNoComputables.length,
     rendimientos: rendimientos.length,
   };

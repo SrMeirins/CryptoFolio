@@ -67,7 +67,9 @@ export interface FilaDiferencia { campo: string; concepto: string; declarado: nu
  */
 export function tablaDiferencias(m: Pick<Declaracion, 'cifras' | 'cambios'>): FilaDiferencia[] {
   const cambios = new Map((m.cambios ?? []).map(c => [c.campo, c]))
-  return Object.keys(CAMPO_LABEL).filter(campo => campo in m.cifras).map(campo => {
+  // Una marca anterior a #718 no guarda `numRendimientos`: su «operaciones» sumaba lotes y cobros, no es comparable.
+  const antigua = !('numRendimientos' in m.cifras)
+  return Object.keys(CAMPO_LABEL).filter(campo => campo in m.cifras && !(antigua && campo === 'operaciones')).map(campo => {
     const declarado = Number(m.cifras[campo])
     const c = cambios.get(campo)
     const actual = c ? c.actual : declarado

@@ -21,9 +21,14 @@ export async function cifrasRenta(year: number): Promise<CifrasRenta> {
   const gp = (await db.query(`
     SELECT COALESCE(SUM(CASE WHEN gain_loss_eur > 0 THEN gain_loss_eur ELSE 0 END), 0) AS ganancias,
            COALESCE(SUM(CASE WHEN gain_loss_eur < 0 THEN gain_loss_eur ELSE 0 END), 0) AS perdidas,
-           COALESCE(SUM(gain_loss_eur), 0) AS neto, COUNT(*) AS operaciones
+           COALESCE(SUM(gain_loss_eur), 0) AS neto
     FROM fifo_lot_consumptions
     WHERE EXTRACT(YEAR FROM consumed_at AT TIME ZONE $2) = $1 AND fiscal_event_type IN ('GAIN', 'LOSS')`, [year, tz])).rows[0];
+  // Una operación es una transacción y un activo, con las no computables (#718): el número de la tarjeta de Fiscal.
+  const ops = (await db.query(`
+    SELECT COUNT(DISTINCT (flc.consuming_transaction_id, fl.asset)) AS n
+    FROM fifo_lot_consumptions flc JOIN fifo_lots fl ON fl.id = flc.lot_id
+    WHERE EXTRACT(YEAR FROM flc.consumed_at AT TIME ZONE $2) = $1 AND flc.fiscal_event_type IN ('GAIN', 'LOSS', 'NO_COMPUTABLE')`, [year, tz])).rows[0];
   const rend = (await db.query(`
     SELECT COALESCE(SUM(amount_net * price_per_unit) FILTER (WHERE price_per_unit IS NOT NULL), 0) AS total, COUNT(*) AS n
     FROM transactions
@@ -39,7 +44,8 @@ export async function cifrasRenta(year: number): Promise<CifrasRenta> {
     perdidas: redondearEur(parseFloat(gp.perdidas)),
     neto: redondearEur(neto),
     rendimientos: redondearEur(rendimientos),
-    operaciones: parseInt(gp.operaciones, 10) + parseInt(rend.n, 10),
+    operaciones: parseInt(ops.n, 10),
+    numRendimientos: parseInt(rend.n, 10),
     base: redondearEur(base),
     cuota: calcularIrpfAhorro(base, tipos),
   };

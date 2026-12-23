@@ -11,7 +11,7 @@ describe('umbralSiguiente721', () => {
     expect(umbralSiguiente721(50_000, { valor: 10_000 })).toBe(50_000)
   })
   it('etiqueta para cada cifra de la Renta', () => {
-    expect(Object.keys(CAMPO_LABEL)).toEqual(['ganancias', 'perdidas', 'neto', 'rendimientos', 'operaciones', 'base', 'cuota'])
+    expect(Object.keys(CAMPO_LABEL)).toEqual(['ganancias', 'perdidas', 'neto', 'rendimientos', 'operaciones', 'numRendimientos', 'base', 'cuota'])
   })
 })
 
