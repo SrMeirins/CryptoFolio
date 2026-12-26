@@ -6,6 +6,12 @@ Los workflows están en `.github/workflows/`. Reglas que vigila `scripts/ci/work
 - Toda acción externa va fijada por SHA de 40 caracteres, con la versión exacta en un comentario (`# v7.0.1`). Las imágenes de contenedor van fijadas por `@sha256`.
 - Cada workflow no reutilizable declara `permissions:`; `contents: write` solo en los jobs de `release.yml` que tocan el Release (`create-draft`, `build` y `publish`).
 
+## Release
+
+Antes de crear el borrador, `release.yml` ejecuta lint, los tests de backend y electron, y comprueba que el commit del tag es ancestro de `origin/main` (job `verify-tag`): un tag sobre una rama sin fusionar falla sin empaquetar. `GH_TOKEN` solo está definido en los pasos de empaquetado y publicación, nunca en los de instalación. El job `publish` genera `SHA256SUMS` sobre los ficheros del borrador, lo valida con `sha256sum -c` y lo sube a la release. Para verificar una descarga: `sha256sum -c SHA256SUMS --ignore-missing`.
+
+`electron/.npmrc` fija `legacy-peer-deps=true`, así que CI y release usan el mismo `npm ci` sin banderas.
+
 ## Actualizar una acción fijada por SHA
 
 Dependabot (`github-actions`, solo avisos de seguridad) abre la PR cuando hay un aviso. Para subir una versión a mano:

@@ -82,3 +82,42 @@ test('ci.yml: job lint-md con npm run lint:md dentro, y sin smoke-console', () =
   assert.ok(job.lineas.some(l => /npm run lint:md/.test(l)), 'lint-md no ejecuta npm run lint:md')
   assert.doesNotMatch(ci, /smoke-console/)
 })
+
+// Release endurecida (#743)
+test('electron/.npmrc fija legacy-peer-deps y ningún workflow repite la bandera', () => {
+  assert.match(readFileSync('electron/.npmrc', 'utf8'), /^legacy-peer-deps=true$/m)
+  for (const f of ficheros) {
+    assert.doesNotMatch(readFileSync(join(dir, f), 'utf8'), /--legacy-peer-deps/, `${f}: la bandera va en electron/.npmrc`)
+  }
+})
+
+test('release.yml: tests, tag en main y create-draft depende de todos', () => {
+  const t = readFileSync(join(dir, 'release.yml'), 'utf8')
+  const jobs = jobsDe(t)
+  const nombres = jobs.map(j => j.nombre)
+  for (const n of ['verify-tag', 'test-backend', 'test-electron']) assert.ok(nombres.includes(n), `falta ${n}`)
+  const draft = jobs.find(j => j.nombre === 'create-draft').lineas.join('\n')
+  assert.match(draft, /needs: \[lint, verify-tag, test-backend, test-electron\]/)
+  assert.match(t, /merge-base --is-ancestor "\$GITHUB_SHA" origin\/main/)
+  assert.match(t, /fetch-depth: 0/)
+})
+
+test('GH_TOKEN solo en pasos de empaquetado o de publicación, nunca en la instalación', () => {
+  for (const f of ['release.yml', '_build.yml']) {
+    const lineas = readFileSync(join(dir, f), 'utf8').split('\n')
+    lineas.forEach((l, i) => {
+      if (!/GH_TOKEN:/.test(l)) return
+      const ini = lineas.slice(0, i).map((x, k) => [x, k]).reverse().find(([x]) => /^ {6}- name:/.test(x))
+      assert.ok(ini, `${f}:${i + 1} fuera de un paso`)
+      assert.doesNotMatch(ini[0], /Install|Setup|Checkout/i, `${f}:${i + 1} GH_TOKEN en ${ini[0].trim()}`)
+      assert.ok(!/^ {4}env:/.test(lineas.slice(0, i).reverse().find(x => /^ {4}\S/.test(x)) ?? ''), `${f}: GH_TOKEN a nivel de job`)
+    })
+  }
+})
+
+test('release.yml: SHA256SUMS se valida con sha256sum -c y se sube', () => {
+  const t = readFileSync(join(dir, 'release.yml'), 'utf8')
+  assert.match(t, /sha256sum -c SHA256SUMS/)
+  assert.match(t, /gh release upload .*SHA256SUMS/)
+  assert.ok(t.indexOf('sha256sum -c') < t.indexOf('--draft=false'), 'las sumas van antes de publicar')
+})

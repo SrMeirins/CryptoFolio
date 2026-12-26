@@ -61,12 +61,11 @@ jobs:
 
       - name: Install, lint, typecheck
         working-directory: electron
-        # --legacy-peer-deps: bug conocido del resolver de npm con este árbol
-        # de dependencias (electron-builder + vitest) — sin él, "npm ci"
-        # falla con "Missing: ... from lock file" pese a que el lockfile es
-        # correcto (reproducido también en local, no es un problema del CI).
+        # electron/.npmrc fija legacy-peer-deps (#743): bug conocido del
+        # resolver de npm con este árbol (electron-builder + vitest). Es el
+        # mismo npm ci que usa la release.
         run: |
-          npm ci --legacy-peer-deps
+          npm ci
           npm run lint
           npm run typecheck
           npm run typecheck:test
@@ -313,7 +312,7 @@ jobs:
 
       - name: Install
         working-directory: electron
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
       - name: Test
         working-directory: electron
