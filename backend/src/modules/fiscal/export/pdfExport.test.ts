@@ -67,6 +67,17 @@ describe('pdfExport', () => {
     expect(doc.widthOfString('Pago de comisión')).toBeLessThanOrEqual(anchoCelda(COLS_OPERACIONES, tipo));
   });
 
+  it('ningún texto de la tabla se corta con puntos suspensivos: «Moneda de curso legal» sale entero (#859)', async () => {
+    const largo = { ...ev(0), contrapartidaDescripcion: 'Moneda de curso legal', wallet: 'Cartera principal de largo plazo' };
+    const d = construirExport({ year: 2025, eventos: [largo], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const [pagina] = textoPaginas(await pdfBuffer(d, ['operaciones'], '13/11/2026'));
+    // Al partirse en líneas, el texto sale en trozos: se compara sin espacios.
+    const plano = pagina.replace(/\s+/g, '');
+    expect(plano).toContain('Monedadecursolegal');
+    expect(plano).toContain('Carteraprincipaldelargoplazo');
+    expect(pagina).not.toMatch(/…|\x85|\.\.\./);
+  });
+
   it('sin pagos de comisión no hay nota', () => {
     const d = construirExport({ year: 2025, eventos: [ev(0)], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
     expect(notaPagoComision(d)).toBeNull();

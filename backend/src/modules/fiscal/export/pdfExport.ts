@@ -106,16 +106,19 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
       cols.forEach((c, i) => { doc.text(c.titulo, x + 3, y + 4, { width: anchos[i] - 6, height: ROW - 5, align: c.alin ?? 'left', lineBreak: false, ellipsis: true }); x += anchos[i]; });
       y += ROW + 2;
     };
+    // Una celda que no cabe en su ancho se parte en varias líneas y la fila crece: nunca se corta con «…» (#859).
     const fila = (celdas: Celda[], fondo?: string, negrita = false) => {
-      if (y + ROW > BOTTOM) { nuevaPagina(); cabecera(); }
-      if (fondo) doc.rect(M, y, W, ROW).fill(fondo);
+      const fuente = (c: Celda) => (c.negrita || negrita ? 'Helvetica-Bold' : 'Helvetica');
+      const alto = Math.max(ROW, ...celdas.map((c, i) => doc.font(fuente(c)).fontSize(7.5).heightOfString(c.texto, { width: anchos[i] - 6 }) + 7));
+      if (y + alto > BOTTOM) { nuevaPagina(); cabecera(); }
+      if (fondo) doc.rect(M, y, W, alto).fill(fondo);
       let x = M;
       celdas.forEach((c, i) => {
-        doc.font(c.negrita || negrita ? 'Helvetica-Bold' : 'Helvetica').fontSize(7.5).fillColor(c.color ?? C_TEXT)
-          .text(c.texto, x + 3, y + 4, { width: anchos[i] - 6, height: ROW - 5, align: cols[i].alin ?? 'left', lineBreak: false, ellipsis: true });
+        doc.font(fuente(c)).fontSize(7.5).fillColor(c.color ?? C_TEXT)
+          .text(c.texto, x + 3, y + 4, { width: anchos[i] - 6, align: cols[i].alin ?? 'left' });
         x += anchos[i];
       });
-      y += ROW;
+      y += alto;
     };
     espacio(ROW * 3);
     cabecera();
