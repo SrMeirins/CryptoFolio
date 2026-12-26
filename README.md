@@ -443,9 +443,9 @@ make demo-datos
 make demo-down
 ```
 
-### Prueba de humo del navegador
+### Suite e2e del navegador
 
-El CI abre cada vista con datos sintéticos y falla ante cualquier error o aviso en la consola del navegador (`frontend/e2e/`). Para lanzarla en local, con un backend en marcha sobre una base cargada con `frontend/e2e/seed.sql`:
+El CI (job `e2e`) ejecuta la suite de Playwright con datos sintéticos (`frontend/e2e/`); entre sus specs, abre cada vista y falla ante cualquier error o aviso en la consola del navegador. Para lanzarla en local, con un backend en marcha sobre una base cargada con `frontend/e2e/seed.sql`:
 
 ```bash
 cd frontend

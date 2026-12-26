@@ -8,6 +8,7 @@ import { join } from 'node:path'
 const dir = '.github/workflows'
 const ficheros = readdirSync(dir).filter(f => f.endsWith('.yml'))
 
+// Los reutilizables (_*.yml) también pasan por estos bucles.
 // Jobs de nivel 2 bajo `jobs:`, con sus líneas.
 export function jobsDe(texto) {
   const lineas = texto.split('\n')
@@ -30,7 +31,9 @@ test('todo job con runner propio tiene timeout-minutes', () => {
     for (const j of jobsDe(readFileSync(join(dir, f), 'utf8'))) {
       const llamaAOtro = j.lineas.some(l => /^ {4}uses:/.test(l))
       if (llamaAOtro) continue // un job que invoca un workflow reutilizable no admite timeout-minutes
-      assert.ok(j.lineas.some(l => /^ {4}timeout-minutes: \d+\s*$/.test(l)), `${f}: el job ${j.nombre} no tiene timeout-minutes`)
+      const t = j.lineas.map(l => l.match(/^ {4}timeout-minutes: (\d+)\s*$/)).find(Boolean)
+      assert.ok(t, `${f}: el job ${j.nombre} no tiene timeout-minutes`)
+      assert.ok(Number(t[1]) >= 1 && Number(t[1]) <= 60, `${f}: ${j.nombre} fuera de 1-60 min`)
     }
   }
 })
@@ -41,14 +44,34 @@ test('ningún uses: externo sin SHA de 40 caracteres', () => {
       const m = l.match(/^\s*(?:-\s+)?uses:\s*(\S+)/)
       if (!m || m[1].startsWith('./')) continue
       assert.match(m[1], /@[0-9a-f]{40}$/, `${f}: ${m[1]} sin SHA`)
-      assert.match(l, /# v?\d/, `${f}: ${m[1]} sin comentario de versión`)
+      assert.match(l, /# v\d+\.\d+\.\d+\s*$/, `${f}: ${m[1]} sin comentario de versión exacta`)
     }
   }
 })
 
-test('ci.yml: job lint-md y sin smoke-console', () => {
+test('las imágenes de contenedor y de servicio van con @sha256', () => {
+  for (const f of ficheros) {
+    for (const l of readFileSync(join(dir, f), 'utf8').split('\n')) {
+      const m = l.match(/^\s*image:\s*(\S+)/)
+      if (m) assert.match(m[1], /@sha256:[0-9a-f]{64}$/, `${f}: ${m[1]} sin digest`)
+    }
+  }
+})
+
+test('los workflows no reutilizables declaran permissions y solo release escribe donde toca', () => {
+  for (const f of ficheros) {
+    const t = readFileSync(join(dir, f), 'utf8')
+    if (!f.startsWith('_')) assert.match(t, /^permissions:\n {2}contents: read$/m, `${f}: sin permissions: contents: read a nivel de workflow`)
+    const escriben = jobsDe(t).filter(j => j.lineas.some(l => /^ {6}contents: write\s*$/.test(l))).map(j => j.nombre)
+    assert.doesNotMatch(t.split('\njobs:')[0].replace(/#.*/g, ''), /contents: write/, `${f}: contents: write a nivel de workflow`)
+    assert.deepEqual(escriben, f === 'release.yml' ? ['create-draft', 'build', 'publish'] : [], `${f}: jobs con contents: write`)
+  }
+})
+
+test('ci.yml: job lint-md con npm run lint:md dentro, y sin smoke-console', () => {
   const ci = readFileSync(join(dir, 'ci.yml'), 'utf8')
-  assert.match(ci, /^ {2}lint-md:/m)
-  assert.match(ci, /npm run lint:md/)
+  const job = jobsDe(ci).find(j => j.nombre === 'lint-md')
+  assert.ok(job, 'falta el job lint-md')
+  assert.ok(job.lineas.some(l => /npm run lint:md/.test(l)), 'lint-md no ejecuta npm run lint:md')
   assert.doesNotMatch(ci, /smoke-console/)
 })
