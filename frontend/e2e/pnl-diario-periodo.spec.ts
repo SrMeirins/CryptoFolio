@@ -51,6 +51,9 @@ test('pulsar una barra abre ese día en el calendario', async ({ page }) => {
   const barras = page.getByTestId('barras-pnl-periodo')
   const rects = barras.locator('.recharts-bar-rectangle')
   test.skip(await rects.count() === 0, 'Sin barras en el periodo')
+  // La barra de un día en pérdidas cuelga bajo el eje y su centro puede quedar
+  // fuera de la ventana: sin desplazarla, el clic no llega a ninguna barra.
+  await rects.first().scrollIntoViewIfNeeded()
   const box = (await rects.first().boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + Math.max(1, box.height / 2))
   await expect(page.getByRole('region', { name: /^Detalle del / })).toBeVisible()
