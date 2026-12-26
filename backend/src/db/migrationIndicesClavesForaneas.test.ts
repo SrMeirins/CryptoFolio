@@ -3,6 +3,10 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import { Client, Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../test/setup-test-db';
+import {
+  SQL_BORRAR_CONSUMOS_IMPORTACION, SQL_BORRAR_LOTES_IMPORTACION, SQL_BORRAR_OPERACIONES_IMPORTACION,
+} from '../routes/imports/borradoImportacionSql';
+import { SQL_LOTES_POR_DEFICIT } from '../modules/pnl/capitalFlowsSql';
 
 // Migración 041 (#736, RENDIMIENTO-06): índices de fifo_lots.open_transaction_id
 // y transactions.linked_tx_id. Solo índices, no cambia datos. Volumen
@@ -37,14 +41,19 @@ const plan = async (sql: string, params: unknown[]) => (await pool.query(`EXPLAI
 // no las muestre. Se revierte: los datos quedan igual para el siguiente test.
 // Conexión nueva y no del pool: pg_stat_xact_* suma también los contadores aún
 // no volcados de consultas anteriores de la misma sesión.
+// Depende de track_counts (activo por defecto en Postgres) y del ANALYZE tras
+// cargar los datos y tras crear o quitar los índices: sin estadísticas, el
+// planificador no sabe que fifo_lots es grande y el recuento no discrimina.
+// Se mantiene porque es la única forma de ver las comprobaciones de claves
+// foráneas, que son la causa del coste cuadrático.
 const recorridosAlDeshacer = async () => {
   const client = new Client({ connectionString: testDb.connectionString });
   await client.connect();
   try {
     await client.query('BEGIN');
-    await client.query(
-      'DELETE FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])', [idsImportadas]);
-    await client.query('DELETE FROM transactions WHERE import_id = $1', [importId]);
+    await client.query(SQL_BORRAR_CONSUMOS_IMPORTACION, [idsImportadas]);
+    await client.query(SQL_BORRAR_LOTES_IMPORTACION, [idsImportadas]);
+    await client.query(SQL_BORRAR_OPERACIONES_IMPORTACION, [importId]);
     const r = await client.query(
       `SELECT relname, seq_scan::int AS n FROM pg_stat_xact_user_tables
        WHERE relname IN ('fifo_lots', 'transactions') ORDER BY relname`);
@@ -104,7 +113,7 @@ describe('migración 041_indices_claves_foraneas', () => {
     const n = await recorridosAlDeshacer();
     expect(n.fifo_lots).toBeGreaterThan(0);
     expect(n.transactions).toBeGreaterThan(0);
-  });
+  }, 30000); // sin índices el borrado tarda más de un segundo en reposo
 
   it('crea los índices, es idempotente y no cambia los datos', async () => {
     const antes = await recuento();
@@ -122,13 +131,10 @@ describe('migración 041_indices_claves_foraneas', () => {
 
   it('el borrado de lotes de la importación y capitalFlows usan idx_fifo_lots_open_tx', async () => {
     // importsCrud.ts: lotes de las operaciones de la importación.
-    expect(await plan('DELETE FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])', [idsImportadas]))
-      .toContain('idx_fifo_lots_open_tx');
+    expect(await plan(SQL_BORRAR_LOTES_IMPORTACION, [idsImportadas])).toContain('idx_fifo_lots_open_tx');
+    expect(await plan(SQL_BORRAR_CONSUMOS_IMPORTACION, [idsImportadas])).toContain('idx_fifo_lots_open_tx');
     // capitalFlows.ts: lotes por déficit de los depósitos emparejados.
-    const flujos = await plan(
-      `SELECT open_transaction_id AS id, SUM(quantity_original)::float AS q
-       FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[]) GROUP BY open_transaction_id`,
-      [idsImportadas.slice(0, 5)]);
+    const flujos = await plan(SQL_LOTES_POR_DEFICIT, [idsImportadas.slice(0, 5)]);
     expect(flujos).toContain('idx_fifo_lots_open_tx');
     expect(flujos).not.toContain('Seq Scan on fifo_lots');
   });
