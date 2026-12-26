@@ -7,13 +7,14 @@ jobs:
   lint-and-typecheck:
     name: Lint & typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
@@ -25,7 +26,7 @@ jobs:
       # imports en Windows y macOS (versión 1.0): se detecta antes de compilar.
       - name: Rutas sin colisiones de mayúsculas y scripts del repositorio
         run: |
-          node --test scripts/check-case-collisions.test.mjs scripts/demo/cartera.test.mjs scripts/ci/build-sin-origen-fijo.test.mjs scripts/changelog/juntar.test.mjs scripts/dev-env.test.mjs scripts/makefile-dev.test.mjs scripts/ci/mac-postgres.test.mjs
+          node --test scripts/check-case-collisions.test.mjs scripts/demo/cartera.test.mjs scripts/ci/build-sin-origen-fijo.test.mjs scripts/changelog/juntar.test.mjs scripts/dev-env.test.mjs scripts/makefile-dev.test.mjs scripts/ci/mac-postgres.test.mjs scripts/ci/workflows.test.mjs
           node scripts/check-case-collisions.mjs
 
       # typecheck:test (#741) comprueba también los tests (backend) y los specs

@@ -1,4 +1,4 @@
--- Datos sintéticos para la prueba de humo de consola (#201). Nada real: un
+-- Datos sintéticos para la suite e2e (#201). Nada real: un
 -- depósito, compras de dos activos (BTC en dos lotes), una venta que consume
 -- ambos lotes (varios eventos fiscales de la misma operación) y una recompensa.
 WITH w AS (SELECT id FROM wallets WHERE name = 'Binance Spot')

@@ -86,7 +86,7 @@ xl/
 # ── Electron instaladores / output del packaging ───────────────────────────
 releases/
 
-# Resultados de Playwright (prueba de humo de consola, #201)
+# Resultados de Playwright (suite e2e, #201)
 frontend/test-results/
 test-results/
 frontend/playwright-report/
