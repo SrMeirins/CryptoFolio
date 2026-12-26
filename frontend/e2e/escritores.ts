@@ -24,6 +24,7 @@ export const ESCRITORES = [
   'history-views',
   'import-bitvavo-ventas',
   'import-catalogar-desconocidas',
+  'import-deposito-externo',
   'metas',
   'nueva-operacion',
   'recalculo-escrituras',

@@ -73,10 +73,11 @@ export async function collectNotifications(): Promise<SystemNotification[]> {
     });
   }
 
-  // 3. Depósitos de cripto externo sin coste de adquisición — bloquean el FIFO
+  // 3. Depósitos de cripto externo sin coste de adquisición (marca deposito_externo, #721):
+  // bloquean la siguiente importación hasta revisarlos. El motor FIFO no lee la marca.
   const cryptoDepositRes = await db.query(
     `SELECT COUNT(*) AS cnt FROM transactions
-     WHERE notes LIKE '%Depósito de cripto externo%'
+     WHERE deposito_externo AND operation_type = 'DEPOSIT_CRYPTO'
        AND price_per_unit IS NULL`
   );
   const cryptoDepositCount = parseInt(cryptoDepositRes.rows[0].cnt);

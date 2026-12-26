@@ -140,11 +140,13 @@ async function mergeByIdOrName(client: PoolClient, table: 'networks' | 'wallets'
 // Primera versión de datos con las retiradas manuales sin destino ya marcadas como
 // pendientes (migración 033, #680).
 const SCHEMA_RETIRADAS_PENDIENTES = 33;
+// Primera versión con la marca de depósito de cripto externo (migración 040, #721).
+const SCHEMA_DEPOSITO_EXTERNO = 40;
 
 /**
  * Sustituye los datos por los de la copia, dentro de la transacción de `client`.
- * `schema`: la versión de datos de la copia; si es anterior a la 033, se aplica
- * tras restaurar la misma marca que la migración (#680).
+ * `schema`: la versión de datos de la copia; si es anterior a la 033 o a la 040,
+ * se aplica tras restaurar la misma marca que esas migraciones (#680, #721).
  */
 export async function replaceData(client: PoolClient, partial: Partial<BackupData>, schema: number = BACKUP_SCHEMA): Promise<void> {
   // Una copia previa de una versión anterior puede no tener las tablas nuevas.
@@ -198,6 +200,12 @@ export async function replaceData(client: PoolClient, partial: Partial<BackupDat
       `UPDATE transactions SET destination_pending = TRUE, updated_at = NOW()
        WHERE operation_type = 'WITHDRAW' AND manually_added = TRUE
          AND destination_wallet_id IS NULL AND destination_pending = FALSE`);
+  }
+  if (schema < SCHEMA_DEPOSITO_EXTERNO) {
+    await client.query(
+      `UPDATE transactions SET deposito_externo = TRUE
+       WHERE NOT manually_added AND NOT deposito_externo
+         AND COALESCE(original_import->>'operation_type', operation_type::text) = 'DEPOSIT_CRYPTO'`);
   }
 }
 
