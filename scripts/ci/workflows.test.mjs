@@ -58,13 +58,20 @@ test('las imágenes de contenedor y de servicio van con @sha256', () => {
   }
 })
 
-test('los workflows no reutilizables declaran permissions y solo release escribe donde toca', () => {
+test('permissions: lectura por defecto y escritura solo en los jobs permitidos de release.yml', () => {
+  const escribe = l => /(:\s*write\s*$|write-all)/.test(l.replace(/#.*/, ''))
   for (const f of ficheros) {
     const t = readFileSync(join(dir, f), 'utf8')
     if (!f.startsWith('_')) assert.match(t, /^permissions:\n {2}contents: read$/m, `${f}: sin permissions: contents: read a nivel de workflow`)
-    const escriben = jobsDe(t).filter(j => j.lineas.some(l => /^ {6}contents: write\s*$/.test(l))).map(j => j.nombre)
-    assert.doesNotMatch(t.split('\njobs:')[0].replace(/#.*/g, ''), /contents: write/, `${f}: contents: write a nivel de workflow`)
-    assert.deepEqual(escriben, f === 'release.yml' ? ['create-draft', 'build', 'publish'] : [], `${f}: jobs con contents: write`)
+    assert.ok(!t.split('\njobs:')[0].split('\n').some(escribe), `${f}: escritura a nivel de workflow`)
+    const jobs = jobsDe(t)
+    const escriben = jobs.filter(j => j.lineas.some(escribe)).map(j => j.nombre)
+    assert.deepEqual(escriben, f === 'release.yml' ? ['create-draft', 'build', 'publish'] : [], `${f}: jobs con permisos de escritura`)
+    if (f === 'release.yml') {
+      for (const j of jobs.filter(j => j.nombre !== 'lint')) {
+        assert.ok(j.lineas.some(l => /^ {4}permissions:/.test(l)), `${f}: el job ${j.nombre} no declara permissions`)
+      }
+    }
   }
 })
 

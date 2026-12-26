@@ -14,3 +14,7 @@ Dependabot (`github-actions`, solo avisos de seguridad) abre la PR cuando hay un
 2. Resuelve su commit: `gh api repos/<propietario>/<acción>/commits/<etiqueta> --jq .sha`.
 3. Sustituye el SHA en todos los usos (`grep -rn '<acción>@' .github/workflows`) y actualiza el comentario de versión.
 4. Ejecuta `node --test scripts/ci/workflows.test.mjs`.
+
+## Duración del build de release
+
+El límite de 45 min de `_build.yml` es una estimación. En el primer tag tras este cambio, comprueba la duración real de cada build (Windows, macOS y Linux) en la ejecución de Release y, si alguno se acerca, súbelo a 60 (el máximo que admite el test).

@@ -195,7 +195,7 @@ jobs:
     # los repositorios de Ubuntu. La etiqueta, con versión exacta, debe
     # coincidir con @playwright/test (lo comprueba el primer paso).
     runs-on: ubuntu-latest
-    # Duraciones reales de 22 a 33 min (main, 26-dic: 33 min): 45 deja margen
+    # Duraciones reales de 22 a 33 min (mediciones del 23-dic: 24, 31, 22 y 33 min): 45 deja margen
     # y sigue cortando una ejecución colgada.
     timeout-minutes: 45
     container:
