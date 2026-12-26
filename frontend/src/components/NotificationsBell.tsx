@@ -57,8 +57,17 @@ export function NotificationsBell() {
     }
   }
   async function fixStaleWithdrawals() {
-    const r = await portfolioApi.fixStaleWithdrawals()
-    if (r.fixed > 0) await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    try {
+      const r = await portfolioApi.fixStaleWithdrawals()
+      if (r.fixed > 0) {
+        await queryClient.invalidateQueries({ queryKey: ['notifications'] })
+        toast.success(r.fixed === 1 ? '1 retiro convertido en pérdida' : `${r.fixed} retiros convertidos en pérdida`)
+      } else {
+        toast.info('Ningún retiro pendiente lo forzó el exchange')
+      }
+    } catch (e) {
+      toast.fail('No se pudo convertir', e)
+    }
   }
 
   return (
@@ -124,10 +133,15 @@ export function NotificationsBell() {
                           {n.id === 'pending-withdrawals' && (
                             <button type="button" onClick={() => void fixStaleWithdrawals()}
                               className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg rounded-md focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">
-                              <Wrench size={11} aria-hidden="true" /> Corregir los forzados por el exchange
+                              <Wrench size={11} aria-hidden="true" /> Convertir en pérdidas los retiros forzados por el exchange
                             </button>
                           )}
                         </div>
+                        {n.id === 'pending-withdrawals' && (
+                          <p className="text-[11px] leading-snug text-fg-muted mt-1.5">
+                            Los retiros forzados son los que el CSV marca como «Asset Recovery» o «Token Swap - Distribution» (retirada de un activo del mercado): no van a ninguna wallet y pasan a pérdida.
+                          </p>
+                        )}
                       </div>
                       <Hint label="Descartar hasta que cambie">
                         <button type="button" onClick={() => void dismiss([n.id])} aria-label={`Descartar el aviso de ${n.category}`}

@@ -430,6 +430,8 @@ export interface Transaction {
   original_import: ImportOriginal | null
   created_at: string
   destination_wallet_id: string | null
+  /** Retiro sin wallet de destino asignada (#724). */
+  destination_pending?: boolean
   destination_wallet_name: string | null
   destination_wallet_color: string | null
   linked_tx_id: string | null
@@ -1015,6 +1017,9 @@ export const portfolioApi = {
    */
   setPerdidaJustificada: (id: string, justificada: boolean) =>
     api.patch<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${encodeURIComponent(id)}/perdida-justificada`, { justificada }),
+  /** Asigna el destino de un retiro pendiente (#724): una wallet propia o `__external__`, `__gift__` o `__lost__`. */
+  asignarDestino: (id: string, destino: string) =>
+    api.patch<{ success: boolean; fifo: FifoRunResult | null; fifoError?: string }>(`/transactions/${encodeURIComponent(id)}/destino`, { destino }),
   deleteManualTx: (id: string) =>
     api.delete<RespuestaEscritura>(`/transactions/${id}`),
   /** Avisos de una operación guardada en el último recálculo (#704, #706, #713). */

@@ -8,7 +8,7 @@ import { T } from '../utils/colors'
 export const NOTIFICATION_ROUTES: Record<string, string> = {
   'no-price':            '/settings?tab=assets',
   'lots-no-price':       '/settings?tab=assets',
-  'pending-withdrawals': '/history',
+  'pending-withdrawals': '/history?pendientes=1',
   'crypto-deposits':     '/import',
   'fiscal-calendar':     '/fiscal',
   // Cobertura de importaciones (#328)
@@ -43,7 +43,7 @@ export function accionAviso(id: string): string {
 export const NOTIFICATION_ACTIONS: Record<string, string> = {
   'no-price': 'Ir a Activos',
   'lots-no-price': 'Ir a Activos',
-  'pending-withdrawals': 'Ir a Historial',
+  'pending-withdrawals': 'Ver los retiros pendientes',
   'crypto-deposits': 'Ir a Importar',
   'fiscal-calendar': 'Ir a Fiscal',
   'lotes-insuficientes': 'Ver la más antigua en Historial',
