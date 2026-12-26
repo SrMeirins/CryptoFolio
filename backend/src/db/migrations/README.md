@@ -42,6 +42,13 @@ Cada migración `NNN_descripcion.sql` tiene su script de reversión en
 se aplica a mano y se cubre con un test (p. ej.
 `src/db/migrationPriceCloseMadrid.test.ts`).
 
+Un script de reversión deshace el esquema, no siempre los datos, y el código
+de la versión que trajo la migración suele depender de ella. La reversión real
+de una actualización es la copia previa a migrar (ver abajo) junto con la
+versión anterior de la app; el `down` solo vale volviendo también al código
+anterior. Por ejemplo, `down/040_deposito_externo.sql` quita la marca de
+depósito externo (#721), y desde entonces el código la necesita.
+
 ## Actualizar la app de escritorio
 
 En la app de escritorio (`ELECTRON_MODE=true`), `runMigrations` mira antes de
