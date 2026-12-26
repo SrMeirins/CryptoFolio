@@ -24,15 +24,36 @@ jobs:
     name: Lint & typecheck
     uses: ./.github/workflows/_lint.yml
 
+  lint-md:
+    name: Lint de Markdown
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install, lint
+        run: |
+          npm ci
+          npm run lint:md
+
   lint-electron:
     name: Lint & typecheck — electron
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -59,6 +80,7 @@ jobs:
     # debe declararse con versión exacta. La raíz (#368) solo tiene
     # herramientas de desarrollo (markdownlint-cli2).
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -69,10 +91,10 @@ jobs:
           - { package: raíz,     dir: . }
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
 
@@ -95,6 +117,7 @@ jobs:
   test-backend:
     name: Tests — backend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         # Réplica oficial de AWS (ECR Public) en vez de Docker Hub: mismo digest
@@ -116,10 +139,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -141,12 +164,13 @@ jobs:
   test-frontend:
     name: Tests — frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -160,8 +184,8 @@ jobs:
         working-directory: frontend
         run: npm test
 
-  smoke-console:
-    name: Smoke — consola del navegador
+  e2e:
+    name: e2e
     # Prueba de humo (#201): backend real con datos sintéticos + frontend en
     # modo desarrollo (React solo emite sus avisos ahí) + Playwright, que abre
     # cada vista y falla ante cualquier error o aviso en la consola.
@@ -170,6 +194,7 @@ jobs:
     # los repositorios de Ubuntu. La etiqueta, con versión exacta, debe
     # coincidir con @playwright/test (lo comprueba el primer paso).
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
       # Fijada por etiqueta y digest: la etiqueta puede moverse; el digest no.
       # Al subir @playwright/test, cambia los dos juntos; el digest se saca con
@@ -195,7 +220,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Comprobar la versión de la imagen de Playwright
         run: |
@@ -203,7 +228,7 @@ jobs:
           node scripts/ci/check-playwright-image.mjs
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
@@ -250,7 +275,7 @@ jobs:
           node scripts/ci/run-sql.mjs frontend/e2e/seed.sql
           node -e "fetch('http://127.0.0.1:3001/api/fifo/run', { method: 'POST', signal: AbortSignal.timeout(300000) }).then(r => { console.log('FIFO:', r.status); process.exit(r.ok ? 0 : 1) }, e => { console.error(e.message); process.exit(1) })"
 
-      - name: Console smoke test
+      - name: Suite e2e
         working-directory: frontend
         env:
           BACKEND_PROXY_HOST: 127.0.0.1:3001
@@ -260,9 +285,9 @@ jobs:
       # secretos), para diagnosticar sin reproducir el entorno del runner.
       - name: Subir traza y log en caso de fallo
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: smoke-console-${{ github.sha }}
+          name: e2e-${{ github.sha }}
           path: |
             frontend/test-results/
             backend/backend.log
@@ -271,12 +296,13 @@ jobs:
   test-electron:
     name: Tests — electron
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '24'
           cache: 'npm'
