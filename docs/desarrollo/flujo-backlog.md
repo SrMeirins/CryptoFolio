@@ -125,14 +125,14 @@ Se abre una sesión nueva por issue. Si se invoca sin número, la skill propone 
 
 #### Fila de revisión
 
-Cada PR pasa por cuatro revisores independientes antes de llegar al autor. Cada uno ejecuta la skill `/revisar <N> <rol>`, en solo lectura: no edita, no hace commit y no toca el stack. Devuelve sus hallazgos con severidad (crítico, alto, medio o bajo), fichero, escenario y propuesta.
+Cada PR pasa por hasta cuatro revisores independientes (seguridad y diseño solo si el diff los afecta) antes de llegar al autor. Cada uno ejecuta la skill `/revisar <N> <rol>`, en solo lectura: no edita, no hace commit y no toca el stack. Devuelve sus hallazgos con severidad (crítico, alto, medio o bajo), fichero, escenario y propuesta.
 
 | Rol | Qué revisa | Modelo |
 | --- | --- | --- |
-| `logica` | Lógica de negocio y funcionalidad: código (`code-review-and-quality`), cada criterio de aceptación con su test y, en FIFO o fiscalidad, los casos límite del motor | Opus con `area/fiscal`, `area/fifo` o migración; Sonnet si no |
-| `seguridad` | Seguridad y privacidad (`security-review`), validación en los límites y datos personales | Opus con migración; Sonnet si no |
-| `qa` | Cada criterio de aceptación contra el stack con la cartera de demostración, el camino de error y los specs afectados | Sonnet |
-| `diseno` | Diseño y UX/UI (`web-design-guidelines`), temas claro y oscuro, móvil, teclado, contraste y guía de textos. Solo si el diff toca la interfaz; si no, «No aplica» | Sonnet |
+| `logica` | Lógica de negocio y funcionalidad: código (`code-review-and-quality`), cada criterio de aceptación con su test y, en FIFO o fiscalidad, los casos límite del motor | Opus con migración o si cambia el cálculo FIFO o fiscal; Sonnet si no |
+| `seguridad` | Seguridad y privacidad (`security-review`), validación en los límites y datos personales. Solo si el diff toca rutas, entradas, autenticación, datos personales o dependencias; si no, «No aplica» | Sonnet |
+| `qa` | Cada criterio de aceptación contra el stack con la cartera de demostración, el camino de error y los specs afectados | Haiku |
+| `diseno` | Diseño y UX/UI (`web-design-guidelines`), temas claro y oscuro, móvil, teclado, contraste y guía de textos. Solo si el diff toca la interfaz; si no, «No aplica» | Haiku |
 
 - **Con `/coordinar`:** el implementador abre la PR en borrador, avisa y espera con su stack levantado. El coordinador lanza un worker de Orca por rol en el worktree de la issue, junta los hallazgos y se los envía al implementador en un único mensaje. Solo hay una fila en marcha a la vez.
 - **Sin coordinador:** la sesión de `/issue` lanza los cuatro roles como subagentes en paralelo, contra el stack de `make demo`.
@@ -209,7 +209,7 @@ Ejecutar en paralelo no reduce el consumo total: una issue cuesta lo mismo la ha
   - Arranca con `make dev NO_OPEN=1` (no abre el navegador del sistema) y enseña la app con el navegador de Orca, siempre después de cargar la cartera de demostración.
   - Ejecuta `/issue <N>` hasta dejar la PR en borrador con los tests en verde, espera la fila de revisión, corrige sus hallazgos y pasa la e2e completa en su stack.
   - Al terminar baja su stack y borra sus volúmenes.
-- **Modelo del worker:** Sonnet por defecto. Opus cuando la issue toca fiscalidad, FIFO o migraciones (etiquetas `area/fiscal` o `area/fifo`, o una migración prevista).
+- **Modelo del worker:** Sonnet por defecto, también para corregir los hallazgos de la fila. Opus solo con una migración prevista o si la issue cambia el cálculo FIFO o fiscal; las etiquetas `area/fiscal` o `area/fifo` no bastan si solo cambian textos o interfaz. Haiku para tareas mecánicas: rebases sin conflictos, ejecutar la e2e o una suite y comprobaciones con Playwright en la demo.
 - **Qué issues pueden ir a la vez:**
   - de épicas distintas, o de la misma épica si no tocan los mismos ficheros;
   - nunca dos con migración a la vez;
