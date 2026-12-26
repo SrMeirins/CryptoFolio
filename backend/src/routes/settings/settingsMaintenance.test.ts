@@ -203,13 +203,17 @@ describe('routes/settings — mantenimiento', () => {
       const manual = (await pool.query(
         `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, notes, manually_added)
          VALUES ('DEPOSIT_CRYPTO', '2024-03-02T10:00:00Z', 'SINTB', 1, 1, $1, 'Depósito de cripto externo', TRUE) RETURNING id`, [wallet])).rows[0].id;
+      // Marcado pero reclasificado a otro tipo: ya no es un depósito sin coste.
+      const reclasificado = (await pool.query(
+        `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, deposito_externo)
+         VALUES ('IGNORED', '2024-03-03T10:00:00Z', 'SINTC', 1, 1, $1, TRUE) RETURNING id`, [wallet])).rows[0].id;
       try {
         const res = await request(app).get('/api/settings/pending-deposits');
         expect(res.body.map((r: { id: string }) => r.id)).toEqual([marcado]);
         const avisos = await request(app).get('/api/settings/notifications');
         expect(avisos.body.find((n: { id: string }) => n.id === 'crypto-deposits')?.count).toBe(1);
       } finally {
-        await pool.query('DELETE FROM transactions WHERE id = ANY($1)', [[marcado, manual]]);
+        await pool.query('DELETE FROM transactions WHERE id = ANY($1)', [[marcado, manual, reclasificado]]);
       }
     });
   });

@@ -79,6 +79,24 @@ describe('confirmImport — gates y split de depositCosts', () => {
       expect(result).toEqual({ blocked: false, missingCount: 0 });
     });
 
+    it('un depósito marcado y reclasificado a otro tipo deja de bloquear', async () => {
+      const wallet = await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet reclasificado', 'hardware') RETURNING id`);
+      for (const tipo of ['IGNORED', 'DEPOSIT_FIAT', 'AIRDROP']) {
+        await pool.query(
+          `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, deposito_externo)
+           VALUES ($1::operation_type, NOW(), 'SINTR', 1, 1, $2, TRUE)`,
+          [tipo, wallet.rows[0].id]
+        );
+      }
+      try {
+        expect(await confirmImport.checkPendingDepositGate()).toEqual({ blocked: false, missingCount: 0 });
+        const buffer = Buffer.from(csv(['123,2024-05-14 10:00:00,Spot,Deposit,EUR,100,']), 'utf-8');
+        expect((await confirmImport.checkPreImportDepositGate('binance', buffer, {})).blocked).toBe(false);
+      } finally {
+        await pool.query(`DELETE FROM transactions WHERE asset = 'SINTR'`);
+      }
+    });
+
     it('una operación manual con la frase de depósito externo en la nota no bloquea', async () => {
       const wallet = await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet frase manual', 'hardware') RETURNING id`);
       await pool.query(

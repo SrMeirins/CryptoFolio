@@ -15,4 +15,4 @@ WHERE NOT manually_added
   AND COALESCE(original_import->>'operation_type', operation_type::text) = 'DEPOSIT_CRYPTO';
 
 CREATE INDEX IF NOT EXISTS idx_transactions_deposito_externo
-  ON transactions(timestamp) WHERE deposito_externo AND price_per_unit IS NULL;
+  ON transactions(timestamp) WHERE deposito_externo AND operation_type = 'DEPOSIT_CRYPTO' AND price_per_unit IS NULL;

@@ -366,7 +366,7 @@ CREATE INDEX idx_transactions_asset_upper      ON transactions(UPPER(asset));
 CREATE INDEX idx_transactions_cost_asset_upper ON transactions(UPPER(cost_asset));
 CREATE INDEX idx_transactions_fee_asset_upper  ON transactions(UPPER(fee_asset));
 CREATE INDEX idx_transactions_import           ON transactions(import_id);
-CREATE INDEX idx_transactions_deposito_externo ON transactions(timestamp) WHERE deposito_externo AND price_per_unit IS NULL;
+CREATE INDEX idx_transactions_deposito_externo ON transactions(timestamp) WHERE deposito_externo AND operation_type = 'DEPOSIT_CRYPTO' AND price_per_unit IS NULL;
 ALTER TABLE transactions ADD CONSTRAINT chk_transactions_included_fee CHECK (
   (included_fee_asset IS NULL) = (included_fee_amount IS NULL)
   AND (included_fee_amount IS NULL OR included_fee_amount > 0)

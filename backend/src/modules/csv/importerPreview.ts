@@ -190,7 +190,7 @@ export async function previewCsvFile(
   const existingPendingRes = await db.query(
     `SELECT id::text AS txkey, timestamp, asset, amount
      FROM transactions
-     WHERE deposito_externo AND price_per_unit IS NULL
+     WHERE deposito_externo AND operation_type = 'DEPOSIT_CRYPTO' AND price_per_unit IS NULL
      ORDER BY timestamp`
   );
   for (const row of existingPendingRes.rows) {
