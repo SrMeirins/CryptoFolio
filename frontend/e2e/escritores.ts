@@ -26,6 +26,7 @@ export const ESCRITORES = [
   'import-catalogar-desconocidas',
   'import-deposito-externo',
   'metas',
+  'modales-foco',
   'nueva-operacion',
   'recalculo-escrituras',
   'recalculo-restaurar',

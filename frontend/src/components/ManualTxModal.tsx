@@ -52,17 +52,22 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
   // Editar una importada (#378): se avisa del archivo y de que se puede restaurar.
   const importNotice = transaction && !transaction.manually_added ? <ImportEditNotice tx={transaction} /> : null
 
+  const antesDeConfirmar = useRef<HTMLElement | null>(null)
   const hayAlgoQuePerder = (step === 'wizard' && cambios) || step === 'preview'
   function intentarCerrar() {
     if (confirmando) { setConfirmando(false); return }
     if (step === 'saving') return
-    if (hayAlgoQuePerder) { setConfirmando(true); return }
+    if (hayAlgoQuePerder) { antesDeConfirmar.current = document.activeElement as HTMLElement | null; setConfirmando(true); return }
     onClose()
   }
   const onCambios = useCallback((hay: boolean) => setCambios(hay), [])
   // Con la confirmación de descarte abierta, el resto del diálogo queda inerte (sin foco ni clic).
   const contenido = useRef<HTMLDivElement>(null)
-  useEffect(() => { contenido.current?.toggleAttribute('inert', confirmando) }, [confirmando])
+  useEffect(() => {
+    contenido.current?.toggleAttribute('inert', confirmando)
+    // Al cerrar la confirmación («Seguir editando», clic o Escape) el foco vuelve a donde estaba.
+    if (!confirmando && antesDeConfirmar.current) { antesDeConfirmar.current.focus(); antesDeConfirmar.current = null }
+  }, [confirmando])
 
   async function handleWizardComplete(result: WizardResult) {
     setWizardResult(result)
@@ -209,12 +214,12 @@ export function ManualTxModal({ onClose, onSuccess, transaction }: ManualTxModal
 }
 
 /** Confirmación de descarte dentro del diálogo (#551): el foco va a «Seguir editando». */
-function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: boolean; onSeguir: () => void; onDescartar: () => void }) {
+export function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: boolean; onSeguir: () => void; onDescartar: () => void }) {
   const tituloId = useId()
   const seguir = useRef<HTMLButtonElement>(null)
   useEffect(() => { seguir.current?.focus() }, [])
   return (
-    <div className="absolute inset-0 z-10 grid place-items-center bg-black/50 rounded-[inherit] p-4">
+    <div className="absolute inset-0 z-[70] grid place-items-center bg-black/50 rounded-[inherit] p-4">
       <div role="alertdialog" aria-modal="true" aria-labelledby={tituloId}
         className="w-full max-w-sm rounded-xl border border-border bg-background-card p-5 shadow-2xl space-y-4">
         <div className="space-y-1">
@@ -223,7 +228,7 @@ function ConfirmarDescarte({ editando, onSeguir, onDescartar }: { editando: bool
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button ref={seguir} variant="secondary" onClick={onSeguir}>Seguir editando</Button>
-          <Button variant="danger" onClick={onDescartar}>Descartar</Button>
+          <Button variant="danger" onClick={onDescartar}>{editando ? 'Descartar los cambios' : 'Descartar la operación'}</Button>
         </div>
       </div>
     </div>
