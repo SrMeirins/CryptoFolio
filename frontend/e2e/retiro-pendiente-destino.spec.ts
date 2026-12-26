@@ -1,4 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
+import { registrarActivo } from './activos'
 import { expect, test } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
 
@@ -20,6 +21,7 @@ async function limpiar(request: APIRequestContext) {
   if (wallets.ok()) {
     for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === ORIGEN || x.name === DESTINO)) await request.delete(`/api/wallets/${w.id}`)
   }
+  await request.delete(`/api/settings/assets/${ACTIVO}`)
 }
 
 test.describe('retiro sin destino (#724)', () => {
@@ -35,6 +37,7 @@ test.describe('retiro sin destino (#724)', () => {
     }
     const origen = await crear(ORIGEN, 'exchange')
     const destino = await crear(DESTINO, 'hardware')
+    await registrarActivo(request, ACTIVO)
     const alta = async (data: Record<string, unknown>, id?: string) => {
       const r = id
         ? await request.put(`/api/transactions/${id}`, { data: { asset: ACTIVO, wallet_id: origen, ...data } })
