@@ -53,6 +53,18 @@ async function limpiar(request: APIRequestContext, walletId: string) {
   await request.delete(`/api/wallets/${walletId}`)
 }
 
+// El precio del día lo sirve el propio spec (#866): la cola real de CoinGecko puede tardar o
+// quedarse bloqueada en CI y la vista previa se quedaría en «Calculando…». Los tests que
+// necesitan otra respuesta registran su propia ruta, que tiene prioridad sobre esta.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/prices/historical?**', route => {
+    const asset = new URL(route.request().url()).searchParams.get('asset') ?? ''
+    // El activo inventado del spec no tiene precio, como con el proveedor real.
+    const conPrecio = asset !== ACTIVO
+    return route.fulfill({ json: { asset, date: '2024-01-01', price_eur: conPrecio ? 100 : null, source: conPrecio ? 'binance' : null } })
+  })
+})
+
 test('el botón de la barra y la tecla N abren «Nueva operación»', async ({ page }) => {
   await page.goto('/portfolio')
   await page.getByRole('button', { name: 'Nueva operación' }).first().click()
@@ -530,3 +542,32 @@ for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 8
     igual(completo, masMenu, ['h', 'radio', 'borde', 'letra', 'icono', 'arriba'], 'cabecera')
   })
 }
+
+// #866: si el servidor no contesta a la simulación, el resumen deja de «Calculando…» y lo dice.
+test('la vista previa no se queda en «Calculando…» si la simulación no contesta', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  let liberar: () => void = () => {}
+  const bloqueada = new Promise<void>(resolve => { liberar = resolve })
+  await page.route('**/api/transactions/manual/preview', async route => {
+    await bloqueada
+    await route.abort().catch(() => {})
+  })
+  try {
+    await page.goto('/history')
+    await pulsarN(page)
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
+    await page.keyboard.press('Enter')
+    await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
+    await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
+    await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
+    await dialog.getByLabel(/^Cantidad vendida/).fill('4')
+    await dialog.getByLabel(/^EUR recibidos/).fill('800')
+    const resumen = dialog.getByRole('complementary', { name: 'Resumen en vivo' })
+    await expect(resumen.getByText('Sin precio ahora mismo. Se calculará al guardar.')).toBeVisible({ timeout: 30_000 })
+    await expect(resumen).toHaveAttribute('aria-busy', 'false')
+  } finally {
+    liberar()
+    await limpiar(request, walletId)
+  }
+})

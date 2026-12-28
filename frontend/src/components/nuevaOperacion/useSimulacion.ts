@@ -21,11 +21,30 @@ class SimulacionSustituida extends Error {
 /** Reintento de una simulación sustituida (hasta 3 veces): la usan el resumen y la confirmación. */
 export const reintentarSustituida = (intentos: number, error: unknown): boolean => error instanceof SimulacionSustituida && intentos < 3
 
-/** Pide la vista previa; si el servidor la descartó por otra más reciente, lo dice con un error que se reintenta. */
-export async function pedirSimulacion(payloadJson: string): Promise<ManualTxPreview> {
-  const r = await portfolioApi.previewManualTx(JSON.parse(payloadJson) as Record<string, unknown>)
-  if (r.motivoSinEfecto === 'sustituida') throw new SimulacionSustituida()
-  return r
+/** Límite de espera de la simulación: pasado, el resumen deja de decir «Calculando…» (#866). */
+export const SIMULACION_LIMITE_MS = 15_000
+
+/** Resultado cuando el servidor no contesta a tiempo (p. ej. la cola de precios del proveedor está ocupada). */
+export const SIMULACION_TARDIA: ManualTxPreview = {
+  warnings: [], priceEur: null, estimatedGainLoss: null, efecto: null,
+  motivoSinEfecto: 'Sin precio ahora mismo. Se calculará al guardar.',
+}
+
+/**
+ * Pide la vista previa; si el servidor la descartó por otra más reciente, lo dice con un error que se reintenta.
+ * Si tarda más del límite, devuelve «sin efecto» en lugar de dejar el cálculo abierto sin fin (#866).
+ */
+export async function pedirSimulacion(payloadJson: string, limiteMs = SIMULACION_LIMITE_MS): Promise<ManualTxPreview> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined
+  const tarde = new Promise<null>(resolve => { temporizador = setTimeout(() => resolve(null), limiteMs) })
+  try {
+    const r = await Promise.race([portfolioApi.previewManualTx(JSON.parse(payloadJson) as Record<string, unknown>), tarde])
+    if (r === null) return SIMULACION_TARDIA
+    if (r.motivoSinEfecto === 'sustituida') throw new SimulacionSustituida()
+    return r
+  } finally {
+    clearTimeout(temporizador)
+  }
 }
 
 /** Tiempo durante el que la confirmación reutiliza la simulación del formulario sin repetirla. */
