@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoExchange, rejillaMeses } from './rejillaCobertura'
+import { estadoExchange, mesesPorImportar, rejillaMeses } from './rejillaCobertura'
 import type { CoberturaExchange } from './types'
 
 // Datos sintéticos.
@@ -45,6 +45,22 @@ describe('estadoExchange (#549)', () => {
     const c = { ...base, tramos: [{ ...base.tramos[0], importaciones: imps }] }
     expect(estados(c)).toContain('2026-02:actividad')
     expect(estados(c)).toContain('2026-03:nuevo')
+  })
+  it('insignia, rejilla y lista coinciden con un historial que acaba a mitad de mes y con huecos (#726)', () => {
+    const c: CoberturaExchange = {
+      ...base,
+      huecos: [{ desde: '2026-01-10', hasta: '2026-01-31', dias: 22, revisionId: null }],
+      pendiente: { desde: '2026-03-21', hasta: '2026-05-10', dias: 51, revisionId: null },
+    }
+    const enRejilla = estados(c).filter(e => e.endsWith(':falta')).map(e => e.slice(0, 7))
+    expect(enRejilla).toEqual(['2026-01', '2026-03', '2026-04', '2026-05'])
+    expect(mesesPorImportar(c)).toBe(enRejilla.length)
+    expect(estadoExchange(c, new Date('2026-05-10T10:00:00Z')).texto).toBe('Faltan 4 meses')
+  })
+  it('un hueco revisado no cuenta en ninguna de las tres cifras (#726)', () => {
+    const c: CoberturaExchange = { ...base, huecos: [{ ...base.huecos[0], revisionId: 'r1' }], pendiente: { desde: '2026-03-21', hasta: '2026-04-10', dias: 21, revisionId: 'r2' } }
+    expect(estados(c).filter(e => e.endsWith(':falta'))).toEqual([])
+    expect(mesesPorImportar(c)).toBe(0)
   })
   const ahora = new Date('2026-03-25T10:00:00Z')
   it('faltan meses', () => expect(estadoExchange(base, ahora)).toMatchObject({ tipo: 'faltan', texto: 'Faltan 1 mes', mesesFalta: 1 }))

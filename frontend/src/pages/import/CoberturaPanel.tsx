@@ -80,7 +80,7 @@ function Exchange({ c, onVerGuia }: { c: CoberturaExchange; onVerGuia: (ex: 'bin
   const total = c.tramos.reduce((s, t) => s + t.transacciones, 0)
   const items = [...c.huecos.map(h => ({ h, tipo: 'hueco' as const })), ...(c.pendiente ? [{ h: c.pendiente, tipo: 'pendiente' as const }] : [])]
   const retiradas = textoRetiradas(c.retiradas)
-  const pendientes = items.filter(i => !i.h.revisionId).length + (retiradas && !retiradas.ok ? 1 : 0)
+  const retiradasPendientes = retiradas !== null && !retiradas.ok
   const ultima = textoUltimaImportacion(c.ultimaImportacion)
   const cuentas = c.cuentas ?? []
   const id = `cobertura-detalle-${c.exchange}`
@@ -99,7 +99,7 @@ function Exchange({ c, onVerGuia }: { c: CoberturaExchange; onVerGuia: (ex: 'bin
         <div>
           <button type="button" onClick={() => setAbierto(o => !o)} aria-expanded={abierto} aria-controls={id}
             className={buttonClasses('ghost', 'sm', 'text-sm -ml-2')}>
-            {pendientes > 0 ? `Qué falta (${pendientes})` : 'Ver detalle'}
+            {estado.mesesFalta > 0 ? `Qué falta (${estado.mesesFalta})` : retiradasPendientes ? 'Qué falta' : 'Ver detalle'}
             <ChevronDown size={14} className={`transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {abierto && (
