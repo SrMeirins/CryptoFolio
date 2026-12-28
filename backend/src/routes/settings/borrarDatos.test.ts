@@ -101,6 +101,7 @@ describe('DELETE /data/transactions: borrado total (#723)', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.snapshotId).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await pool.query('SELECT origen FROM backup_snapshots WHERE id = $1', [res.body.snapshotId])).rows[0].origen).toBe('borrado');
 
     for (const t of VACIAS) expect(await count(t), t).toBe(0);
     expect(await count('backup_snapshots')).toBe(1);

@@ -53,16 +53,17 @@ describe('Copias de seguridad: lista de copias previas (#864)', () => {
   it('con una sola copia, ofrece eliminarla y no hay lista ni «eliminar todas»', () => {
     const html = render([SNAPSHOT])
     expect(html).toContain('Eliminar la copia previa del')
-    expect(html).not.toContain('Otras copias previas')
+    expect(html).not.toContain('Copias previas anteriores')
     expect(html).not.toContain('Eliminar todas las copias previas')
   })
 
   it('con varias, lista las demás con su origen y recuento y ofrece eliminar todas', () => {
     const html = render([SNAPSHOT, OTRA, ANTIGUA])
-    expect(html).toContain('Otras copias previas')
-    expect(html).toContain('antes de cambiar la zona horaria de una importación, con 1 operación.')
-    expect(html).toContain('por un motivo desconocido, con 0 operaciones.')
-    expect(html.match(/Eliminar la copia previa del/g)).toHaveLength(3)
+    expect(html).toContain('Copias previas anteriores')
+    expect(html).toContain('Guardada antes de cambiar la zona horaria de una importación, con 1 operación.')
+    expect(html).toContain('Guardada sin origen registrado, con 0 operaciones.')
+    expect(html.match(/aria-label="Eliminar la copia previa del/g)).toHaveLength(3)
+    expect(html).toContain('guardada antes de cambiar la zona horaria de una importación')
     expect(html).toContain('Eliminar todas las copias previas')
   })
 })

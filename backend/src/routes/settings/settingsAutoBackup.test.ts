@@ -135,6 +135,7 @@ describe('routes/settings — copias automáticas (#454)', () => {
     const res = await request(app).post(`/api/settings/backup/auto/${name}/restore`).send({ confirm: true });
     expect(res.status).toBe(200);
     expect(res.body.snapshotId).toBeTruthy();
+    expect((await pool.query('SELECT origen FROM backup_snapshots WHERE id = $1', [res.body.snapshotId])).rows[0].origen).toBe('restauracion');
     await vi.waitFor(() => expect(runFifoEngineMock).toHaveBeenCalledOnce());
     expect(Number((await pool.query('SELECT COUNT(*) FROM backup_snapshots')).rows[0].count)).toBe(1);
   });

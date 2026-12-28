@@ -12,7 +12,7 @@ import { ESPERA_RECALCULO } from './textos'
 
 // El estado guardado antes de la última restauración (#453), con la opción
 // de volver a él o de eliminarlo (#864). Solo aparece si hay alguno.
-export function PreviousState({ snapshot }: { snapshot: BackupSnapshot }) {
+export function PreviousState({ snapshot, borrandoTodas = false }: { snapshot: BackupSnapshot; borrandoTodas?: boolean }) {
   const { reverting, revert } = useRevertSnapshot()
   const [confirming, setConfirming] = useState(false)
   const { enCurso } = useRecalculo()
@@ -22,14 +22,14 @@ export function PreviousState({ snapshot }: { snapshot: BackupSnapshot }) {
       <div>
         <p className="text-sm font-medium flex items-center gap-1.5"><History size={13} aria-hidden="true" className="text-fg-subtle" /> Estado anterior</p>
         <p className="text-xs text-fg-subtle mt-0.5">
-          Guardado el {formatBackupDate(snapshot.created_at)} {origenDeCopia(snapshot)}, con {operacionesDeCopia(snapshot)}.{enCurso && ` ${ESPERA_RECALCULO}`}
+          Guardado el {formatBackupDate(snapshot.created_at)} {origenDeCopia(snapshot) ?? 'sin origen registrado'}, con {operacionesDeCopia(snapshot)}.{enCurso && ` ${ESPERA_RECALCULO}`}
         </p>
       </div>
       <div className="flex items-center gap-1">
         <Button onClick={() => setConfirming(true)} loading={reverting} disabled={enCurso}>
           {reverting ? 'Volviendo...' : 'Volver al estado anterior'}
         </Button>
-        <SnapshotDelete snapshot={snapshot} />
+        <SnapshotDelete snapshot={snapshot} masReciente disabled={reverting || borrandoTodas} />
       </div>
       {confirming && (
         <ConfirmDialog danger title="Volver al estado anterior"

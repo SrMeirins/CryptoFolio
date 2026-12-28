@@ -219,6 +219,7 @@ describe('routes/settings — copias de seguridad (#453)', () => {
     const snaps = (await request(app).get('/api/settings/backup/snapshots')).body;
     expect(snaps).toHaveLength(1);
     expect(snaps[0].counts.transactions).toBe(0);
+    expect(snaps[0].origen).toBe('restauracion');
     const sinConfirmar = await request(app).post(`/api/settings/backup/snapshots/${snaps[0].id}/revert`).send({});
     expect(sinConfirmar.status).toBe(400);
     // Con el motor ocupado no se espera: 409 y no cambia nada (#712).

@@ -167,13 +167,19 @@ test('las copias previas se listan con fecha, origen y recuento y se eliminan un
   })
   await page.goto('/settings?tab=datos')
   const c = card(page)
-  const otras = c.getByRole('list', { name: 'Otras copias previas' })
+  const otras = c.getByRole('list', { name: 'Copias previas anteriores' })
   await expect(c).toContainText('antes de borrar todos los datos, con 7 operaciones')
-  await expect(otras).toContainText('antes de restaurar una copia, con 1 operación')
-  await expect(otras).toContainText('por un motivo desconocido, con 0 operaciones')
+  await expect(otras).toContainText('Guardada antes de restaurar una copia, con 1 operación')
+  await expect(otras).toContainText('Guardada sin origen registrado, con 0 operaciones')
 
-  // Cancelar no borra nada.
+  // La más reciente es la del «Deshacer»: su confirmación avisa y cancelar no borra nada.
+  await c.getByRole('button', { name: /^Eliminar la copia previa del .*antes de borrar todos los datos$/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar la copia previa' })).toContainText('ya no podrás deshacerlo')
+  await page.getByRole('dialog', { name: 'Eliminar la copia previa' }).getByRole('button', { name: 'Cancelar' }).click()
+
+  // Una que no es la más reciente no lleva el aviso; cancelar no borra nada.
   await otras.getByRole('button', { name: /^Eliminar la copia previa del/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar la copia previa' })).not.toContainText('ya no podrás deshacerlo')
   await page.getByRole('dialog', { name: 'Eliminar la copia previa' }).getByRole('button', { name: 'Cancelar' }).click()
   expect(borradas).toEqual([])
 
@@ -193,6 +199,7 @@ test('las copias previas se listan con fecha, origen y recuento y se eliminan un
     await page.reload()
   }
   await c.getByRole('button', { name: 'Eliminar todas las copias previas' }).click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar las copias previas' })).toContainText('ya no podrás deshacerlo')
   await page.getByRole('dialog', { name: 'Eliminar las copias previas' }).getByRole('button', { name: /^Eliminar \d+ copias previas$/ }).click()
   await expect.poll(() => borradas).toEqual([OTRA_ID, 'todas'])
   await expect(c).not.toContainText('Estado anterior')

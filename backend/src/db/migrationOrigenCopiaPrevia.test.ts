@@ -40,7 +40,24 @@ describe('migración 042: origen de las copias previas', () => {
     await pool.query(up);
   });
 
-  it('schema.sql y las migraciones dejan la misma columna', async () => {
-    expect(await tieneColumna()).toBe(true);
+  it('schema.sql y las migraciones dejan la misma columna y el mismo CHECK', async () => {
+    const columna = async (p: Pool) => (await p.query(
+      `SELECT data_type, is_nullable FROM information_schema.columns WHERE table_name = 'backup_snapshots' AND column_name = 'origen'`)).rows;
+    const restriccion = async (p: Pool) => (await p.query(
+      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'backup_snapshots_origen_check'`)).rows;
+    // La base de pruebas sale de schema.sql; la otra, de schema.sql sin la columna más la migración.
+    const otra = await createTestDatabase();
+    const p2 = new Pool({ connectionString: otra.connectionString });
+    try {
+      await p2.query(down);
+      await p2.query(up);
+      expect(await columna(pool)).toEqual([{ data_type: 'text', is_nullable: 'YES' }]);
+      expect(await columna(p2)).toEqual(await columna(pool));
+      expect(await restriccion(p2)).toHaveLength(1);
+      expect(await restriccion(p2)).toEqual(await restriccion(pool));
+    } finally {
+      await p2.end();
+      await otra.teardown();
+    }
   });
 });

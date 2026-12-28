@@ -13,4 +13,7 @@ export const ORIGEN_COPIA_PREVIA = {
   'zona-horaria': 'antes de cambiar la zona horaria de una importación',
   borrado: 'antes de borrar todos los datos',
 } as const
-export const ORIGEN_DESCONOCIDO = 'por un motivo desconocido'
+export const ORIGEN_DESCONOCIDO = 'Guardada sin origen registrado'
+
+// Aviso al eliminar la copia más reciente o todas (#864): es la que usan los «Deshacer» de restaurar, borrar y corregir la zona horaria.
+export const AVISO_SIN_DESHACER = 'Si acabas de restaurar, borrar o corregir la zona horaria, ya no podrás deshacerlo.'

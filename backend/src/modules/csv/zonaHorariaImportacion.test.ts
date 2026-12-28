@@ -66,6 +66,7 @@ describe('zona horaria de una importación (#599)', () => {
     const antesEditada = await hora('editada');
     const r = await mod.aplicarZonaHoraria(importId, 2);
     expect(r.copiaPrevia).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await pool.query('SELECT origen FROM backup_snapshots WHERE id = $1', [r.copiaPrevia])).rows[0].origen).toBe('zona-horaria');
     expect(await hora('normal')).toBe('2025-03-01T10:00:00.000Z');
     expect(await bruto('normal')).toBe('2025-03-01T10:00:00.000Z');
     // La editada conserva su hora; su copia del original se desplaza igual.

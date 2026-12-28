@@ -85,18 +85,21 @@ router.post('/backup/snapshots/:id/revert', async (req: Request, res: Response) 
 
 // ── DELETE /api/settings/backup/snapshots[/:id] ───────────────────────────
 // Eliminar una copia previa (#864) no toca los datos actuales, así que no
-// necesita el motor libre. Una a una, o todas con la ruta de la colección.
+// necesita el motor libre, pero va en `exclusive` como restaurar y volver atrás:
+// así no se borra una copia mientras otra operación guarda o recorta las suyas. Una a una, o todas con la ruta de la colección.
 router.delete('/backup/snapshots', async (req: Request, res: Response) => {
   if (!requireConfirm(res, req.body)) return;
-  res.json({ deleted: await deleteAllSnapshots(db) });
+  await exclusive(res, async () => { res.json({ deleted: await deleteAllSnapshots(db) }); });
 });
 
 router.delete('/backup/snapshots/:id', async (req: Request, res: Response) => {
   if (!requireConfirm(res, req.body)) return;
   const id = idSchema.safeParse(req.params.id);
   if (!id.success) { res.status(400).json({ error: 'Identificador de copia inválido' }); return; }
-  if (!(await deleteSnapshot(db, id.data))) { res.status(404).json({ error: 'Esa copia previa ya no existe' }); return; }
-  res.json({ deleted: true });
+  await exclusive(res, async () => {
+    if (!(await deleteSnapshot(db, id.data))) { res.status(404).json({ error: 'Esa copia previa ya no existe' }); return; }
+    res.json({ deleted: true });
+  });
 });
 
 export default router;
