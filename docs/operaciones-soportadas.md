@@ -811,7 +811,7 @@ Qué se valora así: las permutas, las comisiones pagadas en cripto (en especie,
 
 El día de cada aviso es el de la zona horaria de la app, como en Fiscal, y el detalle de la transmisión no la marca como valorada en el momento ni con el precio del día. Al recalcular con conexión, o al indicar el precio en la operación, el aviso desaparece.
 
-**Lotes insuficientes** (#709): si una transmisión (venta, permuta, donación o pago de una comisión) supera las unidades que la wallet tiene registradas, el recálculo no se detiene. Computa la parte con lote y anota lo que falta. Se avisa:
+**Lotes insuficientes** (#709): si una transmisión (venta, permuta, donación, pago de una comisión o intereses de margen) supera las unidades que la wallet tiene registradas, el recálculo no se detiene. Computa la parte con lote y anota lo que falta. Se avisa:
 
 - en Fiscal, con el recuento del ejercicio y la lista de operaciones enlazadas a Historial, cuyo detalle dice cuántas unidades faltan;
 - al exportar: en el diálogo, en la primera página del PDF y en la hoja «Aviso» del Excel. El CSV y el fichero de Renta WEB no lo llevan dentro. La exportación no se bloquea;
@@ -829,7 +829,7 @@ Por defecto, la parte sin lote no computa y el resultado puede quedar infravalor
 
 Al cambiar la opción (o el criterio de la comisión de red) se recalcula el FIFO. Si el recálculo falla, la opción queda guardada y la app avisa de que falta recalcular.
 
-Límite: los intereses de margen pagados sin lotes quedan fuera (#847). Si la wallet del préstamo no tiene ningún lote al devolverlo, sus intereses ni computan ni se avisan, tampoco con la opción activada, y la deuda no se descuenta. Si tiene lotes, pero menos que el principal, lo que falta del principal tampoco se anota.
+Devoluciones de margen (#847): los intereses son una transmisión y su déficit cuenta como el de una venta, con aviso y con la opción prudente. Lo que falte del principal se anota sin efecto en Fiscal, como un traspaso. La deuda se descuenta aunque la wallet del préstamo no tenga lotes, así que una devolución posterior separa bien principal e intereses. El detalle, la vista previa y el aviso tras guardar dan un solo aviso por activo y dicen cuánto es del principal, sin efecto en Fiscal. Al actualizar, si hay devoluciones de margen, el FIFO se recalcula al arrancar (migración 043).
 
 ## Apéndice C bis: Donaciones y pérdidas que no computan
 

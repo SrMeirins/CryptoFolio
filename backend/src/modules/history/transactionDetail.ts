@@ -150,9 +150,13 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
   // Activos que el último recálculo valoró sin precio de mercado (#706).
   const sinPrecio = (await db.query(
     `SELECT asset FROM fifo_sin_precio WHERE transaction_id = $1 ORDER BY asset`, [id])).rows.map(r => String(r.asset));
-  // Lotes insuficientes en el último recálculo (#709), por activo.
+  // Lotes insuficientes en el último recálculo (#709), por activo. La parte sin
+  // efecto fiscal (el principal de una devolución de margen, #847) va aparte
+  // y no decide si el resto se computó con coste 0.
   const deficits = (await db.query(
-    `SELECT asset, SUM(missing) AS missing, bool_and(efecto_fiscal = 'coste_cero') AS coste_cero,
+    `SELECT asset, SUM(missing) AS missing,
+            COALESCE(SUM(missing) FILTER (WHERE efecto_fiscal = 'ninguno'), 0) AS sin_efecto,
+            COALESCE(bool_and(efecto_fiscal = 'coste_cero') FILTER (WHERE efecto_fiscal <> 'ninguno'), FALSE) AS coste_cero,
             bool_or(efecto_fiscal = 'sin_computar') AS sin_computar
      FROM fifo_shortfalls WHERE transaction_id = $1 GROUP BY asset ORDER BY asset`, [id])).rows;
   // Lotes lógicos (#556): uno por compra original, con sus traspasos fundidos.
@@ -242,7 +246,7 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
     } : null,
     fiscal_years: [...years].sort(),
     sin_precio: sinPrecio,
-    lotes_insuficientes: deficits.map(d => ({ asset: String(d.asset), missing: Number(d.missing), coste_cero: d.coste_cero === true, sin_computar: d.sin_computar === true })),
+    lotes_insuficientes: deficits.map(d => ({ asset: String(d.asset), missing: Number(d.missing), sin_efecto: Number(d.sin_efecto), coste_cero: d.coste_cero === true, sin_computar: d.sin_computar === true })),
     lots: logicalLots,
     fiscal: events.map(e => ({
       consumption_id: e.eventId, asset: e.activoTransmitido, quantity: e.cantidadTransmitida,

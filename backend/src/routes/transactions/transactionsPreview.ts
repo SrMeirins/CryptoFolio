@@ -100,9 +100,11 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
   // operación, no una aproximación con los lotes de hoy (#551).
   const simulada = invalida ? { motivo: invalida } : await simularOperacion(datos);
   const efecto = 'efecto' in simulada ? simulada.efecto : null;
+  // Un aviso por activo, ya sumado (#847); si parte no tiene efecto fiscal, se dice cuánta.
+  const cantidad = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 8 });
   for (const f of efecto?.faltantes ?? []) {
-    const cantidad = f.cantidad.toLocaleString('es-ES', { maximumFractionDigits: 8 });
-    warnings.push(`Lotes insuficientes en esa fecha: faltan ${cantidad} ${f.asset} en esta wallet.`);
+    const desglose = f.sinEfecto > 0 && f.efecto !== 'ninguno' ? ` (${cantidad(f.sinEfecto)} sin efecto en Fiscal)` : '';
+    warnings.push(`Lotes insuficientes en esa fecha: faltan ${cantidad(f.cantidad)} ${f.asset} en esta wallet${desglose}.`);
   }
   for (const c of efecto?.comisionesMayores ?? []) warnings.push(textoComisionMayor(c));
   for (const o of efecto?.sinPrecio ?? []) warnings.push(textoSinPrecio(o));

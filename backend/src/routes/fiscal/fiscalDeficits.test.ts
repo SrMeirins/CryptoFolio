@@ -314,12 +314,115 @@ describe('opción prudente: la parte sin lote, con coste 0 (#709)', () => {
     await runFifoEngine();
     const d = (await request(app).get(`/api/v1/transactions/${venta}/detalle`)).body;
     expect(d.fifo.consumed.map((c: { quantity: number; sin_lote: boolean }) => [c.quantity, c.sin_lote])).toEqual([[1, false], [2, true]]);
-    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 2, coste_cero: true, sin_computar: false }]);
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 2, sin_efecto: 0, coste_cero: true, sin_computar: false }]);
     expect(d.fifo.opened).toEqual([]);
     expect(d.lots).toHaveLength(1);
     expect(d.fiscal.map((f: { acquired_at: string | null }) => f.acquired_at)).toEqual(['2024-01-01', null]);
     // El saldo corrido y las compras cerradas del activo no cambian por el lote sin coste.
     const ventas = (await request(app).get('/api/v1/fifo/sales/AAA')).body;
     expect(ventas.closedBuys).toHaveLength(1);
+  });
+});
+
+// Devolución de margen sin lotes en la wallet (#847): los intereses son una
+// transmisión (#705) y su déficit se anota como el de una venta; el principal
+// que falte, sin efecto en Fiscal. La deuda se descuenta igualmente.
+describe('devolución de margen sin lotes suficientes (#847)', () => {
+  /** Préstamo de 100 AAA en Spot que se traspasa (entero o en parte) a la fría. */
+  async function prestamoTraspasado(traspaso: number): Promise<void> {
+    await tx({ op: 'MARGIN_BORROW', ts: '2024-01-01T10:00:00Z', amount: 100 });
+    await tx({ op: 'TRANSFER_INTERNAL', ts: '2024-02-01T10:00:00Z', amount: traspaso, dest: W.fria });
+  }
+  const deficitsDe = async (id: string) => (await db.query(
+    `SELECT requested::float AS requested, missing::float AS missing, efecto_fiscal FROM fifo_shortfalls
+     WHERE transaction_id = $1 ORDER BY efecto_fiscal`, [id])).rows;
+
+  it('sin lotes, anota el déficit de los intereses y Fiscal lo avisa como una venta', async () => {
+    await prestamoTraspasado(100);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await runFifoEngine();
+    expect(await deficitsDe(repago)).toEqual([
+      { requested: 100, missing: 100, efecto_fiscal: 'ninguno' },
+      { requested: 1, missing: 1, efecto_fiscal: 'sin_computar' },
+    ]);
+    expect(await resumen()).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 0, netoPatrimonial: 0 });
+    expect((await request(app).get('/api/fiscal/2024/deficits')).body).toEqual([{ id: repago, fecha: '2024-06-01', tipo: 'MARGIN_REPAY', activos: ['AAA'] }]);
+    expect((await campana())?.count).toBeGreaterThanOrEqual(1);
+    // El detalle separa el principal, sin efecto en Fiscal, de los intereses.
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 101, sin_efecto: 100, coste_cero: false, sin_computar: true }]);
+  });
+
+  it('con la opción de coste 0, los intereses sin lote computan', async () => {
+    await prestamoTraspasado(100);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await activar();
+    await runFifoEngine();
+    expect((await deficitsDe(repago)).map(d => d.efecto_fiscal)).toEqual(['coste_cero', 'ninguno']);
+    // 1 AAA de intereses a 100 € con coste 0.
+    const r = await resumen();
+    expect(r).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 1 });
+    expect(r.netoPatrimonial).toBeCloseTo(100, 6);
+    // El principal sin efecto no impide decir que los intereses computaron con coste 0.
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 101, sin_efecto: 100, coste_cero: true, sin_computar: false }]);
+  });
+
+  it('la vista previa y el aviso tras guardar suman el principal y los intereses en un solo aviso por activo', async () => {
+    await prestamoTraspasado(100);
+    const datos = { operationType: 'MARGIN_REPAY', asset: 'AAA', amount: 101, wallet_id: W.spot, timestamp: '2024-06-01T10:00:00.000Z' };
+    const previa = (await request(app).post('/api/transactions/manual/preview').send(datos)).body;
+    expect(previa.efecto.faltantes).toEqual([{ asset: 'AAA', cantidad: 101, sinEfecto: 100, efecto: 'sin_computar' }]);
+    expect(previa.warnings.filter((w: string) => w.startsWith('Lotes insuficientes'))).toEqual(['Lotes insuficientes en esa fecha: faltan 101 AAA en esta wallet (100 sin efecto en Fiscal).']);
+    const alta = await request(app).post('/api/transactions/manual').send(datos);
+    expect(alta.status, JSON.stringify(alta.body)).toBeLessThan(300);
+    await (await import('../../modules/fifo/recalculo')).recalculosTerminados();
+    const avisos = (await request(app).get(`/api/fifo/avisos/${alta.body.id ?? alta.body.transaction?.id}`)).body.avisos as string[];
+    expect(avisos).toEqual([expect.stringMatching(/^Lotes insuficientes: faltan 101 AAA en tu historial \(100 sin efecto en Fiscal\)\. El resto no se ha computado/)]);
+  });
+
+  it('con lotes parciales, el principal consume lo que hay y anota lo que falta sin efecto fiscal', async () => {
+    await prestamoTraspasado(60);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await runFifoEngine();
+    expect(await deficitsDe(repago)).toEqual([
+      { requested: 100, missing: 60, efecto_fiscal: 'ninguno' },
+      { requested: 1, missing: 1, efecto_fiscal: 'sin_computar' },
+    ]);
+    const consumos = (await db.query(
+      `SELECT fiscal_event_type, SUM(quantity_consumed)::float AS q FROM fifo_lot_consumptions
+       WHERE consuming_transaction_id = $1 GROUP BY 1`, [repago])).rows;
+    expect(consumos).toEqual([{ fiscal_event_type: 'NONE', q: 40 }]);
+    expect((await resumen()).operacionesConDeficit).toBe(1);
+  });
+
+  it('la deuda se descuenta sin lotes: una devolución posterior es de intereses', async () => {
+    await prestamoTraspasado(100);
+    const principal = await tx({ op: 'MARGIN_REPAY', ts: '2024-03-01T10:00:00Z', amount: 100 });
+    await tx({ op: 'BUY', ts: '2024-04-01T10:00:00Z', amount: 1, eur: 50 });
+    const intereses = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 1 });
+    await runFifoEngine();
+    expect(await deficitsDe(principal)).toEqual([{ requested: 100, missing: 100, efecto_fiscal: 'ninguno' }]);
+    expect(await deficitsDe(intereses)).toEqual([]);
+    const fiscal = (await db.query(
+      `SELECT SUM(quantity_consumed)::float AS q, SUM(proceeds_eur)::float AS p FROM fifo_lot_consumptions
+       WHERE consuming_transaction_id = $1 AND fiscal_event_type <> 'NONE'`, [intereses])).rows[0];
+    // Toda la devolución es de intereses: 1 AAA transmitido a 100 € (antes, principal sin efecto).
+    expect(fiscal.q).toBeCloseTo(1, 9);
+    expect(fiscal.p).toBeCloseTo(100, 6);
+    expect(await resumen()).toMatchObject({ operacionesConDeficit: 0 });
+  });
+
+  it('sin deuda, la reubicación del FIFO global no se presenta como devolución del préstamo (#828)', async () => {
+    await tx({ op: 'BUY', ts: '2024-01-01T10:00:00Z', amount: 1, eur: 50, wallet: W.fria });
+    await tx({ op: 'BUY', ts: '2024-02-01T10:00:00Z', amount: 1, eur: 60 });
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-03-01T10:00:00Z', amount: 0.001 });
+    await runFifoEngine();
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.fifo.consumed.map((c: { wallet_name: string; fiscal_event_type: string; role: string; destination_name: string | null }) =>
+      [c.wallet_name, c.fiscal_event_type, c.role, c.destination_name])).toEqual([
+      ['Fría sintética', 'GAIN', 'intereses_margen', null],
+      ['Binance Spot', 'NONE', 'reubicacion', 'Fría sintética'],
+    ]);
   });
 });

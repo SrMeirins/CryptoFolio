@@ -1,6 +1,6 @@
 import { PoolClient } from 'pg';
 import { Transaction, FifoRunResult, FIAT_NO_LOT, FIFO_SHORTFALL_EPSILON, type OpcionesMotor } from '../constants';
-import { openLot, consumeLots, consumeWithoutEffect, getOpenLots, moveLots, updateLot } from '../lotPrimitives';
+import { openLot, consumeLots, consumeWithoutEffect, moveLots } from '../lotPrimitives';
 import { valorComisionesEnlazadas } from '../comisionesEnlazadas';
 import { marcarValoracion, precioTransmision, valorarPermutaEnMomento, type Valoracion } from '../valoracion';
 
@@ -144,9 +144,9 @@ export async function processLost(tx: Transaction, result: FifoRunResult, client
 // independientemente de qué lote FIFO se consuma en cada momento.
 export async function processMarginRepay(tx: Transaction, result: FifoRunResult, marginDebt: Map<string, number>, client: PoolClient): Promise<void> {
   if (FIAT_NO_LOT.has(tx.asset)) return;
-  const lots = await getOpenLots(tx.asset, tx.wallet_id, client);
-  if (lots.length === 0) return; // Sin lotes en la wallet del préstamo — silencioso
 
+  // La deuda se descuenta siempre, también sin lotes en la wallet (#847): si
+  // no, una devolución posterior tomaría sus intereses por principal.
   const key = `${tx.asset}|${tx.wallet_id}`;
   const debtBefore = marginDebt.get(key) ?? 0;
   const principal = Math.min(tx.amount, Math.max(0, debtBefore));
@@ -154,22 +154,13 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
   marginDebt.set(key, Math.max(0, debtBefore - tx.amount));
 
   // Principal: sin impacto fiscal, sale de los lotes de la wallet del préstamo.
-  let remaining = principal;
-  for (const lot of lots) {
-    if (remaining <= 0) break;
-    const consumed = Math.min(lot.quantityRemaining, remaining);
-    const costConsumed = lot.costBasisEur * (consumed / lot.quantityRemaining);
-    await client.query(
-      `INSERT INTO fifo_lot_consumptions (
-        lot_id, consuming_transaction_id,
-        quantity_consumed, cost_basis_consumed_eur,
-        proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
-      ) VALUES ($1, $2, $3, $4, $4, 0, 'NONE', $5)`,
-      [lot.id, tx.id, consumed, costConsumed, tx.timestamp]
-    );
-    await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - costConsumed);
-    result.lotsConsumed++;
-    remaining -= consumed;
+  // Lo que falte se anota como el déficit de un traspaso, sin efecto en Fiscal (#847).
+  if (principal > 0) {
+    const { missing, lots } = await consumeWithoutEffect(client, tx.id, tx.asset, tx.wallet_id, principal, tx.timestamp);
+    result.lotsConsumed += lots;
+    if (missing > FIFO_SHORTFALL_EPSILON) {
+      result.shortfalls.push({ txId: tx.id, asset: tx.asset, walletId: tx.wallet_id, requested: principal, missing, efecto: 'ninguno' });
+    }
   }
 
   // Intereses: se entregan unidades a cambio de un servicio, así que valen lo
