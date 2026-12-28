@@ -367,6 +367,8 @@ CREATE INDEX idx_transactions_cost_asset_upper ON transactions(UPPER(cost_asset)
 CREATE INDEX idx_transactions_fee_asset_upper  ON transactions(UPPER(fee_asset));
 CREATE INDEX idx_transactions_import           ON transactions(import_id);
 CREATE INDEX idx_transactions_deposito_externo ON transactions(timestamp) WHERE deposito_externo AND operation_type = 'DEPOSIT_CRYPTO' AND price_per_unit IS NULL;
+-- Clave foránea de las comisiones enlazadas (#736): ON DELETE SET NULL la recorre al borrar.
+CREATE INDEX idx_transactions_linked          ON transactions(linked_tx_id) WHERE linked_tx_id IS NOT NULL;
 ALTER TABLE transactions ADD CONSTRAINT chk_transactions_included_fee CHECK (
   (included_fee_asset IS NULL) = (included_fee_amount IS NULL)
   AND (included_fee_amount IS NULL OR included_fee_amount > 0)
@@ -423,6 +425,8 @@ CREATE TABLE fifo_lots (
 CREATE INDEX idx_fifo_lots_asset      ON fifo_lots(asset);
 CREATE INDEX idx_fifo_lots_asset_open ON fifo_lots(asset, is_closed, opened_at);
 CREATE INDEX idx_fifo_lots_wallet     ON fifo_lots(wallet_id);
+-- Clave foránea ON DELETE RESTRICT (#736): sin índice, borrar una transacción recorre la tabla.
+CREATE INDEX idx_fifo_lots_open_tx    ON fifo_lots(open_transaction_id);
 
 -- ============================================================
 -- TABLA: fifo_lot_consumptions

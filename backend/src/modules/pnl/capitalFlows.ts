@@ -1,5 +1,6 @@
 import { db } from '../../db/client';
 import { cargarDepositosEmparejados } from '../fifo/depositosEmparejados';
+import { SQL_LOTES_POR_DEFICIT } from './capitalFlowsSql';
 
 // Flujos de capital (#165): dinero o activos que entran o salen de la cartera
 // sin ser rendimiento. Se restan del cambio de valor para obtener el P&L.
@@ -90,9 +91,7 @@ export async function loadCapitalFlows(): Promise<CapitalFlow[]> {
   const ids = [...emparejados.keys()];
   const porDeficit = new Map<string, number>();
   if (ids.length > 0) {
-    const lotes = await db.query(
-      `SELECT open_transaction_id AS id, SUM(quantity_original)::float AS q
-       FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[]) GROUP BY open_transaction_id`, [ids]);
+    const lotes = await db.query(SQL_LOTES_POR_DEFICIT, [ids]);
     for (const r of lotes.rows as { id: string; q: number }[]) porDeficit.set(r.id, r.q);
   }
   const filas = (res.rows as (FlowRow & { id: string })[]).flatMap(r => {

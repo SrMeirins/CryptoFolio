@@ -5,6 +5,7 @@ import { conRecalculo, RecalculoFallido } from '../../modules/fifo/engine';
 import { registrarFalloFifo } from '../transactions/transactionsShared';
 import { db } from '../../db/client';
 import { uploadCsv } from './importsValidation';
+import { SQL_BORRAR_CONSUMOS_IMPORTACION, SQL_BORRAR_LOTES_IMPORTACION, SQL_BORRAR_OPERACIONES_IMPORTACION } from './borradoImportacionSql';
 
 const router = Router();
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,22 +74,12 @@ router.delete('/:id', async (req: Request, res: Response) => {
       const txIds = txRes.rows.map((r: { id: string }) => r.id);
 
       if (txIds.length > 0) {
-        await client.query(
-          `DELETE FROM fifo_lot_consumptions
-           WHERE consuming_transaction_id = ANY($1::uuid[])
-              OR lot_id IN (
-                SELECT id FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])
-              )`,
-          [txIds]
-        );
-        await client.query(
-          'DELETE FROM fifo_lots WHERE open_transaction_id = ANY($1::uuid[])',
-          [txIds]
-        );
+        await client.query(SQL_BORRAR_CONSUMOS_IMPORTACION, [txIds]);
+        await client.query(SQL_BORRAR_LOTES_IMPORTACION, [txIds]);
       }
 
       await client.query('DELETE FROM raw_transactions WHERE import_id = $1', [id]);
-      await client.query('DELETE FROM transactions WHERE import_id = $1', [id]);
+      await client.query(SQL_BORRAR_OPERACIONES_IMPORTACION, [id]);
       await client.query('DELETE FROM csv_imports WHERE id = $1', [id]);
       return txIds.length > 0;
     }, async (habiaOperaciones, client) => habiaOperaciones
