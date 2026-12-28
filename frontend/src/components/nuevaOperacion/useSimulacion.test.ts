@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { portfolioApi, type ManualTxPreview } from '../../api/portfolio'
-import { MOTIVO_SIMULACION_TARDA, pedirSimulacion, SIMULACION_LIMITE_MS, SimulacionTardia } from './useSimulacion'
+import { claveSimulacion, MOTIVO_SIMULACION_TARDA, pedirSimulacion, previewDeConsulta, resultadoDeErrorDeConfirmacion, SIMULACION_LIMITE_MS, SIMULACION_TARDIA, simularParaConfirmar, SimulacionTardia } from './useSimulacion'
 
 const OK: ManualTxPreview = { warnings: [], priceEur: 1, estimatedGainLoss: 2, efecto: null }
 
@@ -75,5 +76,45 @@ describe('pedirSimulacion: límite de espera (#866)', () => {
   it('una simulación sustituida sigue lanzando el error que se reintenta', async () => {
     vi.spyOn(portfolioApi, 'previewManualTx').mockResolvedValue({ ...OK, motivoSinEfecto: 'sustituida' })
     await expect(pedirSimulacion('{}', 1000)).rejects.not.toBeInstanceOf(SimulacionTardia)
+  })
+})
+
+describe('SimulacionTardia y la vista previa (#866)', () => {
+  it('el resumen mapea la tardanza a SIMULACION_TARDIA y no a «sin vista previa»', () => {
+    expect(previewDeConsulta(true, new SimulacionTardia(), undefined)).toBe(SIMULACION_TARDIA)
+    expect(previewDeConsulta(true, new Error('otro'), OK)).toBeNull()
+    expect(previewDeConsulta(true, null, OK)).toBe(OK)
+    expect(previewDeConsulta(false, new SimulacionTardia(), OK)).toBeNull()
+  })
+
+  it('la confirmación sigue sin efecto ante la tardanza y muestra cualquier otro error', () => {
+    expect(resultadoDeErrorDeConfirmacion(new SimulacionTardia())).toEqual({ preview: SIMULACION_TARDIA })
+    expect(resultadoDeErrorDeConfirmacion(new Error('falló'))).toEqual({ error: 'falló' })
+  })
+})
+
+describe('simularParaConfirmar con la simulación en vuelo (#866)', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('si el observador del resumen se desmonta y cancela la petición compartida, la pide otra vez', async () => {
+    const qc = new QueryClient()
+    const json = '{"a":1}'
+    let llamadas = 0
+    vi.spyOn(portfolioApi, 'previewManualTx').mockImplementation((_d, signal) => {
+      llamadas++
+      return new Promise<ManualTxPreview>((resolve, reject) => {
+        if (llamadas === 1) signal?.addEventListener('abort', () => reject(new DOMException('abortada', 'AbortError')))
+        else resolve(OK)
+      })
+    })
+    // El resumen en vivo: observador con la señal consumida, como useSimulacion.
+    const observador = new QueryObserver(qc, { queryKey: claveSimulacion(json), queryFn: ({ signal }) => pedirSimulacion(json, 25_000, signal), retry: false })
+    const baja = observador.subscribe(() => {})
+    await vi.waitFor(() => expect(llamadas).toBe(1))
+    // «Revisar y guardar»: la confirmación se engancha a la petición en vuelo y el formulario se desmonta.
+    const confirmacion = simularParaConfirmar(qc, json)
+    baja()
+    await expect(confirmacion).resolves.toBe(OK)
+    expect(llamadas).toBe(2)
   })
 })

@@ -10,24 +10,30 @@ const BASE = '/api'
 const REQUEST_TIMEOUT_MS = 30_000
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const externa = options?.signal ?? undefined
+  // Señal externa ya abortada (p. ej. la de React Query): se relanza tal cual, no es un tiempo agotado.
+  if (externa?.aborted) throw new DOMException('Petición cancelada', 'AbortError')
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  // Sin AbortSignal.any (Chrome 116, Safari 17.4): la señal externa se enlaza a mano con el límite propio.
+  const cancelar = () => controller.abort()
+  externa?.addEventListener('abort', cancelar)
   let res: Response
   try {
-    // Una señal externa (p. ej. la de React Query) también cancela la petición, además del límite propio.
-    const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
     res = await fetch(`${BASE}${path}`, {
       ...options,
-      signal,
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json', ...options?.headers },
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
+      if (externa?.aborted) throw err
       throw new Error(`Tiempo de espera agotado (${REQUEST_TIMEOUT_MS / 1000}s) al llamar a ${path}`, { cause: err })
     }
     throw err
   } finally {
     clearTimeout(timeout)
+    externa?.removeEventListener('abort', cancelar)
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }))

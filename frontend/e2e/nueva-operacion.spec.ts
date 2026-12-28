@@ -1,7 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from './base'
 import { borrarOperacion, esperarRecalculo } from './recalculo'
 import { registrarActivo } from './activos'
-import { servirPreview } from './previewSimulada'
 
 // «Nueva operación» (#551): botón y atajo N, buscador de tipos, resumen en vivo
 // con el efecto fiscal, saldo con «Máx.» y que lo estimado coincida con Fiscal
@@ -14,22 +13,23 @@ const ANIO = 2024
 /** Wallets que crean los tests de este spec: si una ejecución anterior quedó a medias, se limpian antes. */
 const WALLETS_DEL_SPEC = ['E2E nueva operación', 'E2E destino traspaso', 'E2E rechazo fecha', 'E2E catálogo', 'E2E error guardado']
 
-/** Borra primero las operaciones y después las wallets residuales (con operaciones, borrarlas da 409). */
+/** Borra, en una pasada, las operaciones y después las wallets residuales (con operaciones, borrarlas da 409). */
 async function limpiarResiduos(request: APIRequestContext) {
   const wallets = ((await (await request.get('/api/wallets')).json()) as { id: string; name: string }[]).filter(w => WALLETS_DEL_SPEC.includes(w.name))
   if (wallets.length === 0) return
-  const ids = new Set(wallets.map(w => w.id))
-  const lista = await (await request.get(`/api/transactions?search=${ACTIVO}&limit=200`)).json() as { transactions: { id: string; wallet_id: string }[] }
-  for (const id of wallets.map(w => w.id)) {
-    const propias = await (await request.get(`/api/transactions?wallet_id=${id}&limit=200`)).json() as { transactions: { id: string; wallet_id: string }[] }
-    for (const t of [...propias.transactions, ...lista.transactions].filter(x => ids.has(x.wallet_id))) await borrarOperacion(request, t.id).catch(() => {})
+  for (const w of wallets) {
+    const propias = await (await request.get(`/api/transactions?wallet_id=${w.id}&limit=200`)).json() as { transactions: { id: string; wallet_id: string }[] }
+    for (const t of propias.transactions.filter(x => x.wallet_id === w.id)) await borrarOperacion(request, t.id)
   }
   await esperarRecalculo(request)
   for (const w of wallets) await request.delete(`/api/wallets/${w.id}`)
 }
 
-async function crearEscenario(request: APIRequestContext) {
+test.beforeAll(async ({ request }) => {
   await limpiarResiduos(request)
+})
+
+async function crearEscenario(request: APIRequestContext) {
   const wallet = await request.post('/api/wallets', { data: { name: 'E2E nueva operación', type: 'hardware' } })
   expect(wallet.ok()).toBe(true)
   const walletId = (await wallet.json() as { id: string }).id
@@ -72,14 +72,12 @@ async function limpiar(request: APIRequestContext, walletId: string) {
   await request.delete(`/api/wallets/${walletId}`)
 }
 
-// El precio del día y la vista previa los sirve el propio spec (#866): la cola real de precios
-// (CoinGecko, Binance) puede tardar o quedarse bloqueada en CI y la vista previa se quedaría en
-// «Calculando…». No hay forma limpia de sembrar la caché de precios del backend desde e2e (ninguna
-// API escribe en ella) y el servidor pide el precio dentro de la propia vista previa, así que se
-// intercepta con una respuesta coherente con el escenario (ver previewSimulada.ts). Los tests que
-// necesitan otra respuesta registran su propia ruta, que tiene prioridad sobre esta.
+// El precio del día del formulario lo sirve el propio spec (#866): la cola real de precios (CoinGecko,
+// Binance) puede tardar en CI. La vista previa pasa por el backend real (motor, validación y avisos):
+// el backend acota su consulta de precio informativo y, con el precio que llega en el alta, no
+// depende del proveedor. Los tests que necesitan otra respuesta registran su propia ruta, que tiene
+// prioridad sobre esta.
 test.beforeEach(async ({ page }) => {
-  await servirPreview(page, ACTIVO)
   await page.route('**/api/prices/historical?**', route => {
     const asset = new URL(route.request().url()).searchParams.get('asset') ?? ''
     // El activo inventado del spec no tiene precio, como con el proveedor real.
@@ -602,6 +600,31 @@ test('la simulación que no contesta: primero «Calculando…» y, al vencer el 
     await expect(resumen).toHaveAttribute('aria-busy', 'false')
     await expect(resumen).not.toContainText('Calculando…')
     await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeEnabled()
+  } finally {
+    liberar()
+    await limpiar(request, walletId)
+  }
+})
+
+test('con la simulación sin respuesta se llega a «Revisar y guardar» y se puede guardar sin efecto estimado', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  let liberar: () => void = () => {}
+  const bloqueada = new Promise<void>(resolve => { liberar = resolve })
+  // Solo se bloquea la vista previa; el guardado va al backend real.
+  await page.route('**/api/transactions/manual/preview', async route => {
+    await bloqueada
+    await route.abort().catch(() => {})
+  })
+  await page.clock.install()
+  try {
+    const { dialog } = await rellenarVenta(page)
+    await page.clock.runFor(1_000)
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await page.clock.runFor(26_000)
+    await expect(dialog.getByText('La simulación tarda más de lo normal. Se calculará al guardar.')).toBeVisible()
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
   } finally {
     liberar()
     await limpiar(request, walletId)

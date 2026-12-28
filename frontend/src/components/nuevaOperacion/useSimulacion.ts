@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { isCancelledError, keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
 import { portfolioApi, type ManualTxPreview, type OperationType, type Transaction } from '../../api/portfolio'
 import { useDebounce } from '../../hooks/useDebounce'
 import { buildTxData } from '../manualTxData'
@@ -72,6 +72,35 @@ export async function pedirSimulacion(payloadJson: string, limiteMs = SIMULACION
   }
 }
 
+/**
+ * Simulación de la confirmación: la misma que el resumen en vivo si los datos no cambiaron (#551).
+ * Si el resumen la tenía en vuelo, al desmontarse el formulario React Query cancela esa petición
+ * compartida y esta llamada recibe una cancelación: se pide una vez más, ya sin observador (#866).
+ */
+export async function simularParaConfirmar(queryClient: QueryClient, json: string): Promise<ManualTxPreview> {
+  const pedir = () => queryClient.fetchQuery({
+    queryKey: claveSimulacion(json), queryFn: () => pedirSimulacion(json), staleTime: SIMULACION_VIGENTE_MS, retry: reintentarSustituida, retryDelay: 300,
+  })
+  try {
+    return await pedir()
+  } catch (e) {
+    if (isCancelledError(e)) return pedir()
+    throw e
+  }
+}
+
+/** Qué enseña el resumen según el estado de la consulta: la tardanza es un caso propio, el resto de errores no da vista previa. */
+export function previewDeConsulta(hayPayload: boolean, error: unknown, data: ManualTxPreview | undefined): ManualTxPreview | null {
+  if (!hayPayload) return null
+  if (error instanceof SimulacionTardia) return SIMULACION_TARDIA
+  return error ? null : data ?? null
+}
+
+/** Resultado de la confirmación ante un error de la simulación: con tardanza se sigue sin efecto; otro error se muestra. */
+export function resultadoDeErrorDeConfirmacion(e: unknown): { preview: ManualTxPreview } | { error: string } {
+  return e instanceof SimulacionTardia ? { preview: SIMULACION_TARDIA } : { error: (e as Error).message }
+}
+
 /** Tiempo durante el que la confirmación reutiliza la simulación del formulario sin repetirla. */
 export const SIMULACION_VIGENTE_MS = 60_000
 
@@ -105,7 +134,7 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
 
   const obsoleta = clave !== json
   return {
-    preview: !payload ? null : simulacion.error instanceof SimulacionTardia ? SIMULACION_TARDIA : simulacion.isError ? null : simulacion.data ?? null,
+    preview: previewDeConsulta(!!payload, simulacion.error, simulacion.data),
     calculando: !!payload && (obsoleta || simulacion.isFetching),
   }
 }

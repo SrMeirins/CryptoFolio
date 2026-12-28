@@ -46,6 +46,30 @@ async function simularOperacion(datos: VistaPrevia): Promise<{ efecto: EfectoSim
   }
 }
 
+/**
+ * Tiempo máximo que la vista previa espera al precio informativo del día (#866). El precio solo se
+ * muestra: no entra en la simulación. Si el proveedor (Binance, CoinGecko) tarda por sus reintentos o
+ * su cola, la vista previa sigue sin él en lugar de quedarse esperando antes de simular.
+ */
+export const LIMITE_PRECIO_VISTA_PREVIA_MS = 5_000;
+
+/**
+ * Precio del día acotado en el tiempo: null si no hay, si falla o si no llega a tiempo. La consulta
+ * que vence sigue en segundo plano (lookupHistoricalPriceEur no admite cancelación) y, al terminar,
+ * deja el precio en la caché; su resultado ya no se usa.
+ */
+export async function precioInformativo(asset: string, date: Date, limiteMs = LIMITE_PRECIO_VISTA_PREVIA_MS): Promise<number | null> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  // `Promise.resolve().then` también recoge un fallo síncrono de la consulta.
+  const consulta = Promise.resolve().then(() => lookupHistoricalPriceEur(asset, date)).then(p => (p !== null && p > 0 ? p : null), () => null);
+  const limite = new Promise<null>(resolve => { temporizador = setTimeout(() => resolve(null), limiteMs); });
+  try {
+    return await Promise.race([consulta, limite]);
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
 // ── POST /api/transactions/manual/preview ──────────────────────────────────
 router.post('/manual/preview', async (req: Request, res: Response) => {
   const validation = vistaPreviaSchema.safeParse(req.body);
@@ -89,11 +113,13 @@ router.post('/manual/preview', async (req: Request, res: Response) => {
 
   // Precio histórico (FORK siempre 0). La vista previa no escribe nada: usa la consulta
   // que no registra símbolos desconocidos ni guarda el centinela de «sin precio» (#551).
+  // Es informativo y va acotado (#866); la simulación de abajo no se acota aquí: su resultado
+  // depende de los precios que usa el motor y el cliente ya corta a los 25 s.
   const { finalAsset } = resolveFinalAssetAmount(datos.operationType, datos.asset, datos.amount, datos.feeAsset, datos.feeAmount);
   let priceEur: number | null = null;
   // Con la fecha o el activo ya inválidos no se consulta la red (#720).
   if (!invalida && finalAsset && !ZERO_COST_OPS.has(datos.operationType)) {
-    try { const p = await lookupHistoricalPriceEur(finalAsset, date); priceEur = p !== null && p > 0 ? p : null; } catch { /* ignorar */ }
+    priceEur = await precioInformativo(finalAsset, date);
   }
 
   // La ganancia o pérdida y el déficit de lotes son los del motor en la fecha de la
