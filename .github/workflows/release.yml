@@ -16,25 +16,126 @@ jobs:
     name: Lint & typecheck
     uses: ./.github/workflows/_lint.yml
 
+  # El commit del tag debe estar en main: un tag sobre una rama sin revisar no
+  # llega a empaquetar nada (#743).
+  verify-tag:
+    name: El tag está en main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Comprobar que el commit es ancestro de origin/main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::El commit del tag $GITHUB_REF_NAME ($GITHUB_SHA) no está en main. Fusiona la rama antes de etiquetar."
+            exit 1
+          fi
+
+      # /cerrar-epica fija la versión en los package.json y escribe la sección
+      # del CHANGELOG antes de etiquetar: el tag debe coincidir con ambas.
+      - name: Comprobar que la versión del tag coincide con el CHANGELOG y el paquete
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! grep -qF "## [${VERSION}]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md no tiene la sección '## [${VERSION}]' del tag $GITHUB_REF_NAME."
+            exit 1
+          fi
+          PAQUETE="$(node -p "require('./electron/package.json').version")"
+          if [ "$PAQUETE" != "$VERSION" ]; then
+            echo "::error::electron/package.json está en $PAQUETE y el tag es $VERSION."
+            exit 1
+          fi
+
+  test-backend:
+    name: Tests — backend
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Misma imagen y digest que ci.yml.
+        image: public.ecr.aws/docker/library/postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+        env:
+          POSTGRES_USER: cryptotracker
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install
+        working-directory: backend
+        run: npm ci
+
+      - name: Test
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://cryptotracker:ci_test_password@localhost:5432/postgres
+        run: npm test
+
+  test-electron:
+    name: Tests — electron
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: electron/package-lock.json
+
+      - name: Install
+        working-directory: electron
+        run: npm ci
+
+      - name: Test
+        working-directory: electron
+        run: npm test
+
   # ── Pre-crear el draft ANTES de que los 3 builders arranquen ─────────────
   # Sin este job, cada builder intenta crear el draft al mismo tiempo y los
   # que llegan tarde ven "release doesn't exist" y pierden el upload.
   create-draft:
     name: Create draft release
-    needs: lint
+    needs: [lint, verify-tag, test-backend, test-electron]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     timeout-minutes: 15
-    outputs:
-      version: ${{ steps.version.outputs.VERSION }}
     steps:
-      # Extraer versión del tag (v1.2.3 → 1.2.3) para inyectarla en electron/package.json
-      - name: Extract version
-        id: version
-        shell: bash
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
-
       - name: Create draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,7 +169,6 @@ jobs:
       os: ${{ matrix.os }}
       platform: ${{ matrix.platform }}
       publish: true
-      version: ${{ needs.create-draft.outputs.version }}
     secrets: inherit
 
   # ── Publicar el draft solo cuando los 3 plataformas han subido sus assets ──
@@ -82,6 +182,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract release notes from CHANGELOG
         shell: bash
@@ -92,6 +194,28 @@ jobs:
             echo "::error::No se encontró la sección '## [${VERSION}]' en CHANGELOG.md (o está vacía). Añade la entrada antes de publicar el release."
             exit 1
           fi
+
+      # Las sumas las calcula cada job de build sobre sus ficheros (artefactos
+      # sumas-*). Aquí se contrastan con lo que hay en el borrador: si un
+      # instalador cambió o falta alguno de los tres sistemas, falla antes de
+      # publicar (#743).
+      - name: Descargar las sumas de los builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sumas-*
+          merge-multiple: true
+          path: sumas
+
+      - name: Contrastar el borrador con las sumas y generar SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir assets
+          gh release download "${{ github.ref_name }}" --dir assets --repo "${{ github.repository }}"
+          node scripts/ci/sha256sums.mjs unir sumas assets SHA256SUMS
+          cp SHA256SUMS assets/SHA256SUMS
+          (cd assets && sha256sum -c SHA256SUMS)
+          gh release upload "${{ github.ref_name }}" SHA256SUMS --clobber --repo "${{ github.repository }}"
 
       - name: Publish draft → release
         env:

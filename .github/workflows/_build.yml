@@ -16,11 +16,6 @@ on:
         required: false
         type: boolean
         default: false
-      version:
-        description: "Versión a inyectar en electron/package.json (sin la 'v' inicial). Vacío = no se toca."
-        required: false
-        type: string
-        default: ''
 
 jobs:
   build:
@@ -31,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -61,16 +58,9 @@ jobs:
         working-directory: electron
         run: npm ci
 
-      # Sobrescribe electron/package.json#version con la del tag — el valor
-      # committeado en el repo es solo un punto de partida razonable (se
-      # mantiene sincronizado a mano con el último tag real), nunca la
-      # fuente de verdad real. electron-builder lo usa para nombrar los
-      # instaladores (CryptoFolio-Setup-X.Y.Z.exe, etc.).
-      - name: Set version
-        if: inputs.version != ''
-        working-directory: electron
-        run: npm pkg set version=${{ inputs.version }}
-
+      # La versión de electron/package.json (y la de backend y frontend) la fija
+      # /cerrar-epica con npm version antes de etiquetar, y verify-tag exige que
+      # coincida con el tag. electron-builder la usa para nombrar los instaladores.
       - name: Build Electron TS
         working-directory: electron
         run: npm run build
@@ -93,6 +83,26 @@ jobs:
       - name: Comprobar el Postgres embebido de los artefactos de macOS
         if: inputs.platform == 'mac'
         run: node scripts/ci/check-mac-artifacts.mjs releases
+
+      # La suma se calcula en el mismo job que empaqueta, sobre los ficheros que
+      # electron-builder acaba de subir al borrador, y viaja como artefacto del
+      # workflow: el job publish la contrasta con lo que hay en el borrador (#743).
+      - name: Sumas SHA-256 de los instaladores
+        if: inputs.publish == true
+        shell: bash
+        run: |
+          mkdir sumas
+          node scripts/ci/sha256sums.mjs generar releases "sumas/${{ inputs.platform }}.txt"
+          cat "sumas/${{ inputs.platform }}.txt"
+
+      - name: Subir las sumas como artefacto
+        if: inputs.publish == true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sumas-${{ inputs.platform }}
+          path: sumas/${{ inputs.platform }}.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Subir instalador de prueba como artefacto
         if: inputs.publish == false
