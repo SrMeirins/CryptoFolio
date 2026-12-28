@@ -323,3 +323,74 @@ describe('opción prudente: la parte sin lote, con coste 0 (#709)', () => {
     expect(ventas.closedBuys).toHaveLength(1);
   });
 });
+
+// Devolución de margen sin lotes en la wallet (#847): los intereses son una
+// transmisión (#705) y su déficit se anota como el de una venta; el principal
+// que falte, sin efecto en Fiscal. La deuda se descuenta igualmente.
+describe('devolución de margen sin lotes suficientes (#847)', () => {
+  /** Préstamo de 100 AAA en Spot que se traspasa (entero o en parte) a la fría. */
+  async function prestamoTraspasado(traspaso: number): Promise<void> {
+    await tx({ op: 'MARGIN_BORROW', ts: '2024-01-01T10:00:00Z', amount: 100 });
+    await tx({ op: 'TRANSFER_INTERNAL', ts: '2024-02-01T10:00:00Z', amount: traspaso, dest: W.fria });
+  }
+  const deficitsDe = async (id: string) => (await db.query(
+    `SELECT requested::float AS requested, missing::float AS missing, efecto_fiscal FROM fifo_shortfalls
+     WHERE transaction_id = $1 ORDER BY efecto_fiscal`, [id])).rows;
+
+  it('sin lotes, anota el déficit de los intereses y Fiscal lo avisa como una venta', async () => {
+    await prestamoTraspasado(100);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await runFifoEngine();
+    expect(await deficitsDe(repago)).toEqual([
+      { requested: 100, missing: 100, efecto_fiscal: 'ninguno' },
+      { requested: 1, missing: 1, efecto_fiscal: 'sin_computar' },
+    ]);
+    expect(await resumen()).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 0, netoPatrimonial: 0 });
+    expect((await request(app).get('/api/fiscal/2024/deficits')).body).toEqual([{ id: repago, fecha: '2024-06-01', tipo: 'MARGIN_REPAY', activos: ['AAA'] }]);
+    expect((await campana())?.count).toBeGreaterThanOrEqual(1);
+  });
+
+  it('con la opción de coste 0, los intereses sin lote computan', async () => {
+    await prestamoTraspasado(100);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await activar();
+    await runFifoEngine();
+    expect((await deficitsDe(repago)).map(d => d.efecto_fiscal)).toEqual(['coste_cero', 'ninguno']);
+    // 1 AAA de intereses a 100 € con coste 0.
+    const r = await resumen();
+    expect(r).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 1 });
+    expect(r.netoPatrimonial).toBeCloseTo(100, 6);
+  });
+
+  it('con lotes parciales, el principal consume lo que hay y anota lo que falta sin efecto fiscal', async () => {
+    await prestamoTraspasado(60);
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 101 });
+    await runFifoEngine();
+    expect(await deficitsDe(repago)).toEqual([
+      { requested: 100, missing: 60, efecto_fiscal: 'ninguno' },
+      { requested: 1, missing: 1, efecto_fiscal: 'sin_computar' },
+    ]);
+    const consumos = (await db.query(
+      `SELECT fiscal_event_type, SUM(quantity_consumed)::float AS q FROM fifo_lot_consumptions
+       WHERE consuming_transaction_id = $1 GROUP BY 1`, [repago])).rows;
+    expect(consumos).toEqual([{ fiscal_event_type: 'NONE', q: 40 }]);
+    expect((await resumen()).operacionesConDeficit).toBe(1);
+  });
+
+  it('la deuda se descuenta sin lotes: una devolución posterior es de intereses', async () => {
+    await prestamoTraspasado(100);
+    const principal = await tx({ op: 'MARGIN_REPAY', ts: '2024-03-01T10:00:00Z', amount: 100 });
+    await tx({ op: 'BUY', ts: '2024-04-01T10:00:00Z', amount: 1, eur: 50 });
+    const intereses = await tx({ op: 'MARGIN_REPAY', ts: '2024-06-01T10:00:00Z', amount: 1 });
+    await runFifoEngine();
+    expect(await deficitsDe(principal)).toEqual([{ requested: 100, missing: 100, efecto_fiscal: 'ninguno' }]);
+    expect(await deficitsDe(intereses)).toEqual([]);
+    const fiscal = (await db.query(
+      `SELECT SUM(quantity_consumed)::float AS q, SUM(proceeds_eur)::float AS p FROM fifo_lot_consumptions
+       WHERE consuming_transaction_id = $1 AND fiscal_event_type <> 'NONE'`, [intereses])).rows[0];
+    // Toda la devolución es de intereses: 1 AAA transmitido a 100 € (antes, principal sin efecto).
+    expect(fiscal.q).toBeCloseTo(1, 9);
+    expect(fiscal.p).toBeCloseTo(100, 6);
+    expect(await resumen()).toMatchObject({ operacionesConDeficit: 0 });
+  });
+});

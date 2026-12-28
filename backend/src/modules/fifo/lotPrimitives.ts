@@ -293,13 +293,15 @@ export async function moveLots(
 /**
  * Retira `quantity` de los lotes más antiguos de una wallet sin efecto fiscal
  * (consumo NONE) y devuelve su coste: la comisión de red sumada al coste del
- * traslado (#532). `missing` es lo que la wallet no tenía.
+ * traslado (#532) o el principal de una devolución de margen (#847). `missing`
+ * es lo que la wallet no tenía y `lots`, los lotes consumidos.
  */
 export async function consumeWithoutEffect(
   client: PoolClient, txId: string, asset: string, walletId: string, quantity: number, timestamp: Date,
-): Promise<{ costEur: number; missing: number }> {
+): Promise<{ costEur: number; missing: number; lots: number }> {
   let remaining = quantity;
   let costEur = 0;
+  let lots = 0;
   for (const lot of await getOpenLots(asset, walletId, client)) {
     if (remaining <= 0) break;
     const consumed = Math.min(lot.quantityRemaining, remaining);
@@ -315,8 +317,9 @@ export async function consumeWithoutEffect(
     await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - cost);
     costEur += cost;
     remaining -= consumed;
+    lots++;
   }
-  return { costEur, missing: Math.max(0, remaining) };
+  return { costEur, missing: Math.max(0, remaining), lots };
 }
 
 export async function getOpenLots(asset: string, walletId: string | null, client: PoolClient): Promise<FifoLot[]> {
