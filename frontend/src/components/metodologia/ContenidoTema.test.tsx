@@ -21,4 +21,10 @@ describe('Cómo calculamos (#493)', () => {
     expect(renderToStaticMarkup(<ContenidoTema tema="fifo" />)).toContain('art. 37.2')
     expect(renderToStaticMarkup(<ContenidoTema tema="compensacion" />)).toContain('arts. 48 y 49')
   })
+
+  it('los intereses de margen sin lotes computan y se avisan como una venta (#847)', () => {
+    const html = renderToStaticMarkup(<ContenidoTema tema="fifo" />)
+    expect(html).toContain('Si una venta, o los intereses de un préstamo de margen, superan las unidades registradas, la parte sin lote no computa y se avisa')
+    expect(html).not.toContain('ni computan ni se avisan')
+  })
 })

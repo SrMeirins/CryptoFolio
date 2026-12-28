@@ -829,7 +829,7 @@ Por defecto, la parte sin lote no computa y el resultado puede quedar infravalor
 
 Al cambiar la opción (o el criterio de la comisión de red) se recalcula el FIFO. Si el recálculo falla, la opción queda guardada y la app avisa de que falta recalcular.
 
-Devoluciones de margen (#847): los intereses son una transmisión y su déficit cuenta como el de una venta, con aviso y con la opción prudente. Lo que falte del principal se anota sin efecto en Fiscal, como un traspaso. La deuda se descuenta aunque la wallet del préstamo no tenga lotes, así que una devolución posterior separa bien principal e intereses.
+Devoluciones de margen (#847): los intereses son una transmisión y su déficit cuenta como el de una venta, con aviso y con la opción prudente. Lo que falte del principal se anota sin efecto en Fiscal, como un traspaso. La deuda se descuenta aunque la wallet del préstamo no tenga lotes, así que una devolución posterior separa bien principal e intereses. El detalle, la vista previa y el aviso tras guardar dan un solo aviso por activo y dicen cuánto es del principal, sin efecto en Fiscal. Al actualizar, si hay devoluciones de margen, el FIFO se recalcula al arrancar (migración 043).
 
 ## Apéndice C bis: Donaciones y pérdidas que no computan
 
