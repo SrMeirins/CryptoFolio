@@ -99,30 +99,44 @@ export function pdfBuffer(d: DatosExport, secciones: readonly Seccion[], generad
   const tabla = (cols: readonly ColPdf[], filas: Celda[][], total?: Celda[]) => {
     const escala = W / cols.reduce((s, c) => s + c.ancho, 0);
     const anchos = cols.map(c => c.ancho * escala);
-    const cabecera = () => {
-      doc.rect(M, y, W, ROW + 2).fill(C_HEAD);
-      let x = M;
-      doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C_TEXT);
-      cols.forEach((c, i) => { doc.text(c.titulo, x + 3, y + 4, { width: anchos[i] - 6, height: ROW - 5, align: c.alin ?? 'left', lineBreak: false, ellipsis: true }); x += anchos[i]; });
-      y += ROW + 2;
+    const fuenteDe = (c: Celda, negrita: boolean) => (c.negrita || negrita ? 'Helvetica-Bold' : 'Helvetica');
+    // Una celda que no cabe en su ancho se parte en varias líneas y la fila crece: nunca se corta con «…» (#859).
+    // Una fila de una sola celda (p. ej. «Sin datos») ocupa todo el ancho de la tabla.
+    const anchosDe = (celdas: Celda[]) => (celdas.length === 1 ? [W] : anchos);
+    const altoFila = (celdas: Celda[], negrita = false, minimo = ROW) => {
+      const ws = anchosDe(celdas);
+      return Math.max(minimo, ...celdas.map((c, i) => doc.font(fuenteDe(c, negrita)).fontSize(7.5).heightOfString(c.texto, { width: ws[i] - 6 }) + 7));
     };
-    const fila = (celdas: Celda[], fondo?: string, negrita = false) => {
-      if (y + ROW > BOTTOM) { nuevaPagina(); cabecera(); }
-      if (fondo) doc.rect(M, y, W, ROW).fill(fondo);
+    const cabeceraCeldas: Celda[] = cols.map(c => ({ texto: c.titulo, negrita: true }));
+    const cabecera = () => {
+      const alto = altoFila(cabeceraCeldas, true, ROW + 2);
+      doc.rect(M, y, W, alto).fill(C_HEAD);
       let x = M;
-      celdas.forEach((c, i) => {
-        doc.font(c.negrita || negrita ? 'Helvetica-Bold' : 'Helvetica').fontSize(7.5).fillColor(c.color ?? C_TEXT)
-          .text(c.texto, x + 3, y + 4, { width: anchos[i] - 6, height: ROW - 5, align: cols[i].alin ?? 'left', lineBreak: false, ellipsis: true });
+      cols.forEach((c, i) => {
+        doc.font('Helvetica-Bold').fontSize(7.5).fillColor(C_TEXT).text(c.titulo, x + 3, y + 4, { width: anchos[i] - 6, align: c.alin ?? 'left' });
         x += anchos[i];
       });
-      y += ROW;
+      y += alto;
+    };
+    const fila = (celdas: Celda[], fondo?: string, negrita = false) => {
+      const alto = altoFila(celdas, negrita);
+      if (y + alto > BOTTOM) { nuevaPagina(); cabecera(); }
+      if (fondo) doc.rect(M, y, W, alto).fill(fondo);
+      const ws = anchosDe(celdas);
+      let x = M;
+      celdas.forEach((c, i) => {
+        doc.font(fuenteDe(c, negrita)).fontSize(7.5).fillColor(c.color ?? C_TEXT)
+          .text(c.texto, x + 3, y + 4, { width: ws[i] - 6, align: celdas.length === 1 ? 'left' : cols[i].alin ?? 'left' });
+        x += ws[i];
+      });
+      y += alto;
     };
     espacio(ROW * 3);
     cabecera();
-    if (filas.length === 0) fila([{ texto: 'Sin datos en este ejercicio.', color: C_MUTED }, ...cols.slice(1).map(() => ({ texto: '' }))]);
+    if (filas.length === 0) fila([{ texto: 'Sin datos en este ejercicio.', color: C_MUTED }]);
     filas.forEach((f, i) => fila(f, i % 2 === 1 ? C_ALT : undefined));
     if (total) {
-      if (y + ROW > BOTTOM) { nuevaPagina(); cabecera(); }
+      if (y + altoFila(total, true) > BOTTOM) { nuevaPagina(); cabecera(); }
       doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.6).strokeColor(C_LINE).stroke();
       fila(total, undefined, true);
     }

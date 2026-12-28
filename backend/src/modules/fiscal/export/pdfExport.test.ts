@@ -28,6 +28,24 @@ function textoPaginas(pdf: Buffer): string[] {
   }
   return textos;
 }
+/** Cada texto de cada página con su y (en la página, de arriba abajo), según el Tm que escribe pdfkit. */
+function textosConY(pdf: Buffer): { y: number; texto: string }[][] {
+  const bruto = pdf.toString('latin1');
+  const paginasT: { y: number; texto: string }[][] = [];
+  for (const m of bruto.matchAll(/stream\r?\n/g)) {
+    const inicio = m.index! + m[0].length;
+    let contenido: string;
+    try { contenido = inflateSync(pdf.subarray(inicio, bruto.indexOf('endstream', inicio))).toString('latin1'); } catch { continue; }
+    if (!contenido.includes(' Tm')) continue;
+    const textos = [...contenido.matchAll(/1 0 0 1 [\d.]+ ([\d.]+) Tm\s*\/F\d+ [\d.]+ Tf\s*\[([^\]]*)\] TJ/g)].map(t => ({
+      y: 595.28 - Number(t[1]),
+      texto: [...t[2].matchAll(/<([0-9a-fA-F]+)>/g)].map(h => Buffer.from(h[1], 'hex').toString('latin1')).join(''),
+    }));
+    paginasT.push(textos);
+  }
+  return paginasT;
+}
+const PH_PAG = 595.28, TOP_PAG = 0;
 const paginas = (pdf: Buffer) => (pdf.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length;
 
 describe('pdfExport', () => {
@@ -65,6 +83,57 @@ describe('pdfExport', () => {
     doc.font('Helvetica').fontSize(7.5);
     const tipo = COLS_OPERACIONES.findIndex(c => c.titulo === 'Tipo');
     expect(doc.widthOfString('Pago de comisión')).toBeLessThanOrEqual(anchoCelda(COLS_OPERACIONES, tipo));
+  });
+
+  it('ningún texto de la tabla se corta con puntos suspensivos: «Moneda de curso legal» sale entero (#859)', async () => {
+    const largo = { ...ev(0), contrapartidaDescripcion: 'Moneda de curso legal', wallet: 'Cartera principal de largo plazo' };
+    const d = construirExport({ year: 2025, eventos: [largo], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const [pagina] = textoPaginas(await pdfBuffer(d, ['operaciones'], '13/11/2026'));
+    // Al partirse en líneas, el texto sale en trozos: se compara sin espacios.
+    const plano = pagina.replace(/\s+/g, '');
+    expect(plano).toContain('Monedadecursolegal');
+    expect(plano).toContain('Carteraprincipaldelargoplazo');
+    expect(pagina).not.toMatch(/…|\x85|\.\.\./);
+  });
+
+  it('paginación con descripciones largas: cabecera repetida, nada fuera de la página y sin puntos suspensivos (#859)', async () => {
+    const larga = 'Descripción muy larga de la contraprestación que obliga a partir la celda en varias líneas dentro de la columna';
+    const eventos = Array.from({ length: 80 }, (_, i) => ({ ...ev(i), contrapartidaDescripcion: `${larga} ${i}` }));
+    const d = construirExport({ year: 2025, eventos, rendimientos: [], anios: [{ year: 2025, netoGP: 4000, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    const pdf = await pdfBuffer(d, ['operaciones'], '13/11/2026');
+    const pags = textosConY(pdf);
+    expect(pags.length).toBeGreaterThan(1);
+    for (const pag of pags) {
+      expect(pag.some(t => t.texto === 'Resultado')).toBe(true);
+      // El texto de las filas va por encima del pie (y = PH - M - 4) y de la cabecera de página.
+      for (const t of pag.filter(t => t.y > TOP_PAG && t.y < PH_PAG - 40)) expect(t.y).toBeLessThanOrEqual(PH_PAG - 36 - 16);
+      expect(pag.some(t => /…|\x85/.test(t.texto))).toBe(false);
+    }
+    expect(pags.flat().filter(t => t.texto.startsWith('Descripci')).length).toBe(80);
+  });
+
+  it('un ejercicio sin datos pone «Sin datos en este ejercicio.» en una sola línea a todo el ancho (#859)', async () => {
+    const d = construirExport({ year: 2025, eventos: [], rendimientos: [], anios: [], tipos: [19, 21, 23, 27, 30] });
+    const pags = textosConY(await pdfBuffer(d, ['operaciones', 'rendimientos', 'lotes'], '13/11/2026'));
+    const sin = pags.flat().filter(t => t.texto.startsWith('Sin datos'));
+    expect(sin).toHaveLength(3);
+    for (const t of sin) expect(t.texto).toBe('Sin datos en este ejercicio.');
+  });
+
+  it('un total cuyo rótulo se parte en dos líneas no queda solo ni se corta (#859)', async () => {
+    const noComp = (i: number) => ({ ...ev(i), noComputable: true, gananciaPerdidaEur: -10 });
+    // Se barren recuentos de filas para que el total caiga justo en el borde de alguna página.
+    for (let n = 20; n <= 34; n++) {
+      const d = construirExport({ year: 2025, eventos: Array.from({ length: n }, (_, i) => noComp(i)), rendimientos: [], anios: [{ year: 2025, netoGP: 0, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+      const pags = textosConY(await pdfBuffer(d, ['operaciones'], '13/11/2026'));
+      const total = pags.map((p, k) => ({ k, t: p.filter(x => x.texto.startsWith('Total')) })).filter(x => x.t.length > 0);
+      expect(total.length).toBeGreaterThan(0);
+      const ultima = pags[pags.length - 1];
+      // El total comparte página con filas de datos o con la cabecera repetida, nunca va suelto.
+      expect(ultima.some(t => t.texto === 'Resultado')).toBe(true);
+      expect(ultima.filter(t => t.texto === 'Total' || t.texto.startsWith('Total n')).length).toBeGreaterThan(0);
+      for (const p of pags) expect(p.some(t => /…|\x85/.test(t.texto))).toBe(false);
+    }
   });
 
   it('sin pagos de comisión no hay nota', () => {
