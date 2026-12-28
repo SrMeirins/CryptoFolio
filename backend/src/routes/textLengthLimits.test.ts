@@ -37,6 +37,8 @@ describe('límites de longitud en campos de texto libre del backend', () => {
   });
 
   afterAll(async () => {
+    // El recálculo en segundo plano de las altas sigue usando la base: se espera antes de cerrarla.
+    await (await import('../modules/fifo/recalculo')).recalculosTerminados();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
