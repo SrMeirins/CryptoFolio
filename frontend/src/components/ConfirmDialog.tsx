@@ -43,7 +43,7 @@ export function ConfirmDialog({
         )}
       />
       <p id={messageId} className="px-5 pt-3 text-sm text-fg-muted leading-relaxed">{message}</p>
-      <div className="flex gap-3 justify-end p-5">
+      <div className="flex flex-col-reverse sm:flex-row gap-3 sm:justify-end p-5 [&>button]:w-full sm:[&>button]:w-auto">
         <Button ref={cancelRef} variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
         <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
       </div>

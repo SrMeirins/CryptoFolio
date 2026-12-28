@@ -131,3 +131,38 @@ test('«Empezar de nuevo» pide confirmación si hay trabajo y descarta al confi
   await subirSintetico(page)
   await expect(page.getByRole('button', { name: 'Ignorar' })).toBeVisible()
 })
+
+test('con una decisión tomada, «Seguir aquí» en el paso de catalogar conserva el asistente', async ({ page }) => {
+  await page.route('**/api/**', r => (r.request().method() === 'GET' ? r.continue() : r.abort()))
+  await page.route('**/api/settings/pending-deposits', r => r.fulfill({ json: [] }))
+  await page.route('**/api/imports/preview', r => r.fulfill({ json: {
+    ...PREVIEW_DESCONOCIDA,
+    validation: { ...PREVIEW_DESCONOCIDA.validation, unknownOperations: ['Operación sintética', 'Otra sintética'] },
+    unknownOperationSamples: { ...PREVIEW_DESCONOCIDA.unknownOperationSamples, 'Otra sintética': { originalLabel: 'Otra sintética', timestamp: '2024-01-01T10:00:00.000Z', asset: 'AAA', amount: 1 } },
+  } }))
+  await subirSintetico(page)
+  await page.getByRole('button', { name: 'Ignorar' }).first().click()
+  await page.getByRole('button', { name: 'Catalogar' }).last().click()
+  await expect(page.getByLabel('Buscar tipo de operación')).toBeVisible()
+
+  await page.getByRole('navigation').getByRole('link', { name: 'Historial' }).click()
+  await page.getByRole('dialog', { name: '¿Salir de la revisión?' }).getByRole('button', { name: 'Seguir aquí' }).click()
+  await expect(page).toHaveURL(/\/import/)
+  await expect(page.getByLabel('Buscar tipo de operación')).toBeVisible()
+})
+
+test('el diálogo de reinicio cabe en 390 px y apila los botones', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await revisionConDesconocida(page)
+  await page.getByRole('button', { name: 'Ignorar' }).click()
+  await page.getByRole('button', { name: 'Empezar de nuevo' }).first().click()
+  const dialogo = page.getByRole('dialog', { name: '¿Empezar de nuevo?' })
+  const seguir = dialogo.getByRole('button', { name: 'Seguir revisando' })
+  const descartar = dialogo.getByRole('button', { name: 'Descartar y empezar de nuevo' })
+  for (const b of [seguir, descartar]) {
+    const box = (await b.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+  }
+  expect((await descartar.boundingBox())!.y).toBeLessThan((await seguir.boundingBox())!.y)
+})

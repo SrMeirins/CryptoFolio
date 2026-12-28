@@ -17,7 +17,7 @@ import { exigirExito } from '../utils/exigirExito'
 import { importacionGuardadaConError } from './import/progreso'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
-import { useWithdrawalDestinations, useDepositCosts, useResolvedOps, clearImportSessionStorage } from './import/useImportSessionState'
+import { useWithdrawalDestinations, useDepositCosts, useResolvedOps, clearImportSessionStorage, FIRMA_KEY } from './import/useImportSessionState'
 import { cardClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
 import { pasoDeStage, tituloPaso, type Paso } from './import/wizard'
@@ -29,9 +29,6 @@ import { hayTrabajoEnRevision } from './import/trabajoEnRevision'
 import { useTituloImportacion } from './import/useTituloImportacion'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { failure } from '../utils/queryFailure'
-
-// Firma de la selección: si se vuelven a subir los mismos archivos, se conserva lo asignado (#318, #326).
-const FIRMA_KEY = 'import_file_signature'
 
 /** Exchange con que se leyó el archivo i del lote (o el único). */
 function exchangeDeArchivo(preview: PreviewResult, i: number): 'binance' | 'bitvavo' | null {
@@ -340,7 +337,6 @@ export function ImportPage() {
     setSeleccion([])
     if (fileRef.current) fileRef.current.value = ''
     clearImportSessionStorage()
-    try { sessionStorage.removeItem(FIRMA_KEY) } catch { /* sin almacenamiento */ }
   }
 
   async function handleDelete(id: string) {

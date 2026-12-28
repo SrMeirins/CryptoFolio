@@ -16,6 +16,9 @@ describe('hayTrabajoEnRevision (#725)', () => {
     expect(hayTrabajoEnRevision('preview', { ...vacio, withdrawalDestinations: { AAA: 'w1' } })).toBe(true)
     expect(hayTrabajoEnRevision('preview', { ...vacio, depositCosts: { k: null } })).toBe(true)
   })
+  it('una entrada sin tipo no cuenta, como no se envía', () => {
+    expect(hayTrabajoEnRevision('preview', { ...vacio, resolvedOps: { x: { fields: {} } as never } })).toBe(false)
+  })
   it('fuera de la revisión no avisa aunque haya restos guardados', () => {
     for (const stage of ['upload', 'progress', 'done'])
       expect(hayTrabajoEnRevision(stage, { ...vacio, ...ignorada })).toBe(false)
