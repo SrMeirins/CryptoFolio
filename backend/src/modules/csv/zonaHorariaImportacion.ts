@@ -82,7 +82,7 @@ export async function aplicarZonaHoraria(id: string, nuevo: number): Promise<Imp
   const impacto = await impactoZonaHoraria(id, nuevo);
   const delta = nuevo - imp.desfase;
   return db.transaction(async client => {
-    const copiaPrevia = await saveSnapshot(client);
+    const copiaPrevia = await saveSnapshot(client, 'zona-horaria');
     if (delta !== 0) {
       await client.query(
         `UPDATE transactions SET timestamp = timestamp - make_interval(hours => $2)

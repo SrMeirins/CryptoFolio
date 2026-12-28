@@ -15,7 +15,7 @@ import {
 
 export const BACKUP_FORMAT = 'cryptofolio-backup';
 // Debe coincidir con la última migración de db/migrations (lo comprueba un test).
-export const BACKUP_SCHEMA = 41;
+export const BACKUP_SCHEMA = 42;
 const MAX_ROWS = 1_000_000;
 
 export class BackupFormatError extends Error {

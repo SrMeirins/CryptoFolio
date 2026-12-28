@@ -551,7 +551,9 @@ CREATE TABLE backup_snapshots (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   schema      INTEGER NOT NULL,
   counts      JSONB NOT NULL,
-  data        JSONB NOT NULL
+  data        JSONB NOT NULL,
+  -- Qué la generó (#864); NULL en las anteriores a la migración 042.
+  origen      TEXT CONSTRAINT backup_snapshots_origen_check CHECK (origen IS NULL OR origen IN ('restauracion', 'zona-horaria', 'borrado'))
 );
 
 CREATE TABLE asset_icons (

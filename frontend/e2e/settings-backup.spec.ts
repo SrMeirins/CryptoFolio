@@ -144,6 +144,67 @@ test('con un estado previo guardado, se puede volver a él tras confirmar', asyn
   await expect.poll(() => calls.reverts).toEqual([SNAPSHOT_ID])
 })
 
+test('las copias previas se listan con fecha, origen y recuento y se eliminan una a una o todas, tras confirmar (#864)', async ({ page }) => {
+  const OTRA_ID = '00000000-0000-4000-8000-0000000000bb'
+  const TERCERA_ID = '00000000-0000-4000-8000-0000000000cc'
+  let vivas = [
+    { id: SNAPSHOT_ID, created_at: '2026-01-03T10:00:00.000Z', schema: 42, counts: { transactions: 7 }, origen: 'borrado' },
+    { id: OTRA_ID, created_at: '2026-01-02T10:00:00.000Z', schema: 42, counts: { transactions: 1 }, origen: 'restauracion' },
+    { id: TERCERA_ID, created_at: '2026-01-01T10:00:00.000Z', schema: 40, counts: { transactions: 0 }, origen: null },
+  ]
+  const borradas: string[] = []
+  await fakeBackupApi(page)
+  await page.route('**/api/settings/backup/snapshots', async route => {
+    if (route.request().method() === 'DELETE') { borradas.push('todas'); vivas = []; await route.fulfill({ json: { deleted: 3 } }); return }
+    await route.fulfill({ json: vivas })
+  })
+  await page.route('**/api/settings/backup/snapshots/*', async route => {
+    if (route.request().method() !== 'DELETE') { await route.fallback(); return }
+    const id = route.request().url().split('/').at(-1) ?? ''
+    borradas.push(id)
+    vivas = vivas.filter(v => v.id !== id)
+    await route.fulfill({ json: { deleted: true } })
+  })
+  await page.goto('/settings?tab=datos')
+  const c = card(page)
+  const otras = c.getByRole('list', { name: 'Copias previas anteriores' })
+  await expect(c).toContainText('antes de borrar todos los datos, con 7 operaciones')
+  await expect(otras).toContainText('Guardada antes de restaurar una copia, con 1 operación')
+  await expect(otras).toContainText('Guardada sin origen registrado, con 0 operaciones')
+
+  // La más reciente es la del «Deshacer»: su confirmación avisa y cancelar no borra nada.
+  await c.getByRole('button', { name: /^Eliminar la copia previa del .*antes de borrar todos los datos$/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar la copia previa' })).toContainText('ya no podrás deshacerlo')
+  await page.getByRole('dialog', { name: 'Eliminar la copia previa' }).getByRole('button', { name: 'Cancelar' }).click()
+
+  // Una que no es la más reciente no lleva el aviso; cancelar no borra nada.
+  await otras.getByRole('button', { name: /^Eliminar la copia previa del/ }).first().click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar la copia previa' })).not.toContainText('ya no podrás deshacerlo')
+  await page.getByRole('dialog', { name: 'Eliminar la copia previa' }).getByRole('button', { name: 'Cancelar' }).click()
+  expect(borradas).toEqual([])
+
+  // Una a una.
+  await otras.getByRole('button', { name: /^Eliminar la copia previa del/ }).first().click()
+  await page.getByRole('dialog', { name: 'Eliminar la copia previa' }).getByRole('button', { name: 'Eliminar la copia' }).click()
+  await expect.poll(() => borradas).toEqual([OTRA_ID])
+  await expect(otras.getByRole('listitem')).toHaveCount(1)
+
+  // Todas.
+  await vivasRestablecer()
+  async function vivasRestablecer() {
+    vivas = [
+      { id: SNAPSHOT_ID, created_at: '2026-01-03T10:00:00.000Z', schema: 42, counts: { transactions: 7 }, origen: 'borrado' },
+      { id: TERCERA_ID, created_at: '2026-01-01T10:00:00.000Z', schema: 40, counts: { transactions: 0 }, origen: null },
+    ]
+    await page.reload()
+  }
+  await c.getByRole('button', { name: 'Eliminar todas las copias previas' }).click()
+  await expect(page.getByRole('dialog', { name: 'Eliminar las copias previas' })).toContainText('ya no podrás deshacerlo')
+  await page.getByRole('dialog', { name: 'Eliminar las copias previas' }).getByRole('button', { name: /^Eliminar \d+ copias previas$/ }).click()
+  await expect.poll(() => borradas).toEqual([OTRA_ID, 'todas'])
+  await expect(c).not.toContainText('Estado anterior')
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`Copias de seguridad sin violaciones de axe (tema ${theme})`, async ({ page }) => {
     await fakeBackupApi(page, { snapshots: [{ id: SNAPSHOT_ID, created_at: '2026-01-03T10:00:00.000Z', schema: 20, counts: { transactions: 7 } }] })
