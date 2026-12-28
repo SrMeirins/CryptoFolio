@@ -24,7 +24,7 @@ export function AvisoWallets({ variante, onDismiss }: { variante: Variante; onDi
         <p className="text-xs text-fg-muted leading-relaxed min-w-0 flex-1">
           <span className="font-medium text-sm text-fg">{titulo}.</span>{' '}
           {cuerpo}{' '}
-          <Link to="/settings?tab=wallets" className="text-brand-ink hover:underline">Ir a Wallets</Link>
+          <Link to="/settings?tab=wallets" className="text-brand-ink underline underline-offset-2 hover:no-underline">Ir a Wallets</Link>
         </p>
         <button type="button" onClick={onDismiss} aria-label="Cerrar aviso" className={iconButtonClasses('sm', false)}>
           <X size={16} />
