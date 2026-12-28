@@ -11,17 +11,28 @@ const ACTIVO = 'E2ESINCOTIZ'
 const WALLET = 'E2E sin cotización 838'
 
 test.describe('activo sin cotización (#838)', () => {
+  // Cada paso va en su try/finally: si uno falla, los siguientes se ejecutan igual y no
+  // queda nada (operaciones, wallet ni activo del catálogo), tampoco tras un test fallido.
   async function limpiar(request: import('@playwright/test').APIRequestContext) {
-    const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
-    if (lista.ok()) {
-      for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
+    try {
+      const lista = await request.get(`/api/transactions?search=${ACTIVO}&limit=50`)
+      if (lista.ok()) {
+        for (const f of ((await lista.json()) as { transactions: { id: string }[] }).transactions) await borrarOperacion(request, f.id)
+      }
+    } finally {
+      try {
+        await esperarRecalculo(request)
+      } finally {
+        try {
+          const wallets = await request.get('/api/wallets')
+          if (wallets.ok()) {
+            for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)) await request.delete(`/api/wallets/${w.id}`)
+          }
+        } finally {
+          await request.delete(`/api/settings/assets/${ACTIVO}`)
+        }
+      }
     }
-    await esperarRecalculo(request)
-    const wallets = await request.get('/api/wallets')
-    if (wallets.ok()) {
-      for (const w of ((await wallets.json()) as { id: string; name: string }[]).filter(x => x.name === WALLET)) await request.delete(`/api/wallets/${w.id}`)
-    }
-    await request.delete(`/api/settings/assets/${ACTIVO}`)
   }
 
   test.beforeEach(async ({ page, request }) => {
@@ -60,10 +71,12 @@ test.describe('activo sin cotización (#838)', () => {
     expect(pnl.refreshing).toBe(false)
     expect(pnl.sinPrecio).toContain(ACTIVO)
 
-    // El Dashboard carga el resumen de 7 días y nombra el activo.
+    // El Dashboard carga el resumen de 7 días y el aviso sale una sola vez, en P&L diario.
     await page.goto('/')
-    const resumen = page.getByTestId('resumen-semana')
-    await expect(resumen.getByTestId('resumen-pnl')).toBeVisible({ timeout: 30_000 })
-    await expect(resumen.getByTestId('aviso-sin-precio')).toContainText(ACTIVO)
+    await expect(page.getByTestId('resumen-semana').getByTestId('resumen-pnl')).toBeVisible({ timeout: 30_000 })
+    const aviso = page.getByTestId('aviso-sin-precio')
+    await expect(aviso).toHaveCount(1)
+    await expect(aviso).toContainText(ACTIVO)
+    await expect(aviso.getByRole('link', { name: 'Configurar precio' })).toHaveAttribute('href', '/settings?tab=assets')
   })
 })

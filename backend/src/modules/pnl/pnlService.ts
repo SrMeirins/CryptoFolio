@@ -103,8 +103,8 @@ export async function getDailyPnl(
   };
   // Activo sin ninguna cotización en el rango y ya intentado (#838): no se espera más.
   const sinPrecio = new Set<string>();
-  const sinCotizacion = (asset: string): boolean =>
-    asset !== 'USDT' && sinCotizacionVigente(asset)
+  const sinCotizacion = (asset: string, day: string): boolean =>
+    asset !== 'USDT' && sinCotizacionVigente(asset, tz, day)
     && ![...(cache.get(asset)?.values() ?? [])].some(p => p > 0);
   const priceTable = new Map<string, Array<number | null>>();
   const pendingDay = new Array<boolean>(allDays.length).fill(false);
@@ -119,7 +119,7 @@ export async function getDailyPnl(
       const cached = closes?.get(day);
       if (cached === undefined) {
         if (heldOn(holdings[i], asset) || (currency === 'USD' && asset === 'USDT')) {
-          if (sinCotizacion(asset)) sinPrecio.add(asset);
+          if (sinCotizacion(asset, day)) sinPrecio.add(asset);
           else { markPending(asset, day); pendingDay[i] = true; }
         }
         return last;
@@ -159,7 +159,7 @@ export async function getDailyPnl(
     if (i === todayIdx) todayFlows.push({ asset: f.asset === 'EUR' ? 'EUR' : priceAsset(f.asset), quantity: f.quantity });
     const price = f.asset === 'EUR' ? fxAt(i) : priceOf(f.asset, i);
     const flowAsset = priceAsset(f.asset);
-    const flowSinPrecio = f.asset !== 'EUR' && sinCotizacion(flowAsset);
+    const flowSinPrecio = f.asset !== 'EUR' && sinCotizacion(flowAsset, allDays[i]);
     if (f.asset !== 'EUR' && allDays[i] !== today && cache.get(flowAsset)?.get(allDays[i]) === undefined) {
       if (flowSinPrecio) sinPrecio.add(flowAsset);
       else { markPending(flowAsset, allDays[i]); pendingDay[i] = true; }
@@ -245,15 +245,19 @@ let prefetching: Promise<void> | null = null;
 let lastPrefetchAt = 0;
 const PREFETCH_COOLDOWN_MS = 60_000;
 
-// Activos que se intentaron descargar sin obtener ninguna cotización (#838), con
-// el instante del intento. Mientras dura la marca, el día no se queda pendiente
-// por ellos; al caducar se vuelve a intentar (red recuperada, precio publicado).
+// Activos que se intentaron descargar sin obtener ninguna cotización (#838), por
+// activo y zona, con el rango intentado y el instante. Solo se anota cuando las
+// fuentes respondieron sin datos: un fallo de red o de un proveedor deja el día
+// pendiente y se reintenta con el ciclo normal. Mientras dura la marca, los días
+// de ese rango no quedan pendientes por el activo; al caducar, o fuera del rango,
+// se vuelve a intentar (red recuperada, precio publicado, rango distinto).
 const SIN_COTIZACION_TTL_MS = 30 * 60_000;
-const sinCotizacionDesde = new Map<string, number>();
+const sinCotizacionDesde = new Map<string, { desde: number; from: string; to: string }>();
+const claveSinCotizacion = (asset: string, tz: string) => `${asset}|${tz}`;
 
-function sinCotizacionVigente(asset: string): boolean {
-  const desde = sinCotizacionDesde.get(asset);
-  return desde !== undefined && Date.now() - desde < SIN_COTIZACION_TTL_MS;
+function sinCotizacionVigente(asset: string, tz: string, day: string): boolean {
+  const m = sinCotizacionDesde.get(claveSinCotizacion(asset, tz));
+  return m !== undefined && Date.now() - m.desde < SIN_COTIZACION_TTL_MS && day >= m.from && day <= m.to;
 }
 
 /** Solo para tests: olvida los activos dados por sin cotización. */
@@ -268,13 +272,20 @@ function schedulePrefetch(ranges: ReadonlyMap<string, { from: string; to: string
   const work = [...ranges];
   prefetching = (async () => {
     for (const [asset, { from, to }] of work) {
-      await prefetchCloseRange(asset, from, to, tz).catch(e =>
-        console.error(`[PNL] Precarga de cierres de ${asset} fallida:`, (e as Error).message));
-      // Sin ningún cierre positivo tras intentarlo (activo sin cotización, o fuentes
-      // inalcanzables): se da por sin precio en lugar de dejar el día pendiente (#838).
-      const guardados = (await getCachedCloses([asset], from, to, tz).catch(() => new Map())).get(asset);
-      if (!guardados || ![...guardados.values()].some(p => p > 0)) sinCotizacionDesde.set(asset, Date.now());
-      else sinCotizacionDesde.delete(asset);
+      let fuenteCaida = false;
+      const r = await prefetchCloseRange(asset, from, to, tz).catch(e => {
+        console.error(`[PNL] Precarga de cierres de ${asset} fallida:`, (e as Error).message);
+        fuenteCaida = true;
+        return undefined;
+      });
+      if (r?.fuenteCaida) fuenteCaida = true;
+      const clave = claveSinCotizacion(asset, tz);
+      // Las fuentes respondieron sin ningún cierre positivo: el activo no tiene
+      // cotización y se da por sin precio en lugar de dejar el día pendiente (#838).
+      const guardados = fuenteCaida ? null : await getCachedCloses([asset], from, to, tz).catch(() => null);
+      const hayPrecio = [...(guardados?.get(asset)?.values() ?? [])].some(p => p > 0);
+      if (guardados && !hayPrecio) sinCotizacionDesde.set(clave, { desde: Date.now(), from, to });
+      else sinCotizacionDesde.delete(clave);
     }
   })().finally(() => { prefetching = null; });
 }

@@ -23,7 +23,6 @@ import { FISCAL_STALE_TIME } from '../../fiscal/constants'
 import {
   barrasSemana, cambioValor, diasSemana, enlaceOperaciones, opsPorDia, inicioSemana, mejorYPeor, plazosCercanos, resumenAvisos, VENTANA_PLAZOS,
 } from '../../../utils/resumenSemana'
-import { AvisoSinPrecio } from '../../../components/AvisoSinPrecio'
 import { CeldaResumen } from './CeldaResumen'
 import { BarrasSemana } from './BarrasSemana'
 import { signedMoney } from '../calendar/format'
@@ -107,7 +106,6 @@ export function ResumenSemana({ valorAhora, onIrAPnl }: {
       <PanelHeader icon={CalendarClock} title="Últimos 7 días"
         subtitle={`Del ${corto(desde)} al ${corto(hoy)}, hoy en vivo`} />
       {pnlQ.isError && <QueryError what="el P&L de la semana" error={pnlQ.error} onRetry={() => void pnlQ.refetch()} />}
-      <AvisoSinPrecio activos={data?.sinPrecio} />
       <ul className="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
         {/* P&L de la semana: tarjeta destacada con las barras de cada día */}
         <CeldaResumen indice={0} grande className="sm:col-span-2 xl:col-span-1 xl:row-span-2" etiqueta="P&L de la semana" icono={total < -0.005 ? TrendingDown : TrendingUp}

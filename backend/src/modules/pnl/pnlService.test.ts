@@ -14,8 +14,10 @@ vi.mock('../prices/liveFeed', () => ({
 }));
 vi.mock('../prices/closePrices', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../prices/closePrices')>()),
-  prefetchCloseRange: vi.fn(async () => {}),
+  prefetchCloseRange: vi.fn(async () => ({ fuenteCaida: false })),
 }));
+
+import { prefetchCloseRange } from '../prices/closePrices';
 
 let testDb: TestDatabase;
 let db: typeof import('../../db/client')['db'];
@@ -288,7 +290,9 @@ describe('getDailyPnl — coste y EUR neto de cada día (#507)', () => {
 });
 
 describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
-  it('tras intentar descargarla, el día se da por preparado y se señala el activo', async () => {
+  const RANGO = { from: '2026-04-01', to: '2026-04-03' };
+
+  async function sembrar() {
     await reset();
     olvidarSinCotizacion();
     await tx('DEPOSIT_FIAT', '2026-04-01T10:00:00Z', 'EUR', 200);
@@ -296,20 +300,74 @@ describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
     await tx('STAKING_REWARD', '2026-04-01T12:00:00Z', 'SINCOT', 5);
     await runFifoEngine();
     await closes('XRP', { '2026-03-31': 1, '2026-04-01': 1, '2026-04-02': 1, '2026-04-03': 1 });
+  }
 
+  it('tras intentar descargarla y responder las fuentes sin datos, el día se da por preparado y se señala el activo', async () => {
+    await sembrar();
     // Primera consulta: aún no se ha intentado la descarga de SINCOT.
-    const antes = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    const antes = await getDailyPnl(RANGO);
     expect(antes.refreshing).toBe(true);
     expect(antes.sinPrecio).toEqual([]);
     await waitForPrefetch();
 
-    // La descarga no dejó ninguna cotización: ya no queda pendiente y se avisa.
-    const despues = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    const despues = await getDailyPnl(RANGO);
     expect(despues.refreshing).toBe(false);
     expect(despues.progreso).toEqual({ listos: 2, total: 2 });
     expect(despues.days.map(d => d.complete)).toEqual([true, true, true]);
     expect(despues.sinPrecio).toEqual(['SINCOT']);
     expect(despues.days[0].value).toBe(200); // 100 € en efectivo + 100 XRP; SINCOT vale 0 €
+  });
+
+  it('con un proveedor caído (el intento falla o avisa de fuente caída) no se da por sin precio: sigue pendiente', async () => {
+    await sembrar();
+    vi.mocked(prefetchCloseRange).mockResolvedValueOnce({ fuenteCaida: true });
+    await getDailyPnl(RANGO);
+    await waitForPrefetch();
+    const caida = await getDailyPnl(RANGO);
+    expect(caida.refreshing).toBe(true);
+    expect(caida.sinPrecio).toEqual([]);
+
+    olvidarSinCotizacion();
+    vi.mocked(prefetchCloseRange).mockRejectedValueOnce(new Error('Binance klines HTTP 503'));
+    await getDailyPnl(RANGO);
+    await waitForPrefetch();
+    const error = await getDailyPnl(RANGO);
+    expect(error.refreshing).toBe(true);
+    expect(error.sinPrecio).toEqual([]);
+  });
+
+  it('tras 30 min se vuelve a intentar y el cierre que aparece entra en la caché', async () => {
+    await sembrar();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-28T10:00:00Z'));
+    try {
+      await getDailyPnl(RANGO);
+      await waitForPrefetch();
+      expect((await getDailyPnl(RANGO)).refreshing).toBe(false);
+
+      vi.setSystemTime(new Date('2026-12-28T10:31:00Z'));
+      const caducada = await getDailyPnl(RANGO);
+      expect(caducada.refreshing).toBe(true);
+      expect(caducada.sinPrecio).toEqual([]);
+
+      await closes('SINCOT', { '2026-03-31': 2, '2026-04-01': 2, '2026-04-02': 2, '2026-04-03': 2 });
+      const conPrecio = await getDailyPnl(RANGO);
+      expect(conPrecio.refreshing).toBe(false);
+      expect(conPrecio.sinPrecio).toEqual([]);
+      expect(conPrecio.days[0].value).toBe(210); // 100 € + 100 XRP + 5 SINCOT a 2 €
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('la marca solo vale para el rango intentado: un día fuera de él se vuelve a intentar', async () => {
+    await sembrar();
+    await getDailyPnl(RANGO);
+    await waitForPrefetch();
+    expect((await getDailyPnl(RANGO)).refreshing).toBe(false);
+
+    const otro = await getDailyPnl({ from: '2026-04-01', to: '2026-04-06' });
+    expect(otro.refreshing).toBe(true);
   });
 
   it('un activo con cierres parciales sigue pendiente: no es un activo sin cotización', async () => {
@@ -320,9 +378,9 @@ describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
     await runFifoEngine();
     await closes('XRP', { '2026-03-31': 1, '2026-04-01': 1 });
 
-    await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    await getDailyPnl(RANGO);
     await waitForPrefetch();
-    const r = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    const r = await getDailyPnl(RANGO);
     expect(r.refreshing).toBe(true);
     expect(r.sinPrecio).toEqual([]);
   });
