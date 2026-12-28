@@ -29,6 +29,9 @@ import { hayTrabajoEnRevision } from './import/trabajoEnRevision'
 import { useTituloImportacion } from './import/useTituloImportacion'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { failure } from '../utils/queryFailure'
+import { AvisoWallets } from './import/AvisoWallets'
+import { avisoWallets } from './import/avisoWallets'
+import { useSetupSeen } from '../hooks/useSetupSeen'
 
 /** Exchange con que se leyó el archivo i del lote (o el único). */
 function exchangeDeArchivo(preview: PreviewResult, i: number): 'binance' | 'bitvavo' | null {
@@ -70,6 +73,15 @@ export function ImportPage() {
     queryFn: portfolioApi.getImports,
   })
   const { data: imports = [] } = importsQ
+  // Consejo de wallets (#727): solo en «Subir»; si falla la consulta, no se muestra.
+  const walletsQ = useQuery({ queryKey: ['wallets'], queryFn: portfolioApi.getWallets })
+  const { setupSeen, markSetupSeen } = useSetupSeen()
+  const aviso = avisoWallets({
+    walletsCargadas: walletsQ.isSuccess,
+    walletsPropias: (walletsQ.data ?? []).filter(w => !w.is_system).length,
+    importaciones: importsQ.isSuccess ? imports.length : 0,
+    descartado: setupSeen,
+  })
 
   // Mientras importa: aviso al salir y progreso en el título de la pestaña (#324).
   // También en la revisión si ya hay decisiones o asignaciones que se perderían (#725).
@@ -371,6 +383,10 @@ export function ImportPage() {
       {/* Importaciones previas y depósitos pendientes (#498). */}
       {falloImport && <QueryError what="tus importaciones y precios pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
+
+      {stage === 'upload' && aviso && importsQ.isSuccess && (
+        <AvisoWallets variante={aviso} onDismiss={markSetupSeen} />
+      )}
 
       {stage === 'upload' && hasPendingDeposits && (
         <PendingDepositsPanel deposits={pendingDeposits} />

@@ -26,7 +26,7 @@ import { cardClasses, buttonClasses, iconButtonClasses, fieldClasses, SectionHea
 import { explorerLink } from '../../utils/externalLink'
 import { failure } from '../../utils/queryFailure'
 
-export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => void }) {
+export function WalletsSection() {
   const queryClient = useQueryClient()
   const [showAdd, setShowAdd]                     = useState(false)
   const [confirmDeleteId, setConfirmDeleteId]     = useState<string | null>(null)
@@ -71,7 +71,6 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
     await portfolioApi.createWallet(data)
     queryClient.invalidateQueries({ queryKey: ['wallets'] })
     setShowAdd(false)
-    onWalletCreated?.()
   }
 
   async function handleSaveWallet(id: string, edit: WalletEdit, previous?: WalletEdit) {
@@ -157,8 +156,8 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
       ) : userWallets.length === 0 && !showAdd ? (
         <EmptyState className="rounded-xl border border-dashed border-border" icon={<WalletIcon size={28} />}
           title="No tienes wallets propias configuradas"
-          description="Solo hacen falta si retiras a wallets frías: así los traspasos no cuentan como ventas."
-          action={<Button size="sm" onClick={() => setShowAdd(true)}>Crear primera wallet</Button>} />
+          description={`Solo hacen falta si retiras a wallets frías: así los traspasos no cuentan como ventas.${systemWallets.length > 0 ? ' Las wallets del sistema (una por cuenta de exchange, como Binance Spot) las crea la app sola para repartir tus operaciones: no se editan y salen más abajo.' : ''}`}
+          action={<Button size="sm" onClick={() => setShowAdd(true)}>Crear wallet propia</Button>} />
       ) : (
         <div className="space-y-3">
           {userWallets.map(wallet => {
