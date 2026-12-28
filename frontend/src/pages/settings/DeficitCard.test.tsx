@@ -26,8 +26,9 @@ describe('DeficitCard (#709)', () => {
     const html = render({ [DEFICIT_COSTE_CERO_KEY]: 'true' })
     expect(interruptor(html)).toContain('checked')
     expect(html).toContain('Computar la parte sin lote con coste 0')
-    // No promete más de lo que hace (#847).
-    expect(html).toContain('No incluye los intereses de préstamos de margen')
+    // Los intereses de margen sin lotes también computan con coste 0 (#847).
+    expect(html).toContain('También se aplica a los intereses de préstamos de margen')
+    expect(html).not.toContain('No incluye los intereses')
     expect(html).not.toContain('no deja ganancia sin declarar')
   })
 

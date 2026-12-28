@@ -56,7 +56,7 @@ export function DeficitCard({ index = 0 }: { index?: number }) {
         <label htmlFor="deficit-coste-cero" className="text-sm text-fg cursor-pointer">Computar la parte sin lote con coste 0</label>
       </div>
       <p className="text-xs text-fg-subtle leading-relaxed">
-        Es el criterio prudente si no puedes justificar la compra, aunque puedes pagar de más. No incluye los intereses de préstamos de margen que se pagan sin lotes en la wallet: siguen sin computar y sin aviso.
+        Es el criterio prudente si no puedes justificar la compra, aunque puedes pagar de más. También se aplica a los intereses de préstamos de margen pagados sin lotes en la wallet.
         Lo mejor es completar el historial; ante la duda, consulta con un asesor.
       </p>
       {aplicando && <p role="status" className="text-xs text-fg-subtle">Recalculando el FIFO…</p>}
