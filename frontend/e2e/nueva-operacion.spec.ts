@@ -10,6 +10,25 @@ import { registrarActivo } from './activos'
 const ACTIVO = 'E2ENUEVAOP'
 const ANIO = 2024
 
+/** Wallets que crean los tests de este spec: si una ejecución anterior quedó a medias, se limpian antes. */
+const WALLETS_DEL_SPEC = ['E2E nueva operación', 'E2E destino traspaso', 'E2E rechazo fecha', 'E2E catálogo', 'E2E error guardado']
+
+/** Borra, en una pasada, las operaciones y después las wallets residuales (con operaciones, borrarlas da 409). */
+async function limpiarResiduos(request: APIRequestContext) {
+  const wallets = ((await (await request.get('/api/wallets')).json()) as { id: string; name: string }[]).filter(w => WALLETS_DEL_SPEC.includes(w.name))
+  if (wallets.length === 0) return
+  for (const w of wallets) {
+    const propias = await (await request.get(`/api/transactions?wallet_id=${w.id}&limit=200`)).json() as { transactions: { id: string; wallet_id: string }[] }
+    for (const t of propias.transactions.filter(x => x.wallet_id === w.id)) await borrarOperacion(request, t.id)
+  }
+  await esperarRecalculo(request)
+  for (const w of wallets) await request.delete(`/api/wallets/${w.id}`)
+}
+
+test.beforeAll(async ({ request }) => {
+  await limpiarResiduos(request)
+})
+
 async function crearEscenario(request: APIRequestContext) {
   const wallet = await request.post('/api/wallets', { data: { name: 'E2E nueva operación', type: 'hardware' } })
   expect(wallet.ok()).toBe(true)
@@ -52,6 +71,20 @@ async function limpiar(request: APIRequestContext, walletId: string) {
   await esperarRecalculo(request)
   await request.delete(`/api/wallets/${walletId}`)
 }
+
+// El precio del día del formulario lo sirve el propio spec (#866): la cola real de precios (CoinGecko,
+// Binance) puede tardar en CI. La vista previa pasa por el backend real (motor, validación y avisos):
+// el backend acota su consulta de precio informativo y, con el precio que llega en el alta, no
+// depende del proveedor. Los tests que necesitan otra respuesta registran su propia ruta, que tiene
+// prioridad sobre esta.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/prices/historical?**', route => {
+    const asset = new URL(route.request().url()).searchParams.get('asset') ?? ''
+    // El activo inventado del spec no tiene precio, como con el proveedor real.
+    const conPrecio = asset !== ACTIVO
+    return route.fulfill({ json: { asset, date: '2024-01-01', price_eur: conPrecio ? 100 : null, source: conPrecio ? 'binance' : null } })
+  })
+})
 
 test('el botón de la barra y la tecla N abren «Nueva operación»', async ({ page }) => {
   await page.goto('/portfolio')
@@ -530,3 +563,115 @@ for (const [vista, ancho, alto] of [['escritorio', 1440, 900], ['móvil', 390, 8
     igual(completo, masMenu, ['h', 'radio', 'borde', 'letra', 'icono', 'arriba'], 'cabecera')
   })
 }
+
+// #866: la simulación lenta o sin respuesta no deja el resumen en «Calculando…» sin límite.
+/** Abre «Venta a EUR» y rellena una venta de 4 por 800 sobre el lote del escenario. */
+async function rellenarVenta(page: Page) {
+  await page.goto('/history')
+  await pulsarN(page)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Buscar tipo de operación').fill('venta a eur')
+  await page.keyboard.press('Enter')
+  await dialog.getByLabel(/^Fecha y hora/).fill(`${ANIO}-06-10T12:00`)
+  await elegirActivo(dialog, /^Activo vendido/, ACTIVO)
+  await elegirWallet(dialog, /^Wallet/, 'E2E nueva operación')
+  await dialog.getByLabel(/^Cantidad vendida/).fill('4')
+  await dialog.getByLabel(/^EUR recibidos/).fill('800')
+  return { dialog, resumen: dialog.getByRole('complementary', { name: 'Resumen en vivo' }) }
+}
+
+test('la simulación que no contesta: primero «Calculando…» y, al vencer el límite, el texto de la tardanza', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  let liberar: () => void = () => {}
+  const bloqueada = new Promise<void>(resolve => { liberar = resolve })
+  await page.route('**/api/transactions/manual/preview', async route => {
+    await bloqueada
+    await route.abort().catch(() => {})
+  })
+  // Reloj de la página controlado: el límite de 25 s se salta sin esperarlo.
+  await page.clock.install()
+  try {
+    const { dialog, resumen } = await rellenarVenta(page)
+    await page.clock.runFor(1_000)
+    await expect(resumen).toHaveAttribute('aria-busy', 'true')
+    await expect(dialog.getByTestId('efecto-fiscal').getByText('Calculando…')).toBeAttached()
+    await page.clock.runFor(26_000)
+    await expect(resumen.getByText('La simulación tarda más de lo normal. Se calculará al guardar.')).toBeVisible()
+    await expect(resumen).toHaveAttribute('aria-busy', 'false')
+    await expect(resumen).not.toContainText('Calculando…')
+    await expect(dialog.getByRole('button', { name: 'Revisar y guardar' })).toBeEnabled()
+  } finally {
+    liberar()
+    await limpiar(request, walletId)
+  }
+})
+
+test('con la simulación sin respuesta se llega a «Revisar y guardar» y se puede guardar sin efecto estimado', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  let liberar: () => void = () => {}
+  const bloqueada = new Promise<void>(resolve => { liberar = resolve })
+  // Solo se bloquea la vista previa; el guardado va al backend real.
+  await page.route('**/api/transactions/manual/preview', async route => {
+    await bloqueada
+    await route.abort().catch(() => {})
+  })
+  await page.clock.install()
+  try {
+    const { dialog } = await rellenarVenta(page)
+    await page.clock.runFor(1_000)
+    await dialog.getByRole('button', { name: 'Revisar y guardar' }).click()
+    await page.clock.runFor(26_000)
+    await expect(dialog.getByText('La simulación tarda más de lo normal. Se calculará al guardar.')).toBeVisible()
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click()
+    await expect(dialog.getByRole('heading', { name: 'Operación guardada' })).toBeVisible({ timeout: 30_000 })
+  } finally {
+    liberar()
+    await limpiar(request, walletId)
+  }
+})
+
+test('la simulación retrasada pero dentro del límite acaba mostrando el efecto', async ({ page, request }) => {
+  const walletId = await crearEscenario(request)
+  let liberar: () => void = () => {}
+  const retenida = new Promise<void>(resolve => { liberar = resolve })
+  await page.route('**/api/transactions/manual/preview', async route => {
+    await retenida
+    await route.fallback()
+  })
+  try {
+    const { dialog, resumen } = await rellenarVenta(page)
+    await expect(resumen).toHaveAttribute('aria-busy', 'true')
+    await expect(dialog.getByTestId('efecto-fiscal')).not.toContainText('400,00')
+    liberar()
+    await expect(dialog.getByTestId('efecto-fiscal')).toContainText('400,00')
+    await expect(resumen).toHaveAttribute('aria-busy', 'false')
+    await expect(resumen).not.toContainText('La simulación tarda')
+  } finally {
+    liberar()
+    await limpiar(request, walletId)
+  }
+})
+
+test('precio del día: con precio se ve la cifra y sin precio del servidor, el texto de «No disponible»', async ({ page }) => {
+  await page.goto('/portfolio')
+  await pulsarN(page)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Buscar tipo de operación').fill('staking')
+  await page.keyboard.press('Enter')
+  await elegirActivo(dialog, /^Token recibido/, 'BTC')
+  await expect(dialog.getByText(/Precio del día: .*100.* por BTC/)).toBeVisible()
+  await expect(dialog.getByText('No disponible, introdúcelo')).toHaveCount(0)
+  // El activo inventado del spec no tiene precio: el servidor devuelve null (nunca 0).
+  await registrarActivo(page.request, ACTIVO)
+  try {
+    await page.reload()
+    await pulsarN(page)
+    await dialog.getByLabel('Buscar tipo de operación').fill('staking')
+    await page.keyboard.press('Enter')
+    await elegirActivo(dialog, /^Token recibido/, ACTIVO)
+    await expect(dialog.getByText('No disponible, introdúcelo')).toBeVisible()
+  } finally {
+    await page.request.delete(`/api/settings/assets/${ACTIVO}`)
+  }
+})

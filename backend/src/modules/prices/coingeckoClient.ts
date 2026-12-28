@@ -1,4 +1,5 @@
 import { fetchWithTimeout } from './httpTimeout';
+import { PriceSourcesOfflineError, priceSourcesOffline } from './offlineMode';
 
 // Configuración en caliente (versión 1.0): la clave puede venir de Ajustes,
 // Conexiones (guardada cifrada en claves_servicio) o del entorno
@@ -84,7 +85,9 @@ class RateLimitedQueue {
     while (this.queue.length > 0) {
       const fn = this.queue.shift()!;
       await fn();
-      if (this.queue.length > 0) {
+      // Sin red (#359) no se hizo ninguna petición: no hay límite del proveedor que respetar y
+      // esperar aquí solo retrasa la simulación del alta manual (#866).
+      if (this.queue.length > 0 && !priceSourcesOffline()) {
         await sleep(this.delayMs());
       }
     }
@@ -153,7 +156,8 @@ export async function fetchWithRetry(url: string, retries = 2): Promise<unknown>
 
       return await res.json();
     } catch (e) {
-      if (attempt === retries) throw e;
+      // Sin red el fallo es inmediato y no cambia al repetirlo: reintentar solo añadiría 3 s por consulta (#866).
+      if (e instanceof PriceSourcesOfflineError || attempt === retries) throw e;
       await sleep(3000 * attempt);
     }
   }

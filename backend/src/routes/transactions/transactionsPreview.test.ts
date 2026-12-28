@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import { Pool } from 'pg';
@@ -16,6 +16,8 @@ vi.mock('../../modules/prices/binance', () => ({
   lookupHistoricalPriceEur: precioMock,
 }));
 
+let precioInformativo: typeof import('./transactionsPreview').precioInformativo;
+let LIMITE_PRECIO_VISTA_PREVIA_MS: number;
 let testDb: TestDatabase;
 let pool: Pool;
 let app: import('express').Express;
@@ -30,7 +32,10 @@ describe('POST /api/transactions/manual/preview', () => {
     const wallet = await pool.query(`INSERT INTO wallets (name, type) VALUES ('Wallet preview test', 'hardware') RETURNING id`);
     walletId = wallet.rows[0].id;
 
-    const { default: router } = await import('./transactionsPreview');
+    const modulo = await import('./transactionsPreview');
+    const router = modulo.default;
+    precioInformativo = modulo.precioInformativo;
+    LIMITE_PRECIO_VISTA_PREVIA_MS = modulo.LIMITE_PRECIO_VISTA_PREVIA_MS;
     app = express();
     app.use(express.json());
     app.use('/api/transactions', router);
@@ -139,5 +144,44 @@ describe('POST /api/transactions/manual/preview', () => {
     });
     expect(res.body.efecto).toBeNull();
     expect(res.body.motivoSinEfecto).toMatch(/misma/);
+  });
+
+  it('el precio informativo lento no retiene la vista previa: priceEur null y la simulación sigue (#866)', async () => {
+    precioMock.mockImplementationOnce(() => new Promise(() => {}));
+    const t0 = Date.now();
+    const res = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'BUY', asset: 'ETH', amount: 2, wallet_id: walletId, timestamp: '2024-01-01T00:00:00.000Z',
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.priceEur).toBeNull();
+    // La simulación del motor se hace igualmente (con el precio que el motor obtiene por su cuenta).
+    expect(res.body.efecto).not.toBeNull();
+    expect(Date.now() - t0).toBeLessThan(LIMITE_PRECIO_VISTA_PREVIA_MS + 4_000);
+  }, 20_000);
+});
+
+describe('precioInformativo (#866)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('devuelve el precio si llega a tiempo, y limpia el temporizador', async () => {
+    vi.useFakeTimers();
+    precioMock.mockResolvedValueOnce(42);
+    await expect(precioInformativo('BTC', new Date(), 1000)).resolves.toBe(42);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('devuelve null si la consulta no llega en el límite', async () => {
+    vi.useFakeTimers();
+    precioMock.mockImplementationOnce(() => new Promise(() => {}));
+    const r = precioInformativo('BTC', new Date(), 1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(r).resolves.toBeNull();
+  });
+
+  it('devuelve null si la consulta falla o da un precio no positivo', async () => {
+    precioMock.mockRejectedValueOnce(new Error('red'));
+    await expect(precioInformativo('BTC', new Date(), 1000)).resolves.toBeNull();
+    precioMock.mockResolvedValueOnce(0);
+    await expect(precioInformativo('BTC', new Date(), 1000)).resolves.toBeNull();
   });
 });

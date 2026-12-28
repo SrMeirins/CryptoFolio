@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ManualTxPreview } from '../api/portfolio'
 import type { WizardResult } from './OperationWizard'
 import { ManualTxPreviewPanel } from './ManualTxPreviewPanel'
+import { MOTIVO_SIMULACION_TARDA, SIMULACION_TARDIA } from './nuevaOperacion/useSimulacion'
 
 // Vista previa de «Nueva operación»: la parte sin lote (#709). Datos sintéticos.
 it('la parte sin lote sale como «Sin lote», no como una compra con fecha', () => {
@@ -26,4 +27,14 @@ it('la parte sin lote sale como «Sin lote», no como una compra con fecha', () 
   expect(html).toContain('2/1/2024')
   expect(html).toContain('Sin lote')
   expect(html).not.toContain('3/6/2024')
+})
+
+it('si la simulación tardó, el panel lo dice y no habla de un precio que falte (#866)', () => {
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <ManualTxPreviewPanel preview={SIMULACION_TARDIA} wizardResult={{ fields: { asset: 'AAA' } } as unknown as WizardResult} />
+    </QueryClientProvider>,
+  )
+  expect(html).toContain(MOTIVO_SIMULACION_TARDA)
+  expect(html).not.toContain('ahora no se pudo calcular')
 })

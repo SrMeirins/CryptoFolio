@@ -1,6 +1,7 @@
 import { db } from '../../db/client';
 import { searchAndSaveCoinGeckoId } from './coingecko';
 import { fetchWithTimeout } from './httpTimeout';
+import { PriceSourcesOfflineError } from './offlineMode';
 
 const REST_BASE = 'https://api.binance.com/api/v3';
 
@@ -76,7 +77,9 @@ async function pairExists(pair: string, retries = 2): Promise<boolean> {
       if (res.ok) return true;
       if (res.status !== 429 && res.status < 500) return false; // confirmado: símbolo inválido
       // 429/5xx: no concluyente, cae al reintento
-    } catch {
+    } catch (e) {
+      // Sin red (#359) no hay nada que reintentar: se devuelve ya, sin dormir (#866).
+      if (e instanceof PriceSourcesOfflineError) return false;
       // red/timeout: no concluyente, cae al reintento
     }
     if (attempt < retries) await sleep(500 * attempt);

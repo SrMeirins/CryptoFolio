@@ -10,22 +10,30 @@ const BASE = '/api'
 const REQUEST_TIMEOUT_MS = 30_000
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const externa = options?.signal ?? undefined
+  // Señal externa ya abortada (p. ej. la de React Query): se relanza tal cual, no es un tiempo agotado.
+  if (externa?.aborted) throw new DOMException('Petición cancelada', 'AbortError')
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  // Sin AbortSignal.any (Chrome 116, Safari 17.4): la señal externa se enlaza a mano con el límite propio.
+  const cancelar = () => controller.abort()
+  externa?.addEventListener('abort', cancelar)
   let res: Response
   try {
     res = await fetch(`${BASE}${path}`, {
-      signal: controller.signal,
       ...options,
+      signal: controller.signal,
       headers: { 'Content-Type': 'application/json', ...options?.headers },
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
+      if (externa?.aborted) throw err
       throw new Error(`Tiempo de espera agotado (${REQUEST_TIMEOUT_MS / 1000}s) al llamar a ${path}`, { cause: err })
     }
     throw err
   } finally {
     clearTimeout(timeout)
+    externa?.removeEventListener('abort', cancelar)
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }))
@@ -50,8 +58,8 @@ export class ApiError extends Error {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
-    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers }),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers, signal }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>

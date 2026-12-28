@@ -4,6 +4,7 @@ import { type WizardResult } from './OperationWizard'
 import { formatAmount, formatEur, formatPrice, pnlColor } from '../utils/format'
 import { useWalletsQuery } from '../hooks/useWallets'
 import { conSigno, construirResumen, TRASLADA_LOTES } from './nuevaOperacion/resumenVivoLogic'
+import { MOTIVO_SIMULACION_TARDA, SIMULACION_TARDIA } from './nuevaOperacion/useSimulacion'
 import { getAppTimezone } from '../constants/timezone'
 
 const fecha = (iso: string) => new Date(iso).toLocaleDateString('es-ES')
@@ -81,6 +82,7 @@ export function ManualTxPreviewPanel({ preview, wizardResult, tipo }: {
       {!efecto && (
         <p className="p-3 bg-background-tertiary rounded-lg text-sm text-fg-muted">
           {activoNuevo ? 'Activo nuevo: el efecto en los lotes se calcula al guardar, cuando se registre.'
+            : preview === SIMULACION_TARDIA ? MOTIVO_SIMULACION_TARDA
             : preview.motivoSinEfecto && preview.motivoSinEfecto !== 'sustituida' ? preview.motivoSinEfecto
               : 'El efecto en los lotes se calcula al guardar: ahora no se pudo calcular.'}
         </p>
