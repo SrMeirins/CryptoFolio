@@ -280,4 +280,23 @@ describe('construirResumen: devolución de margen (#828)', () => {
     const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 5 }, preview: preview({ efecto: efecto(0, 0) }), calculando: false, saldo: null })
     expect(r.fiscal.detalle).toContain('Sin intereses')
   })
+
+  // Intereses sin lotes en la wallet (#847): ni «Sin intereses» ni «Se calculará al guardar».
+  const faltan = (efectoDeficit: 'sin_computar' | 'coste_cero') => [{ asset: 'AAA', cantidad: 101, sinEfecto: 100, efecto: efectoDeficit }]
+  it('sin lotes y con lotes parciales, dice que los intereses no computan y enlaza la opción', () => {
+    const sinLotes = preview({ efecto: { ...efecto(0, 0), gananciaPerdidaEur: null, faltantes: faltan('sin_computar') } })
+    const parciales = preview({ efecto: { ...efecto(0, 0), consumos: [{ ...consumoFiscal, tipoFiscal: 'NONE', gananciaPerdidaEur: 0 }], faltantes: faltan('sin_computar') } })
+    for (const p of [sinLotes, parciales]) {
+      const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 101 }, preview: p, calculando: false, saldo: null })
+      expect(r.fiscal.detalle).toContain('Los intereses no tienen lotes en esta wallet y no computan')
+      expect(r.fiscal.detalle).not.toContain('Sin intereses')
+      expect(r.fiscal.detalle).not.toContain('Se calculará al guardar')
+    }
+  })
+
+  it('con la opción de coste 0, dice que los intereses computan con coste 0', () => {
+    const p = preview({ efecto: { ...efecto(100, 100), faltantes: faltan('coste_cero') } })
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 101 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('Los intereses no tienen lotes en esta wallet y computan con coste 0: valen 100')
+  })
 })

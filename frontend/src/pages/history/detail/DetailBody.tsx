@@ -76,15 +76,23 @@ export function DetailBody({ data, currency, onOpen, walletName = () => undefine
         </Notice>
       )}
       {/* Lotes insuficientes (#709): los avisos de Fiscal y de la campana enlazan aquí. */}
-      {data.lotes_insuficientes?.map(d => (
-        <Notice key={d.asset} tipo="aviso" compact className="mx-5 mb-3">
-          Lotes insuficientes: faltan <span className="mono font-semibold text-fg">{formatAmount(d.missing, 8)} {d.asset}</span> en tu historial.
-          {d.coste_cero ? ' Esa parte se ha computado con coste 0.' : ''}
-          {d.sin_computar && <> Esa parte no se ha computado: puedes elegir que compute con coste 0 en{' '}
-            <Link to="/settings?tab=fiscal" className="text-brand-ink underline underline-offset-2 hover:no-underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">Ajustes, sección Fiscal</Link>.</>}
-          {' '}Suele faltar importar operaciones anteriores o de otra wallet.
-        </Notice>
-      ))}
+      {data.lotes_insuficientes?.map(d => {
+        // Parte sin efecto en Fiscal junto a otra que sí lo tiene (#847): el
+        // principal de una devolución de margen frente a sus intereses.
+        const sinEfecto = d.sin_efecto ?? 0
+        const mixto = sinEfecto > 0 && sinEfecto < d.missing
+        const parte = mixto ? 'El resto' : 'Esa parte'
+        return (
+          <Notice key={d.asset} tipo="aviso" compact className="mx-5 mb-3">
+            Lotes insuficientes: faltan <span className="mono font-semibold text-fg">{formatAmount(d.missing, 8)} {d.asset}</span> en tu historial
+            {mixto ? <> ({formatAmount(sinEfecto, 8)} {tx.operation_type === 'MARGIN_REPAY' ? 'del principal, ' : ''}sin efecto en Fiscal).</> : '.'}
+            {d.coste_cero ? ` ${parte} se ha computado con coste 0.` : ''}
+            {d.sin_computar && <> {parte} no se ha computado: puedes elegir que compute con coste 0 en{' '}
+              <Link to="/settings?tab=fiscal" className="text-brand-ink underline underline-offset-2 hover:no-underline rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand">Ajustes, sección Fiscal</Link>.</>}
+            {' '}Suele faltar importar operaciones anteriores o de otra wallet.
+          </Notice>
+        )
+      })}
       {hasExtra && (
         <Section title="Datos de la operación" icon={Info}>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">

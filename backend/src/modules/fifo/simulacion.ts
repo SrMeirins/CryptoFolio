@@ -1,6 +1,8 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
 import { ejecutarMotor } from './engine';
+import { agruparDeficits } from './avisoDeficit';
+import type { EfectoDeficit } from './constants';
 
 // Simulación del efecto fiscal de una operación nueva o editada (#551): se
 // inserta en una transacción SQL, se ejecuta el motor FIFO real sobre todo el
@@ -33,8 +35,12 @@ export interface EfectoSimulado {
   costeEur: number
   consumos: ConsumoSimulado[]
   lotesNuevos: LoteSimulado[]
-  /** Cantidad que faltaba en lotes al procesarla (déficit), por activo. */
-  faltantes: { asset: string; cantidad: number }[]
+  /**
+   * Cantidad que faltaba en lotes al procesarla (déficit), sumada por activo
+   * (#847): cuánto de ello no tiene efecto fiscal (el principal de una
+   * devolución de margen) y qué se hizo con el resto (Ajustes, sección Fiscal).
+   */
+  faltantes: { asset: string; cantidad: number; sinEfecto: number; efecto: EfectoDeficit }[]
   errores: string[]
   /** Comisión que supera lo cobrado (#704): activo, día y exceso que suma a la pérdida. */
   comisionesMayores: { asset: string; fecha: string; excesoEur: number }[]
@@ -157,7 +163,8 @@ async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<Ret
       costeBaseEur: Number(r.cost_basis_eur),
       precioUnidadEur: Number(r.price_per_unit_eur),
     })),
-    faltantes: resultado.shortfalls.filter(s => s.txId === id).map(s => ({ asset: s.asset, cantidad: s.missing })),
+    faltantes: agruparDeficits(resultado.shortfalls.filter(s => s.txId === id))
+      .map(d => ({ asset: d.asset, cantidad: d.missing, sinEfecto: d.sinEfecto, efecto: d.efecto })),
     errores: resultado.errors.filter(e => e.includes(id)),
     comisionesMayores: resultado.comisionesMayores.filter(c => c.txId === id)
       .map(({ asset, fecha, excesoEur }) => ({ asset, fecha, excesoEur })),

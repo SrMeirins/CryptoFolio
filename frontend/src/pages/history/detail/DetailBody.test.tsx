@@ -402,6 +402,19 @@ describe('DetailBody: lotes insuficientes (#709)', () => {
     expect(traspaso).not.toContain('computado')
   })
 
+  it('en una devolución de margen separa el principal sin efecto de los intereses (#847)', () => {
+    const repago = (coste_cero: boolean) => render(detail({
+      transaction: { ...detail().transaction, operation_type: 'MARGIN_REPAY' },
+      lotes_insuficientes: [{ asset: 'AAA', missing: 101, sin_efecto: 100, coste_cero, sin_computar: !coste_cero }],
+    }))
+    expect(repago(false)).toMatch(/faltan <span[^>]*>101 AAA<\/span> en tu historial \(100 del principal, sin efecto en Fiscal\)\. El resto no se ha computado/)
+    expect(repago(true)).toContain('(100 del principal, sin efecto en Fiscal). El resto se ha computado con coste 0.')
+    // Todo sin efecto (un traspaso): ni paréntesis ni «El resto».
+    const traspaso = render(detail({ lotes_insuficientes: [{ asset: 'BBB', missing: 2, sin_efecto: 2, coste_cero: false, sin_computar: false }] }))
+    expect(traspaso).not.toContain('sin efecto en Fiscal')
+    expect(traspaso).not.toContain('El resto')
+  })
+
   it('la parte sin lote no se presenta como una compra: sin fecha, sin botón a Vida del lote ni «FIFO global»', () => {
     const html = render(detail({
       fifo: { consumed: [sinLote], totals: { cost_eur: 0, proceeds_eur: 900, gain_loss_eur: 900 }, opened: [] },

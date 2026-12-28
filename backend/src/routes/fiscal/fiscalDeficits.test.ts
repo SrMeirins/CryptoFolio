@@ -314,7 +314,7 @@ describe('opción prudente: la parte sin lote, con coste 0 (#709)', () => {
     await runFifoEngine();
     const d = (await request(app).get(`/api/v1/transactions/${venta}/detalle`)).body;
     expect(d.fifo.consumed.map((c: { quantity: number; sin_lote: boolean }) => [c.quantity, c.sin_lote])).toEqual([[1, false], [2, true]]);
-    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 2, coste_cero: true, sin_computar: false }]);
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 2, sin_efecto: 0, coste_cero: true, sin_computar: false }]);
     expect(d.fifo.opened).toEqual([]);
     expect(d.lots).toHaveLength(1);
     expect(d.fiscal.map((f: { acquired_at: string | null }) => f.acquired_at)).toEqual(['2024-01-01', null]);
@@ -348,6 +348,9 @@ describe('devolución de margen sin lotes suficientes (#847)', () => {
     expect(await resumen()).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 0, netoPatrimonial: 0 });
     expect((await request(app).get('/api/fiscal/2024/deficits')).body).toEqual([{ id: repago, fecha: '2024-06-01', tipo: 'MARGIN_REPAY', activos: ['AAA'] }]);
     expect((await campana())?.count).toBeGreaterThanOrEqual(1);
+    // El detalle separa el principal, sin efecto en Fiscal, de los intereses.
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 101, sin_efecto: 100, coste_cero: false, sin_computar: true }]);
   });
 
   it('con la opción de coste 0, los intereses sin lote computan', async () => {
@@ -360,6 +363,22 @@ describe('devolución de margen sin lotes suficientes (#847)', () => {
     const r = await resumen();
     expect(r).toMatchObject({ operacionesConDeficit: 1, deficitsCosteCero: 1 });
     expect(r.netoPatrimonial).toBeCloseTo(100, 6);
+    // El principal sin efecto no impide decir que los intereses computaron con coste 0.
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.lotes_insuficientes).toEqual([{ asset: 'AAA', missing: 101, sin_efecto: 100, coste_cero: true, sin_computar: false }]);
+  });
+
+  it('la vista previa y el aviso tras guardar suman el principal y los intereses en un solo aviso por activo', async () => {
+    await prestamoTraspasado(100);
+    const datos = { operationType: 'MARGIN_REPAY', asset: 'AAA', amount: 101, wallet_id: W.spot, timestamp: '2024-06-01T10:00:00.000Z' };
+    const previa = (await request(app).post('/api/transactions/manual/preview').send(datos)).body;
+    expect(previa.efecto.faltantes).toEqual([{ asset: 'AAA', cantidad: 101, sinEfecto: 100, efecto: 'sin_computar' }]);
+    expect(previa.warnings.filter((w: string) => w.startsWith('Lotes insuficientes'))).toEqual(['Lotes insuficientes en esa fecha: faltan 101 AAA en esta wallet (100 sin efecto en Fiscal).']);
+    const alta = await request(app).post('/api/transactions/manual').send(datos);
+    expect(alta.status, JSON.stringify(alta.body)).toBeLessThan(300);
+    await (await import('../../modules/fifo/recalculo')).recalculosTerminados();
+    const avisos = (await request(app).get(`/api/fifo/avisos/${alta.body.id ?? alta.body.transaction?.id}`)).body.avisos as string[];
+    expect(avisos).toEqual([expect.stringMatching(/^Lotes insuficientes: faltan 101 AAA en tu historial \(100 sin efecto en Fiscal\)\. El resto no se ha computado/)]);
   });
 
   it('con lotes parciales, el principal consume lo que hay y anota lo que falta sin efecto fiscal', async () => {
@@ -392,5 +411,18 @@ describe('devolución de margen sin lotes suficientes (#847)', () => {
     expect(fiscal.q).toBeCloseTo(1, 9);
     expect(fiscal.p).toBeCloseTo(100, 6);
     expect(await resumen()).toMatchObject({ operacionesConDeficit: 0 });
+  });
+
+  it('sin deuda, la reubicación del FIFO global no se presenta como devolución del préstamo (#828)', async () => {
+    await tx({ op: 'BUY', ts: '2024-01-01T10:00:00Z', amount: 1, eur: 50, wallet: W.fria });
+    await tx({ op: 'BUY', ts: '2024-02-01T10:00:00Z', amount: 1, eur: 60 });
+    const repago = await tx({ op: 'MARGIN_REPAY', ts: '2024-03-01T10:00:00Z', amount: 0.001 });
+    await runFifoEngine();
+    const d = (await request(app).get(`/api/v1/transactions/${repago}/detalle`)).body;
+    expect(d.fifo.consumed.map((c: { wallet_name: string; fiscal_event_type: string; role: string; destination_name: string | null }) =>
+      [c.wallet_name, c.fiscal_event_type, c.role, c.destination_name])).toEqual([
+      ['Fría sintética', 'GAIN', 'intereses_margen', null],
+      ['Binance Spot', 'NONE', 'reubicacion', 'Fría sintética'],
+    ]);
   });
 });
