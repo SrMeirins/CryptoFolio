@@ -269,13 +269,20 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
     // o si les faltan lotes (#847): entonces no computan, o computan con coste 0 según Ajustes.
     if (t.id === 'MARGIN_REPAY') {
       const sinLote = efecto.faltantes.find(f => f.efecto === 'sin_computar' || f.efecto === 'coste_cero')
+      // Si algún consumo de intereses sí tiene lote (#847), solo falta una parte.
+      const parcial = efecto.consumos.some(c => c.tipoFiscal !== 'NONE' && !c.sinLote)
+      const principal = 'El principal devuelto no tiene efecto fiscal.'
       if (sinLote?.efecto === 'sin_computar') {
-        const detalle = 'El principal devuelto no tiene efecto fiscal. Los intereses no tienen lotes en esta wallet y no computan: puedes elegir que computen con coste 0 en Ajustes, sección Fiscal. Calculado igual que al guardar.'
-        return { titulo, valor: g == null ? null : conSigno(g), tono, detalle }
+        const faltan = parcial
+          ? 'Parte de los intereses no tiene lotes en esta wallet y no computa: puedes elegir que compute con coste 0 en Ajustes, sección Fiscal.'
+          : 'Los intereses no tienen lotes en esta wallet y no computan: puedes elegir que computen con coste 0 en Ajustes, sección Fiscal.'
+        return { titulo, valor: g == null ? null : conSigno(g), tono, detalle: `${principal} ${faltan} Calculado igual que al guardar.` }
       }
       if (g == null) return { titulo, valor: null, tono, detalle: 'Se calculará al guardar.' }
       const detalle = sinLote
-        ? `El principal devuelto no tiene efecto fiscal. Los intereses no tienen lotes en esta wallet y computan con coste 0: valen ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.`
+        ? parcial
+          ? `${principal} Los intereses valen ${formatEur(efecto.ingresosEur)}; parte de ellos no tiene lotes en esta wallet y computa con coste 0. Calculado igual que al guardar.`
+          : `${principal} Los intereses no tienen lotes en esta wallet y computan con coste 0: valen ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.`
         : efecto.consumos.some(c => c.tipoFiscal !== 'NONE')
           ? `El principal devuelto no tiene efecto fiscal. Los intereses son una transmisión: valen ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.`
           : 'Sin intereses: lo devuelto no supera la deuda y no tiene efecto fiscal. Calculado igual que al guardar.'

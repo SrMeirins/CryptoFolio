@@ -295,8 +295,31 @@ describe('construirResumen: devolución de margen (#828)', () => {
   })
 
   it('con la opción de coste 0, dice que los intereses computan con coste 0', () => {
-    const p = preview({ efecto: { ...efecto(100, 100), faltantes: faltan('coste_cero') } })
+    // Todo sin lote: el único consumo con efecto es la parte sin lote, con coste 0.
+    const p = preview({ efecto: { ...efecto(100, 100), consumos: [{ ...consumoFiscal, costeEur: 0, gananciaPerdidaEur: 100, sinLote: true }], faltantes: faltan('coste_cero') } })
     const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 101 }, preview: p, calculando: false, saldo: null })
     expect(r.fiscal.detalle).toContain('Los intereses no tienen lotes en esta wallet y computan con coste 0: valen 100')
+    expect(r.fiscal.detalle).not.toContain('Parte de')
+  })
+
+  // Deuda 100, 100,5 en lotes y devolución de 101: 0,5 de intereses con lote y 0,5 sin él.
+  const parcial = (efectoDeficit: 'sin_computar' | 'coste_cero') => {
+    const conLote = { ...consumoFiscal, cantidad: 0.5, ingresosEur: 50, gananciaPerdidaEur: 20 }
+    const sinLoteC = { ...consumoFiscal, cantidad: 0.5, costeEur: 0, ingresosEur: 50, gananciaPerdidaEur: 50, sinLote: true }
+    const consumos = efectoDeficit === 'coste_cero' ? [conLote, sinLoteC] : [conLote]
+    const ingresos = consumos.reduce((s, c) => s + c.ingresosEur, 0)
+    const g = consumos.reduce((s, c) => s + c.gananciaPerdidaEur, 0)
+    const p = preview({ efecto: { ...efecto(ingresos, g), consumos, faltantes: [{ asset: 'AAA', cantidad: 0.5, sinEfecto: 0, efecto: efectoDeficit }] } })
+    return construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 101 }, preview: p, calculando: false, saldo: null })
+  }
+  it('si solo falta una parte de los intereses lo dice, en los dos modos', () => {
+    const sinComputar = parcial('sin_computar')
+    expect(sinComputar.fiscal.detalle).toContain('Parte de los intereses no tiene lotes en esta wallet y no computa')
+    expect(sinComputar.fiscal.detalle).not.toContain('Los intereses no tienen lotes')
+    expect(sinComputar.fiscal.valor).toContain('20')
+    const costeCero = parcial('coste_cero')
+    expect(costeCero.fiscal.detalle).toContain('Los intereses valen 100')
+    expect(costeCero.fiscal.detalle).toContain('parte de ellos no tiene lotes en esta wallet y computa con coste 0')
+    expect(costeCero.fiscal.detalle).not.toContain('Los intereses no tienen lotes')
   })
 })
