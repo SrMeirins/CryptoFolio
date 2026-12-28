@@ -135,15 +135,7 @@ jobs:
     permissions:
       contents: write
     timeout-minutes: 15
-    outputs:
-      version: ${{ steps.version.outputs.VERSION }}
     steps:
-      # Extraer versión del tag (v1.2.3 → 1.2.3) para inyectarla en electron/package.json
-      - name: Extract version
-        id: version
-        shell: bash
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_OUTPUT
-
       - name: Create draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -177,7 +169,6 @@ jobs:
       os: ${{ matrix.os }}
       platform: ${{ matrix.platform }}
       publish: true
-      version: ${{ needs.create-draft.outputs.version }}
     secrets: inherit
 
   # ── Publicar el draft solo cuando los 3 plataformas han subido sus assets ──

@@ -149,9 +149,9 @@ test('GH_TOKEN nunca en pasos que instalan dependencias ni a nivel de workflow o
     assert.doesNotMatch(sinComentarios(cabecera), /GH_TOKEN|GITHUB_TOKEN/, `${f}: token a nivel de workflow`)
     for (const j of jobsDe(t)) {
       const l = j.lineas.filter(x => !/^\s*#/.test(x))
-      assert.ok(!l.some(x => /^ {4}env:/.test(x)) || !/GH_TOKEN/.test(l.slice(l.findIndex(x => /^ {4}env:/.test(x)), l.findIndex(x => /^ {4}steps:/.test(x))).join('\n')), `${f}: ${j.nombre} con GH_TOKEN a nivel de job`)
+      assert.ok(!l.some(x => /^ {4}env:/.test(x)) || !/GH_TOKEN|GITHUB_TOKEN/.test(l.slice(l.findIndex(x => /^ {4}env:/.test(x)), l.findIndex(x => /^ {4}steps:/.test(x))).join('\n')), `${f}: ${j.nombre} con token a nivel de job`)
       for (const p of j.lineas.join('\n').split(/\n(?= {6}- )/)) {
-        if (/GH_TOKEN/.test(sinComentarios(p)) && /npm (ci|install|i)\b/.test(sinComentarios(p))) assert.fail(`${f}: ${j.nombre} mezcla GH_TOKEN con npm ci/install`)
+        if (/GH_TOKEN|GITHUB_TOKEN/.test(sinComentarios(p)) && /npm (ci|install|i)\b/.test(sinComentarios(p))) assert.fail(`${f}: ${j.nombre} mezcla un token con npm ci/install`)
       }
     }
   }
@@ -173,4 +173,8 @@ test('GH_TOKEN solo donde hace falta: crear el borrador, empaquetar, contrastar 
     '_build.yml:build:Package (publicar)',
     '_build.yml:build:Package (sin publicar)',
   ])
+})
+
+test('la versión ya no se inyecta: la fija /cerrar-epica y verify-tag la exige', () => {
+  assert.doesNotMatch(sinComentarios(leer('_build.yml')), /npm pkg set version|inputs\.version/)
 })

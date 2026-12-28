@@ -57,3 +57,16 @@ test('unir falla si falta latest-mac.yml', () => {
   for (const n of NOMBRES.filter(n => n !== 'latest-mac.yml')) writeFileSync(join(raiz, n), `contenido ${n}`)
   assert.throws(() => unir(sumas, raiz), /falta en el borrador: latest-mac\.yml/)
 })
+
+for (const [nombre, falta, esperado] of [
+  ['el instalador de Linux (.deb)', 'a.deb', /falta en el borrador: instalador de Linux/],
+  ['latest.yml', 'latest.yml', /falta en el borrador: latest\.yml/],
+]) {
+  test(`unir falla si falta ${nombre}`, () => {
+    const { rel, sumas } = montar()
+    writeFileSync(join(sumas, 'todo.txt'), generar(rel).split('\n').filter(l => !l.endsWith(`  ${falta}`)).join('\n') + '\n')
+    const raiz = mkdtempSync(join(tmpdir(), 'desc-'))
+    for (const n of NOMBRES.filter(n => n !== falta)) writeFileSync(join(raiz, n), `contenido ${n}`)
+    assert.throws(() => unir(sumas, raiz), esperado)
+  })
+}
