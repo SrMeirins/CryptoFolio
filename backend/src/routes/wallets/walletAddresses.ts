@@ -11,8 +11,8 @@ const router = Router();
 
 // POST /:id/addresses: network_id o custom_network son requeridos (una
 // dirección necesita algún tipo de red asociada). PUT reutiliza los mismos
-// campos pero sin esa exigencia — es un full-replace que ya permitía antes
-// dejar ambos vacíos, comportamiento preservado deliberadamente.
+// campos pero es parcial (#826): solo se actualizan los que vienen en el
+// cuerpo; un campo ausente se conserva y un `null` explícito lo vacía.
 const addressFields = {
   network_id:          z.uuid('network_id debe ser un UUID válido').nullish(),
   custom_network:      shortText('custom_network').nullish(),
@@ -77,21 +77,26 @@ router.put('/:id/addresses/:addressId', async (req: Request, res: Response) => {
     return;
   }
   const { id, addressId } = paramsValidation.data;
-  const { network_id, custom_network, custom_explorer_url, address } = bodyValidation.data;
-
-  const result = await db.query(
-    `UPDATE wallet_addresses
-     SET network_id = $1, custom_network = $2, custom_explorer_url = $3, address = $4
-     WHERE id = $5 AND wallet_id = $6
-     RETURNING id`,
-    [network_id ?? null, custom_network ?? null, custom_explorer_url ?? null, address ?? null, addressId, id]
-  );
+  const cuerpo = bodyValidation.data;
+  const campos = (['network_id', 'custom_network', 'custom_explorer_url', 'address'] as const)
+    .filter((c) => cuerpo[c] !== undefined);
+  const sets = campos.map((c, i) => `${c} = $${i + 1}`);
+  const valores: unknown[] = campos.map((c) => cuerpo[c]);
+  // Sin campos no hay nada que cambiar: se comprueba solo que la dirección exista.
+  const result = campos.length === 0
+    ? await db.query('SELECT id FROM wallet_addresses WHERE id = $1 AND wallet_id = $2', [addressId, id])
+    : await db.query(
+      `UPDATE wallet_addresses SET ${sets.join(', ')}
+       WHERE id = $${campos.length + 1} AND wallet_id = $${campos.length + 2}
+       RETURNING id`,
+      [...valores, addressId, id]
+    );
   if (result.rows.length === 0) {
     res.status(404).json({ error: 'Dirección no encontrada para esta wallet' });
     return;
   }
   res.json({ success: true });
-  if (address) verificarEnSegundoPlano(addressId);
+  if (cuerpo.address) verificarEnSegundoPlano(addressId);
 });
 
 // ── DELETE /api/wallets/:id/addresses/:addressId ───────────────────────────
