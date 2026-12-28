@@ -118,11 +118,35 @@ describe('detalle: papel de cada consumo y origen de cada lote (#405)', () => {
     await consumeOn('retiroCoste', loteB, 2, 'NONE');
     await lotAt(ids.retiroCoste, cold, 2, '2025-03-01T10:00:00Z', loteB);
 
+    // Devolución de margen (#828): 10 comprados en el exchange, préstamo de 5 en la
+    // wallet de margen y devolución de 6. El principal (5) sale del lote del préstamo;
+    // el exceso (1) son intereses y el FIFO global toma la unidad del exchange,
+    // que se reubica en la wallet de margen (NONE) antes de transmitirse (GAIN).
+    const margen = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Margen', 'exchange') RETURNING id`)).rows[0].id;
+    await tx('buyM', { operation_type: 'BUY', timestamp: '2025-07-01T10:00:00Z', asset: 'SINT', amount: 10, amount_net: 10, cost_asset: 'EUR', cost_amount: 10, wallet_id: ex });
+    await tx('prestamo', { operation_type: 'MARGIN_BORROW', timestamp: '2025-07-02T10:00:00Z', asset: 'SINT', amount: 5, amount_net: 5, wallet_id: margen });
+    await tx('devolucion', { operation_type: 'MARGIN_REPAY', timestamp: '2025-07-03T10:00:00Z', asset: 'SINT', amount: 6, amount_net: 6, wallet_id: margen });
+    const compraM = await lotAt(ids.buyM, ex, 10, '2025-07-01T10:00:00Z');
+    const prestado = await lotAt(ids.prestamo, margen, 5, '2025-07-02T10:00:00Z');
+    await consumeOn('devolucion', prestado, 5, 'NONE');
+    await consumeOn('devolucion', compraM, 1, 'NONE');
+    await consumeOn('devolucion', compraM, 1, 'GAIN');
+    await lotAt(ids.devolucion, margen, 1, '2025-07-01T10:00:00Z', compraM);
+
     const { default: router } = await import('./transactionDetail');
     app = express();
     app.use('/api/v1/transactions', router);
   });
   afterAll(async () => { if (testDb) await testDb.teardown(); });
+
+  it('una devolución de margen separa el principal de la reubicación del FIFO global y de los intereses (#828)', async () => {
+    const d = await detalle('devolucion');
+    const roles = d.fifo.consumed.map((c: { role: string; quantity: number; destination_name: string | null }) => [c.role, c.quantity, c.destination_name]);
+    expect(roles).toEqual(expect.arrayContaining([['devolucion_margen', 5, null], ['reubicacion', 1, 'Margen'], ['intereses_margen', 1, null]]));
+    // El principal que se muestra es el de la deuda (5), no el total devuelto (6).
+    const principal = d.fifo.consumed.filter((c: { role: string }) => c.role === 'devolucion_margen').reduce((s: number, c: { quantity: number }) => s + c.quantity, 0);
+    expect(principal).toBe(5);
+  });
 
   it('el retiro separa la comisión de red del traslado, con su destino', async () => {
     const d = await detalle('retiro');

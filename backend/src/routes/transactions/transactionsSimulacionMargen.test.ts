@@ -18,6 +18,7 @@ let pool: Pool;
 const alDia = async () => (await import('../../modules/fifo/recalculo')).recalculosTerminados();
 let app: import('express').Express;
 let walletId: string;
+let otraId: string;
 
 describe('Simulación de MARGIN_REPAY con intereses (#828)', () => {
   beforeAll(async () => {
@@ -26,11 +27,14 @@ describe('Simulación de MARGIN_REPAY con intereses (#828)', () => {
     pool = new Pool({ connectionString: testDb.connectionString });
     walletId = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Margen simulación', 'exchange') RETURNING id`)).rows[0].id;
     app = (await import('../../app')).default;
+    otraId = (await pool.query(`INSERT INTO wallets (name, type) VALUES ('Otra simulación', 'exchange') RETURNING id`)).rows[0].id;
     for (const op of [
+      { operationType: 'BUY', asset: 'ETH', amount: 1, costAsset: 'EUR', costAmount: 100, timestamp: '2022-01-01T12:00:00.000Z', wallet_id: otraId },
+      { operationType: 'BUY', asset: 'ETH', amount: 1, costAsset: 'EUR', costAmount: 200, timestamp: '2022-06-01T12:00:00.000Z' },
       { operationType: 'BUY', asset: 'BTC', amount: 10, costAsset: 'EUR', costAmount: 500, timestamp: '2024-01-01T12:00:00.000Z' },
       { operationType: 'MARGIN_BORROW', asset: 'BTC', amount: 5, costAsset: 'EUR', costAmount: 500, timestamp: '2024-01-02T12:00:00.000Z' },
     ]) {
-      const r = await request(app).post('/api/transactions/manual').send({ ...op, wallet_id: walletId });
+      const r = await request(app).post('/api/transactions/manual').send({ wallet_id: walletId, ...op });
       expect(r.status).toBe(200);
       await alDia();
     }
@@ -57,5 +61,29 @@ describe('Simulación de MARGIN_REPAY con intereses (#828)', () => {
   it('devolver solo el principal no transmite nada', async () => {
     const res = await request(app).post('/api/transactions/manual/preview').send(repay(5));
     expect(res.body.efecto.ingresosEur).toBe(0);
+  });
+
+  // El filtro de NONE afecta a todo tipo de operación, no solo a la devolución de margen.
+  it('una venta con reubicación del FIFO global solo transmite lo vendido', async () => {
+    const res = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'SELL', asset: 'ETH', amount: 0.5, costAsset: 'EUR', costAmount: 400, wallet_id: walletId, timestamp: '2024-01-01T12:00:00.000Z',
+    });
+    const efecto = res.body.efecto;
+    expect(efecto.consumos.some((c: { tipoFiscal: string }) => c.tipoFiscal === 'NONE')).toBe(true);
+    expect(efecto.ingresosEur).toBeCloseTo(400, 6);
+    expect(efecto.costeEur).toBeCloseTo(50, 6);
+    expect(efecto.gananciaPerdidaEur).toBeCloseTo(350, 6);
+  });
+
+  it('un traspaso interno sin comisión no transmite nada', async () => {
+    const res = await request(app).post('/api/transactions/manual/preview').send({
+      operationType: 'TRANSFER_INTERNAL', asset: 'BTC', amount: 2, wallet_id: walletId, destinationWalletId: otraId, timestamp: '2024-01-04T12:00:00.000Z',
+    });
+    expect(res.status).toBe(200);
+    const efecto = res.body.efecto;
+    expect(efecto.consumos.length).toBeGreaterThan(0);
+    expect(efecto.consumos.every((c: { tipoFiscal: string }) => c.tipoFiscal === 'NONE')).toBe(true);
+    expect(efecto.ingresosEur).toBe(0);
+    expect(efecto.costeEur).toBe(0);
   });
 });

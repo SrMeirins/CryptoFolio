@@ -266,8 +266,9 @@ function efectoFiscal(t: OperationType, c: Record<string, unknown>, preview: Man
     if (g == null) return { titulo, valor: null, tono: 'neutro', detalle: 'Pagar con cripto es una transmisión. Se calculará al guardar.' }
     const tono = g > 0.004 ? 'positivo' as const : g < -0.004 ? 'negativo' as const : 'neutro' as const
     // Devolución de margen (#828): el principal no tiene efecto; solo los intereses se transmiten.
+    // Hay intereses si algún consumo tiene efecto, aunque valgan 0 € por no haber precio (#706).
     if (t.id === 'MARGIN_REPAY') {
-      const detalle = efecto.ingresosEur > 0
+      const detalle = efecto.consumos.some(c => c.tipoFiscal !== 'NONE')
         ? `El principal devuelto no tiene efecto fiscal. Los intereses son una transmisión: valen ${formatEur(efecto.ingresosEur)}. Calculado igual que al guardar.`
         : 'Sin intereses: lo devuelto no supera la deuda y no tiene efecto fiscal. Calculado igual que al guardar.'
       return { titulo, valor: conSigno(g), tono, detalle }

@@ -28,7 +28,7 @@ export interface LoteSimulado {
 export interface EfectoSimulado {
   /** Ganancia o pérdida patrimonial de la operación (suma de sus consumos). Null si no consume lotes. */
   gananciaPerdidaEur: number | null
-  /** Valor transmitido: solo los consumos con efecto fiscal (#828). */
+  /** Valor transmitido: solo los consumos con efecto fiscal, no los NONE (#828). */
   ingresosEur: number
   costeEur: number
   consumos: ConsumoSimulado[]
@@ -146,7 +146,8 @@ async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<Ret
   const fiscales = lista.filter(c => c.tipoFiscal !== 'NONE');
   return {
     gananciaPerdidaEur: lista.length ? lista.reduce((s, c) => s + c.gananciaPerdidaEur, 0) : null,
-    // Solo los consumos con efecto fiscal: el principal de una devolución de margen (NONE) no es lo transmitido (#828).
+    // Solo los consumos con efecto fiscal (#828): uno NONE (principal de una devolución de margen, reubicación
+    // del FIFO global, traslado) no es una transmisión y no suma en lo transmitido ni en su coste.
     ingresosEur: fiscales.reduce((s, c) => s + c.ingresosEur, 0),
     costeEur: fiscales.reduce((s, c) => s + c.costeEur, 0),
     consumos: lista,
