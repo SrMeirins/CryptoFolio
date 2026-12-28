@@ -12,12 +12,13 @@ const livePrices = new Map<string, number>();
 vi.mock('../prices/liveFeed', () => ({
   getAllLivePrices: () => livePrices,
 }));
+// Sin import estático de closePrices: cargaría db/client antes de que beforeAll
+// fije DATABASE_URL y el pool quedaría contra la base del entorno, no la de prueba.
+const prefetchMock = vi.hoisted(() => vi.fn(async (): Promise<{ fuenteCaida: boolean }> => ({ fuenteCaida: false })));
 vi.mock('../prices/closePrices', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../prices/closePrices')>()),
-  prefetchCloseRange: vi.fn(async () => ({ fuenteCaida: false })),
+  prefetchCloseRange: prefetchMock,
 }));
-
-import { prefetchCloseRange } from '../prices/closePrices';
 
 let testDb: TestDatabase;
 let db: typeof import('../../db/client')['db'];
@@ -320,7 +321,7 @@ describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
 
   it('con un proveedor caído (el intento falla o avisa de fuente caída) no se da por sin precio: sigue pendiente', async () => {
     await sembrar();
-    vi.mocked(prefetchCloseRange).mockResolvedValueOnce({ fuenteCaida: true });
+    prefetchMock.mockResolvedValueOnce({ fuenteCaida: true });
     await getDailyPnl(RANGO);
     await waitForPrefetch();
     const caida = await getDailyPnl(RANGO);
@@ -328,7 +329,7 @@ describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
     expect(caida.sinPrecio).toEqual([]);
 
     olvidarSinCotizacion();
-    vi.mocked(prefetchCloseRange).mockRejectedValueOnce(new Error('Binance klines HTTP 503'));
+    prefetchMock.mockRejectedValueOnce(new Error('Binance klines HTTP 503'));
     await getDailyPnl(RANGO);
     await waitForPrefetch();
     const error = await getDailyPnl(RANGO);
