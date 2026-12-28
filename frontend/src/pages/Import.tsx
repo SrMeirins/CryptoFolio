@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { NuevaOperacionButton } from '../components/nuevaOperacion/NuevaOperacionButton'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { OperationWizard } from '../components/OperationWizard'
@@ -73,15 +73,27 @@ export function ImportPage() {
     queryFn: portfolioApi.getImports,
   })
   const { data: imports = [] } = importsQ
-  // Consejo de wallets (#727): solo en «Subir»; si falla la consulta, no se muestra.
+  // Consejo de wallets (#727): solo en «Subir»; si falla una consulta, no se muestra.
   const walletsQ = useQuery({ queryKey: ['wallets'], queryFn: portfolioApi.getWallets })
   const { setupSeen, markSetupSeen } = useSetupSeen()
+  const walletsPropias = walletsQ.isSuccess ? walletsQ.data.filter(w => !w.is_system).length : null
+  // Con importaciones solo avisa si hay retiros sin destino (#724): el mismo filtro del Historial.
+  const hayImportaciones = importsQ.isSuccess && imports.length > 0
+  const retirosQ = useQuery({
+    queryKey: ['transactions', 'retiros-sin-destino'],
+    queryFn: () => portfolioApi.getTransactions({ destination_pending: 'true', limit: '1' }),
+    enabled: hayImportaciones,
+  })
   const aviso = avisoWallets({
-    walletsCargadas: walletsQ.isSuccess,
-    walletsPropias: (walletsQ.data ?? []).filter(w => !w.is_system).length,
-    importaciones: importsQ.isSuccess ? imports.length : 0,
+    walletsPropias,
+    importaciones: importsQ.isSuccess ? imports.length : null,
+    retirosPendientes: retirosQ.isSuccess ? retirosQ.data.total : null,
     descartado: setupSeen,
   })
+  // Con wallets propias el consejo ya no vuelve aunque luego se borren.
+  useEffect(() => {
+    if (walletsPropias !== null && walletsPropias > 0 && !setupSeen) markSetupSeen()
+  }, [walletsPropias, setupSeen, markSetupSeen])
 
   // Mientras importa: aviso al salir y progreso en el título de la pestaña (#324).
   // También en la revisión si ya hay decisiones o asignaciones que se perderían (#725).
@@ -384,7 +396,7 @@ export function ImportPage() {
       {falloImport && <QueryError what="tus importaciones y precios pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
 
-      {stage === 'upload' && aviso && importsQ.isSuccess && (
+      {stage === 'upload' && aviso && (
         <AvisoWallets variante={aviso} onDismiss={markSetupSeen} />
       )}
 

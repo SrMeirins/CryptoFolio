@@ -6,9 +6,9 @@ import type { AvisoWallets as Variante } from './avisoWallets'
 const TEXTOS: Record<Variante, { titulo: string; cuerpo: string }> = {
   inicial: {
     titulo: 'Configura tus wallets antes de importar',
-    cuerpo: 'Si retiras a wallets propias (Tangem, Ledger, Trezor...), créalas para que los retiros no cuenten como ventas.',
+    cuerpo: 'Si retiras a wallets propias (Tangem, Ledger, Trezor…), créalas para que los retiros no cuenten como ventas.',
   },
-  conImportaciones: {
+  retiros: {
     titulo: 'Hay retiros sin destino: asígnalos o crea la wallet',
     cuerpo: 'Si tus retiros van a wallets propias, créalas para que no cuenten como ventas.',
   },
