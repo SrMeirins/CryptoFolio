@@ -69,4 +69,31 @@ describe('PUT /api/wallets/:id/addresses/:addressId parcial', () => {
       .put(`/api/wallets/${walletId}/addresses/00000000-0000-4000-8000-000000000000`).send({});
     expect(otra.status).toBe(404);
   });
+
+  it('un campo desconocido se rechaza con 400 y no cambia nada', async () => {
+    const antes = await leer();
+    const res = await put({ address: '0xotra', nombre: 'x' });
+    expect(res.status).toBe(400);
+    expect(await leer()).toEqual(antes);
+  });
+
+  it('network_id que no es un UUID da 400', async () => {
+    expect((await put({ network_id: 'no-es-uuid' })).status).toBe(400);
+  });
+
+  it('network_id con UUID válido pero de una red inexistente da 400, no 500', async () => {
+    const antes = await leer();
+    const res = await put({ network_id: '00000000-0000-4000-8000-000000000000' });
+    expect(res.status).toBe(400);
+    expect(await leer()).toEqual(antes);
+  });
+
+  it('una cadena vacía se guarda como NULL', async () => {
+    await put({ address: '0xconvalor', custom_network: 'Red propia' });
+    const res = await put({ address: '', custom_network: '', custom_explorer_url: '' });
+    expect(res.status).toBe(200);
+    const fila = (await pool.query(
+      'SELECT address, custom_network, custom_explorer_url FROM wallet_addresses WHERE id = $1', [addressId])).rows[0];
+    expect(fila).toEqual({ address: null, custom_network: null, custom_explorer_url: null });
+  });
 });

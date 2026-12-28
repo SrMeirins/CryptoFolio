@@ -13,11 +13,13 @@ const router = Router();
 // dirección necesita algún tipo de red asociada). PUT reutiliza los mismos
 // campos pero es parcial (#826): solo se actualizan los que vienen en el
 // cuerpo; un campo ausente se conserva y un `null` explícito lo vacía.
+// Una cadena vacía es lo mismo que null (#826): se guarda siempre NULL.
+const vacioANull = (v: unknown) => (v === '' ? null : v);
 const addressFields = {
   network_id:          z.uuid('network_id debe ser un UUID válido').nullish(),
-  custom_network:      shortText('custom_network').nullish(),
-  custom_explorer_url: explorerUrl('custom_explorer_url').nullish(),
-  address:             shortText('address').nullish(),
+  custom_network:      z.preprocess(vacioANull, shortText('custom_network').nullish()),
+  custom_explorer_url: z.preprocess(vacioANull, explorerUrl('custom_explorer_url').nullish()),
+  address:             z.preprocess(vacioANull, shortText('address').nullish()),
 };
 
 const addressCreateBodySchema = z.object(addressFields).refine(
@@ -25,7 +27,8 @@ const addressCreateBodySchema = z.object(addressFields).refine(
   { error: 'network_id o custom_network son requeridos', path: ['network_id'] }
 );
 
-const addressUpdateBodySchema = z.object(addressFields);
+// Estricto: un campo desconocido es un error, no se ignora con un 200.
+const addressUpdateBodySchema = z.object(addressFields).strict();
 
 // ── POST /api/wallets/:id/addresses ───────────────────────────────────────
 router.post('/:id/addresses', async (req: Request, res: Response) => {
@@ -83,14 +86,22 @@ router.put('/:id/addresses/:addressId', async (req: Request, res: Response) => {
   const sets = campos.map((c, i) => `${c} = $${i + 1}`);
   const valores: unknown[] = campos.map((c) => cuerpo[c]);
   // Sin campos no hay nada que cambiar: se comprueba solo que la dirección exista.
-  const result = campos.length === 0
-    ? await db.query('SELECT id FROM wallet_addresses WHERE id = $1 AND wallet_id = $2', [addressId, id])
-    : await db.query(
-      `UPDATE wallet_addresses SET ${sets.join(', ')}
-       WHERE id = $${campos.length + 1} AND wallet_id = $${campos.length + 2}
-       RETURNING id`,
-      [...valores, addressId, id]
-    );
+  let result;
+  try {
+    result = campos.length === 0
+      ? await db.query('SELECT id FROM wallet_addresses WHERE id = $1 AND wallet_id = $2', [addressId, id])
+      : await db.query(
+        `UPDATE wallet_addresses SET ${sets.join(', ')}
+         WHERE id = $${campos.length + 1} AND wallet_id = $${campos.length + 2}
+         RETURNING id`,
+        [...valores, addressId, id]
+      );
+  } catch (e) {
+    // network_id con formato válido pero de una red que no existe.
+    if ((e as { code?: string }).code !== '23503') throw e;
+    res.status(400).json({ error: 'network_id no corresponde a ninguna red' });
+    return;
+  }
   if (result.rows.length === 0) {
     res.status(404).json({ error: 'Dirección no encontrada para esta wallet' });
     return;

@@ -27,7 +27,11 @@ test('editar la dirección conserva la red, y cambiarla por API la cambia', asyn
     await tarjeta.getByRole('button', { name: 'Expandir redes' }).click()
     await tarjeta.getByRole('button', { name: 'Editar', exact: true }).click()
     await tarjeta.getByPlaceholder('Dirección pública...').fill('0xe2erededitada')
+    const guardado = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith(`/addresses/${addressId}`))
     await tarjeta.getByRole('button', { name: 'Guardar dirección' }).click()
+    expect((await guardado).ok()).toBe(true)
+    // La fila vuelve a lectura con la dirección nueva (truncada) y la misma red.
+    await expect(tarjeta.getByPlaceholder('Dirección pública...')).toHaveCount(0)
     await expect(tarjeta.getByText('Ethereum', { exact: true })).toBeVisible()
     await expect.poll(async () => (await leer()).address).toBe('0xe2erededitada')
     expect((await leer()).network_id).toBe(ethereum.id)
