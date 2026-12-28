@@ -179,6 +179,10 @@ export async function getTransactionDetail(db: Queryable, id: string, tz: string
         // (FIFO global) reubica la misma cantidad a esa wallet (#556): no es
         // parte de lo traspasado, aunque el tipo de la operación sea un traslado.
         if (role === 'traslado' && twin && tx.destination_wallet_name && twin.wallet_name !== tx.destination_wallet_name) role = 'reubicacion';
+        // Devolución de margen con el FIFO global (#476): lo consumido de un lote de
+        // otra wallet se recrea en la del préstamo. Es una reubicación y no parte
+        // del principal devuelto (#828).
+        if (role === 'devolucion_margen' && twin && twin.wallet_name !== c.wallet_name) role = 'reubicacion';
         // Con «Sumar al coste» (#532) la comisión de red sale sin efecto fiscal y
         // sin lote propio: un consumo sin lote abierto en un traspaso con comisión.
         if (role === 'traslado' && !twin && opened.rows.length > 0 && tx.fee_asset === c.asset && Number(tx.fee_amount) > 0) role = 'comision_red';

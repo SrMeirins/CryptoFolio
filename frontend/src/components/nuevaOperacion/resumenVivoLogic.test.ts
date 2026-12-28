@@ -255,3 +255,29 @@ describe('construirResumen: euros del precio del día (#551)', () => {
     expect(r.cartera[1].valor).toContain('724,40')
   })
 })
+
+// Devolución de margen con intereses (#828). Datos sintéticos.
+describe('construirResumen: devolución de margen (#828)', () => {
+  const DEVOLUCION = tipo('MARGIN_REPAY', 'CLOSE_LOT', 'DEDUCTIBLE_EXPENSE', 'Intereses deducibles')
+  const consumoFiscal = { loteAbiertoEn: '2024-01-01T00:00:00.000Z', cantidad: 1, costeEur: 60, ingresosEur: 100, gananciaPerdidaEur: 40, tipoFiscal: 'GAIN' }
+  const efecto = (ingresosEur: number, g: number) => ({ gananciaPerdidaEur: g, ingresosEur, costeEur: 0, consumos: ingresosEur > 0 ? [consumoFiscal] : [], lotesNuevos: [], faltantes: [], errores: [] })
+
+  it('el valor que se muestra es el de los intereses y no se llama comisión', () => {
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 6 }, preview: preview({ efecto: efecto(100, 40) }), calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('Los intereses son una transmisión: valen 100')
+    expect(r.fiscal.detalle).not.toContain('comisión')
+  })
+
+  it('con intereses sin precio de mercado (valen 0 €) no dice que no los hay (#706)', () => {
+    const consumos = [{ loteAbiertoEn: '2024-01-01T00:00:00.000Z', cantidad: 1, costeEur: 10, ingresosEur: 0, gananciaPerdidaEur: -10, tipoFiscal: 'LOSS' }]
+    const p = preview({ efecto: { ...efecto(0, -10), consumos } })
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 6 }, preview: p, calculando: false, saldo: null })
+    expect(r.fiscal.detalle).not.toContain('Sin intereses')
+    expect(r.fiscal.detalle).toContain('Los intereses son una transmisión')
+  })
+
+  it('sin intereses dice que no hay efecto fiscal', () => {
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 5 }, preview: preview({ efecto: efecto(0, 0) }), calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('Sin intereses')
+  })
+})
