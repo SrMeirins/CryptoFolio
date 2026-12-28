@@ -15,6 +15,12 @@ describe('rotuloTipoFiscal (#669)', () => {
     expect(rotuloTipoFiscal({ tipo: 'BUY', activoRecibido: null, pagoComision: 'coste' })).toBe('Pago de comisión');
   });
 
+  it('la comisión en otro activo de una devolución de margen es un pago de comisión, como en el detalle (#879)', () => {
+    expect(rotuloTipoFiscal({ tipo: 'MARGIN_REPAY', activoRecibido: null, pagoComision: 'aparte' })).toBe('Pago de comisión');
+    // Los intereses (y la comisión en el mismo activo) siguen como «Margen».
+    expect(rotuloTipoFiscal({ tipo: 'MARGIN_REPAY', activoRecibido: null, pagoComision: null })).toBe('Margen');
+  });
+
   it('resto de tipos en castellano; un tipo desconocido, tal cual', () => {
     expect(rotuloTipoFiscal({ tipo: 'FEE_EXCHANGE', activoRecibido: null, pagoComision: null })).toBe('Comisión');
     expect(rotuloTipoFiscal({ tipo: 'LOST', activoRecibido: null, pagoComision: null })).toBe('Pérdida');

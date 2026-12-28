@@ -61,6 +61,8 @@ describe('pago de comisión', () => {
     expect(textoPagoComision({ pagoComision: 'obtenido' })).toMatch(/^Pago de comisión: se resta de lo obtenido\. /)
     expect(textoPagoComision({ pagoComision: 'coste' })).toMatch(/^Pago de comisión: su valor ya se suma al coste\. /)
     expect(textoPagoComision({ pagoComision: null })).toBeNull()
+    // Comisión de una devolución de margen en otro activo (#879).
+    expect(textoPagoComision({ pagoComision: 'aparte' })).toMatch(/^Pago de comisión: es una transmisión aparte de lo devuelto\. Es lo entregado para pagar la comisión de la devolución de margen /)
   })
   it('va en la nota de la fila y en el icono de la densidad compacta', () => {
     const op = { tipo: 'SELL', activoRecibido: null, canal: 'orden' as const, pagoComision: 'obtenido' as const }

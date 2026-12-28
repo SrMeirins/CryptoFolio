@@ -78,6 +78,13 @@ describe('pdfExport', () => {
     expect(paginas(await pdfBuffer(d, ['operaciones'], '13/11/2026'))).toBe(1);
   });
 
+  it('la comisión de una devolución de margen en otro activo sale como «Pago de comisión» y la nota la explica (#879)', () => {
+    const bnb = { ...ev(0), tipo: 'MARGIN_REPAY', activoTransmitido: 'BNB', activoRecibido: null, pagoComision: 'aparte' as const };
+    const d = construirExport({ year: 2025, eventos: [bnb], rendimientos: [], anios: [{ year: 2025, netoGP: 50, rendimientos: 0 }], tipos: [19, 21, 23, 27, 30] });
+    expect(d.operaciones.map(o => o.tipo)).toEqual(['Pago de comisión']);
+    expect(notaPagoComision(d)).toContain('En una devolución de margen, es una transmisión aparte de lo devuelto.');
+  });
+
   it('«Pago de comisión» cabe entero en la columna Tipo, sin puntos suspensivos (#669)', () => {
     const doc = new PDFDocument();
     doc.font('Helvetica').fontSize(7.5);

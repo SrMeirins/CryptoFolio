@@ -496,7 +496,7 @@ export interface OriginalRows {
 
 /** Papel de un consumo FIFO (#405), espejo de modules/history/consumptionRole.ts. */
 /** Qué pasa con el valor de un pago de comisión (#669), calculado en modules/history/consumptionRole.ts. */
-export type FeePaymentEffect = 'coste' | 'obtenido'
+export type FeePaymentEffect = 'coste' | 'obtenido' | 'aparte'
 
 export type ConsumptionRole =
   | 'traslado' | 'comision_red' | 'venta' | 'permuta' | 'comision' | 'perdida' | 'donacion'

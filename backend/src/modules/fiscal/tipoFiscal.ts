@@ -18,6 +18,7 @@ export const ROTULO_PAGO_COMISION = 'Pago de comisión';
 export const NOTA_PAGO_COMISION: Record<FeePaymentEffect, string> = {
   coste: 'su valor ya se suma al coste',
   obtenido: 'se resta de lo obtenido',
+  aparte: 'es una transmisión aparte de lo devuelto',
 };
 
 /**

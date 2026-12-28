@@ -13,6 +13,7 @@ export const ROLE_LABELS: Record<ConsumptionRole, string> = {
 export const FEE_PAYMENT_NOTES: Record<FeePaymentEffect, string> = {
   coste: 'su valor ya se suma al coste',
   obtenido: 'se resta de lo obtenido',
+  aparte: 'es una transmisión aparte de lo devuelto',
 }
 
 /**

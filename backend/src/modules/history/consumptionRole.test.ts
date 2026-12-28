@@ -23,6 +23,11 @@ describe('consumptionRole (#405)', () => {
     expect(consumptionRole('GIFT_SENT', 'XRP', 'GAIN')).toBe('donacion');
     expect(consumptionRole('MARGIN_REPAY', 'USDT', 'NONE')).toBe('devolucion_margen');
     expect(consumptionRole('MARGIN_REPAY', 'USDT', 'LOSS')).toBe('intereses_margen');
+    // Comisión de la devolución (#879): en otro activo es una comisión; en el mismo, va con los intereses.
+    expect(consumptionRole('MARGIN_REPAY', 'BTC', 'GAIN', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: null })).toBe('comision');
+    expect(consumptionRole('MARGIN_REPAY', 'BTC', 'GAIN', { consumedAsset: 'BTC', feeAsset: 'BNB', costAsset: null })).toBe('intereses_margen');
+    expect(consumptionRole('MARGIN_REPAY', 'BTC', 'GAIN', { consumedAsset: 'BTC', feeAsset: 'BTC', costAsset: null })).toBe('intereses_margen');
+    expect(consumptionRole('MARGIN_REPAY', 'BTC', 'NONE', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: null })).toBe('devolucion_margen');
     expect(consumptionRole('AIRDROP', 'X', 'NONE')).toBe('otro');
   });
 
@@ -69,5 +74,11 @@ describe('feePaymentEffect (#669)', () => {
     expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'XRP', feeAsset: 'XRP', costAsset: 'EUR' })).toBeNull();
     expect(feePaymentEffect('SELL', 'XRP', { consumedAsset: 'BNB', feeAsset: null, costAsset: 'EUR' })).toBeNull();
     expect(feePaymentEffect('FEE_EXCHANGE', 'BNB', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: null })).toBeNull();
+  });
+
+  it('devolución de margen (#879): la comisión en otro activo es una transmisión aparte; en el mismo, no se distingue', () => {
+    expect(feePaymentEffect('MARGIN_REPAY', 'BTC', { consumedAsset: 'BNB', feeAsset: 'BNB', costAsset: null })).toBe('aparte');
+    expect(feePaymentEffect('MARGIN_REPAY', 'BTC', { consumedAsset: 'BTC', feeAsset: 'BTC', costAsset: null })).toBeNull();
+    expect(feePaymentEffect('MARGIN_REPAY', 'BTC', { consumedAsset: 'BTC', feeAsset: 'BNB', costAsset: null })).toBeNull();
   });
 });

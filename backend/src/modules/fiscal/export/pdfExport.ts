@@ -51,8 +51,11 @@ export const COLS_OPERACIONES: readonly ColPdf[] = [
  */
 export function notaPagoComision(d: Pick<DatosExport, 'operaciones'>): string | null {
   if (!d.operaciones.some(o => o.pagoComision)) return null;
+  // La comisión de una devolución de margen (#879) solo se explica si la hay.
+  const margen = d.operaciones.some(o => o.pagoComision === 'aparte')
+    ? ` En una devolución de margen, ${NOTA_PAGO_COMISION.aparte}.` : '';
   return `${ROTULO_PAGO_COMISION}: el activo entregado para pagar la comisión de una compra o una venta (por ejemplo, BNB). `
-    + `En una compra, ${NOTA_PAGO_COMISION.coste}; en una venta, ${NOTA_PAGO_COMISION.obtenido}. Su resultado ya está en el total.`;
+    + `En una compra, ${NOTA_PAGO_COMISION.coste}; en una venta, ${NOTA_PAGO_COMISION.obtenido}.${margen} Su resultado ya está en el total.`;
 }
 
 /**

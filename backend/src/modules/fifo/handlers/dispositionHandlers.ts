@@ -138,6 +138,7 @@ export async function processLost(tx: Transaction, result: FifoRunResult, client
 // principal pendiente, el exceso son intereses pagados en cripto: una
 // transmisión a valor de mercado que sigue el FIFO global (#476), con el mismo
 // tratamiento que esa comisión importada como FEE_EXCHANGE en processFee (#705).
+// La comisión de la devolución, si se paga en cripto, también se transmite (#879).
 //
 // La deuda pendiente se rastrea en `marginDebt` (mapa en memoria mantenido
 // por runFifoEngine) para que la distinción principal/interés sea exacta
@@ -171,6 +172,15 @@ export async function processMarginRepay(tx: Transaction, result: FifoRunResult,
     const precio = await precioTransmision(tx.asset, tx, result);
     await consumeLots(tx.id, tx.asset, tx.wallet_id, interest, interest * precio.precio, tx.timestamp, result, client);
     await marcarValoracion(client, tx.id, tx.asset, precio.criterio);
+  }
+
+  // Comisión de la devolución (#879): pagarla con cripto es una transmisión a
+  // valor de mercado, en el mismo activo o en otro, como en processFee. En
+  // fiat no hay lotes que consumir.
+  if (tx.fee_asset && tx.fee_amount && tx.fee_amount > 0 && !FIAT_NO_LOT.has(tx.fee_asset)) {
+    const fee = await precioTransmision(tx.fee_asset, tx, result);
+    await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, tx.fee_amount * fee.precio, tx.timestamp, result, client);
+    await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
   }
 }
 
