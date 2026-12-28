@@ -21,29 +21,54 @@ class SimulacionSustituida extends Error {
 /** Reintento de una simulación sustituida (hasta 3 veces): la usan el resumen y la confirmación. */
 export const reintentarSustituida = (intentos: number, error: unknown): boolean => error instanceof SimulacionSustituida && intentos < 3
 
-/** Límite de espera de la simulación: pasado, el resumen deja de decir «Calculando…» (#866). */
-export const SIMULACION_LIMITE_MS = 15_000
+/**
+ * Límite de espera de la simulación (#866). Sale del peor caso del servidor: el precio del día
+ * puede pasar por varias fuentes, con reintentos y `Retry-After` de Binance y un fetch de hasta 10 s
+ * cada una. Queda por debajo de los 30 s del cliente HTTP, para que el resumen explique la tardanza
+ * en vez de acabar en un «Tiempo de espera agotado».
+ */
+export const SIMULACION_LIMITE_MS = 25_000
 
-/** Resultado cuando el servidor no contesta a tiempo (p. ej. la cola de precios del proveedor está ocupada). */
+/** Lo que dice el resumen cuando la simulación vence el límite: es la simulación la que tarda, no falta el precio. */
+export const MOTIVO_SIMULACION_TARDA = 'La simulación tarda más de lo normal. Se calculará al guardar.'
+
+/** Resultado «sin efecto» que se enseña cuando la simulación venció el límite. No se guarda en la caché. */
 export const SIMULACION_TARDIA: ManualTxPreview = {
   warnings: [], priceEur: null, estimatedGainLoss: null, efecto: null,
-  motivoSinEfecto: 'Sin precio ahora mismo. Se calculará al guardar.',
+  motivoSinEfecto: MOTIVO_SIMULACION_TARDA,
+}
+
+/** La simulación no contestó en el límite. Al ser un error, React Query no la guarda: se vuelve a pedir al reabrir o al confirmar. */
+export class SimulacionTardia extends Error {
+  constructor() { super(MOTIVO_SIMULACION_TARDA) }
 }
 
 /**
  * Pide la vista previa; si el servidor la descartó por otra más reciente, lo dice con un error que se reintenta.
- * Si tarda más del límite, devuelve «sin efecto» en lugar de dejar el cálculo abierto sin fin (#866).
+ * Si tarda más del límite, aborta la petición y lanza `SimulacionTardia` en lugar de dejar el cálculo abierto (#866).
+ * `signal` es la de React Query: se aborta al cambiar los datos.
  */
-export async function pedirSimulacion(payloadJson: string, limiteMs = SIMULACION_LIMITE_MS): Promise<ManualTxPreview> {
-  let temporizador: ReturnType<typeof setTimeout> | undefined
-  const tarde = new Promise<null>(resolve => { temporizador = setTimeout(() => resolve(null), limiteMs) })
+export async function pedirSimulacion(payloadJson: string, limiteMs = SIMULACION_LIMITE_MS, signal?: AbortSignal): Promise<ManualTxPreview> {
+  const ctl = new AbortController()
+  let vencido = false
+  const alAbortar = () => ctl.abort()
+  signal?.addEventListener('abort', alAbortar)
+  const temporizador = setTimeout(() => { vencido = true; ctl.abort() }, limiteMs)
+  // Si la petición no atiende la señal, el límite tampoco queda esperándola.
+  const corte = new Promise<never>((_, reject) => {
+    ctl.signal.addEventListener('abort', () => reject(vencido ? new SimulacionTardia() : new DOMException('Simulación cancelada', 'AbortError')))
+  })
+  corte.catch(() => {})
   try {
-    const r = await Promise.race([portfolioApi.previewManualTx(JSON.parse(payloadJson) as Record<string, unknown>), tarde])
-    if (r === null) return SIMULACION_TARDIA
+    const r = await Promise.race([portfolioApi.previewManualTx(JSON.parse(payloadJson) as Record<string, unknown>, ctl.signal), corte])
     if (r.motivoSinEfecto === 'sustituida') throw new SimulacionSustituida()
     return r
+  } catch (e) {
+    if (vencido) throw new SimulacionTardia()
+    throw e
   } finally {
     clearTimeout(temporizador)
+    signal?.removeEventListener('abort', alAbortar)
   }
 }
 
@@ -68,7 +93,7 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
 
   const simulacion = useQuery<ManualTxPreview>({
     queryKey: claveSimulacion(clave),
-    queryFn: () => pedirSimulacion(clave as string),
+    queryFn: ({ signal }) => pedirSimulacion(clave as string, SIMULACION_LIMITE_MS, signal),
     enabled: clave !== null && payload !== null,
     staleTime: SIMULACION_VIGENTE_MS,
     gcTime: SIMULACION_VIGENTE_MS,
@@ -80,7 +105,7 @@ export function useSimulacion({ tipo, campos, completo, activa, original }: {
 
   const obsoleta = clave !== json
   return {
-    preview: payload && !simulacion.isError ? simulacion.data ?? null : null,
+    preview: !payload ? null : simulacion.error instanceof SimulacionTardia ? SIMULACION_TARDIA : simulacion.isError ? null : simulacion.data ?? null,
     calculando: !!payload && (obsoleta || simulacion.isFetching),
   }
 }

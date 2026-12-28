@@ -14,9 +14,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   let res: Response
   try {
+    // Una señal externa (p. ej. la de React Query) también cancela la petición, además del límite propio.
+    const signal = options?.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal
     res = await fetch(`${BASE}${path}`, {
-      signal: controller.signal,
       ...options,
+      signal,
       headers: { 'Content-Type': 'application/json', ...options?.headers },
     })
   } catch (err) {
@@ -50,8 +52,8 @@ export class ApiError extends Error {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
-    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers }),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined, headers, signal }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>

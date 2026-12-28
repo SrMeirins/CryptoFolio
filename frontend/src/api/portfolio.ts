@@ -999,8 +999,8 @@ export const portfolioApi = {
   testCoinGeckoId: (id: string) => api.get<{ id: string; price_eur: number | null; valid: boolean }>(`/settings/coingecko/test?id=${encodeURIComponent(id)}`),
   updateCoinGeckoId: (symbol: string, coingecko_id: string) => api.put<{ symbol: string; coingecko_id: string; price_eur: number }>(`/settings/assets/${symbol}/coingecko-id`, { coingecko_id }),
   searchCoinGecko: (symbol: string) => api.get<{ found: boolean; coingecko_id?: string; price_eur?: number }>(`/settings/coingecko/search?symbol=${encodeURIComponent(symbol)}`),
-  previewManualTx: (data: Record<string, unknown>) =>
-    api.post<ManualTxPreview>('/transactions/manual/preview', data),
+  previewManualTx: (data: Record<string, unknown>, signal?: AbortSignal) =>
+    api.post<ManualTxPreview>('/transactions/manual/preview', data, undefined, signal),
   // Escrituras manuales (#713): responden al guardar, sin esperar al FIFO.
   previewConversionRestos: (data: ConversionRestos) =>
     api.post<ConversionRestosPreview>('/v1/transactions/conversion-restos/preview', data),
