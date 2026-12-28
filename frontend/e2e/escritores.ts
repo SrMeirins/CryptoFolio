@@ -33,5 +33,6 @@ export const ESCRITORES = [
   'rendimientos-sin-precio',
   'retiro-pendiente-destino',
   'settings-wallets-borrado',
+  'settings-wallets-direccion-red',
   'settings-wallets-nombre-caja',
 ] as const

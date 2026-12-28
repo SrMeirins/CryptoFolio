@@ -56,6 +56,8 @@ describe('Retiros pendientes de destino en el Historial (#724)', () => {
 
   afterAll(async () => {
     vi.unstubAllEnvs();
+    // El recálculo en segundo plano de las altas sigue usando la base: se espera antes de cerrarla.
+    await (await import('../../modules/fifo/recalculo')).recalculosTerminados();
     await pool.end();
     if (testDb) await testDb.teardown();
   });
