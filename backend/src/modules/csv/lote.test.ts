@@ -26,6 +26,18 @@ describe('combinarVistasPrevias', () => {
     expect(l.archivos.map(a => a.faltanOriginales)).toEqual([3, 0, 2]);
   });
 
+  it('un archivo sin filas nuevas pero con tipos desconocidos por catalogar sigue listo (#837)', () => {
+    const base = resultado({}).validation;
+    const l = combinarVistasPrevias([
+      vista('a.csv', resultado({ transactions: [tx('a')] })),
+      vista('viejo.csv', resultado({ transactions: [tx('z', false)], duplicateCount: 1, validation: { ...base, unknownOperations: ['Rare Bonus'] } })),
+      vista('igual.csv', resultado({ transactions: [tx('y', false)], duplicateCount: 1 })),
+    ]);
+    expect(l.archivos.map(a => a.estado)).toEqual(['listo', 'listo', 'sin_novedades']);
+    expect(l.archivos[1].motivo).toBe('Hay operaciones desconocidas por catalogar');
+    expect(l.archivos[2].motivo).toBe('Ya importado, nada nuevo');
+  });
+
   it('cuenta una sola vez las filas repetidas entre archivos solapados', () => {
     const l = combinarVistasPrevias([
       vista('2023.csv', resultado({ transactions: [tx('a'), tx('b')] })),

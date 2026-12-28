@@ -43,7 +43,7 @@ export function LoteCard({ archivos, repetidas, cambiando, onLeerComo, onQuitar 
                     {EXCHANGE_LABEL[a.exchange]}{a.rango ? ` · ${a.rango.from} – ${a.rango.to}` : ''} · {n(a.nuevas)} nueva{a.nuevas !== 1 ? 's' : ''}
                     {a.duplicadas > 0 && <> · {n(a.duplicadas)} ya importada{a.duplicadas !== 1 ? 's' : ''}</>}
                     {a.repetidasEnLote > 0 && <> · {n(a.repetidasEnLote)} en otro archivo</>}
-                    {a.estado === 'sin_novedades' && a.motivo && <> · {a.motivo}</>}
+                    {a.motivo && <> · {a.motivo}</>}
                   </>}
                 </span>
               </span>

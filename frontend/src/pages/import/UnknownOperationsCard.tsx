@@ -27,14 +27,14 @@ export function UnknownOperationsCard({ unknownOperations, resolvedOps, unknownO
           return (
             <div key={op} className="flex items-center justify-between p-3 bg-background-tertiary rounded-lg gap-3">
               <div className="flex flex-col gap-0.5 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-start gap-2">
                   {!resolved
                     ? <AlertCircle size={14} className="text-warning shrink-0" />
                     : isIgnored
                       ? <X size={14} className="text-fg-subtle shrink-0" />
                       : <CheckCircle size={14} className="text-positive shrink-0" />
                   }
-                  <span className="mono text-sm text-fg truncate">{op}</span>
+                  <span className="mono text-sm text-fg break-words min-w-0">{op}</span>
                   {resolved && !isIgnored && (
                     <span className="text-sm text-positive shrink-0">{resolved.operationTypeId}</span>
                   )}

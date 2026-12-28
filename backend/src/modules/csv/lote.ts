@@ -78,11 +78,15 @@ export function combinarVistasPrevias(vistas: readonly VistaArchivo[]): PreviewL
     delArchivo.forEach(h => vistos.add(h));
 
     const reconocido = r.validation.valid;
-    const estado: EstadoArchivo = !reconocido ? 'no_reconocido' : nuevas === 0 ? 'sin_novedades' : 'listo';
+    // Un archivo sin filas nuevas pero con tipos desconocidos por catalogar (#837) sigue «listo»: la revisión los ofrece.
+    const porCatalogar = reconocido && nuevas === 0 && r.validation.unknownOperations.length > 0;
+    const estado: EstadoArchivo = !reconocido ? 'no_reconocido' : nuevas === 0 && !porCatalogar ? 'sin_novedades' : 'listo';
     archivos.push({
       indice, nombre: v.nombre, exchange: v.exchange, reconocido: v.deteccion.reconocido, estado,
       motivo: !reconocido
         ? (v.deteccion.reconocido ? `No se puede leer como ${v.exchange === 'binance' ? 'Binance' : 'Bitvavo'}` : 'Formato no reconocido')
+        : porCatalogar
+          ? 'Hay operaciones desconocidas por catalogar'
         : nuevas === 0
           ? (r.transactions.length === 0 ? (r.excluidas?.length ? 'Ninguna fila se puede importar' : 'No contiene transacciones que importar')
             : repetidas > 0 ? 'Todo está en otro archivo del lote o ya importado' : 'Ya importado, nada nuevo')
