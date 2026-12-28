@@ -110,6 +110,11 @@ describe('MARGIN_REPAY con comisión (#879)', () => {
     const detalle = (await request(app).get(`/api/v1/transactions/${id}/detalle`)).body;
     const bnb = detalle.fifo.consumed.filter((c: { asset: string; fiscal_event_type: string }) => c.asset === 'BNB' && c.fiscal_event_type !== 'NONE');
     expect(bnb.map((c: { role: string }) => c.role)).toEqual(['comision']);
+    expect(bnb.map((c: { fee_payment: string }) => c.fee_payment)).toEqual(['aparte']);
+
+    // Fiscal marca la misma fila como pago de comisión (#879): mismo criterio que el detalle.
+    const lista = (await request(app).get('/api/fiscal/2024/events')).body.fiscalEvents as { txId: string; activoTransmitido: string; pagoComision: string | null }[];
+    expect(lista.filter(e => e.txId === id).map(e => [e.activoTransmitido, e.pagoComision])).toEqual([['BNB', 'aparte']]);
   });
 
   it('intereses y comisión en el mismo activo: computan los dos', async () => {

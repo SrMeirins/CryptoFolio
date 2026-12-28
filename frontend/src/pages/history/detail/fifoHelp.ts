@@ -15,7 +15,7 @@ export function fifoHelp(tx: OpLike): string[] {
   ]
   if (op === 'MARGIN_REPAY') return [
     'La devolución consume el principal del préstamo sin efecto fiscal: devuelves lo que te prestaron.',
-    `Si devuelves más, el exceso son intereses pagados en cripto: una transmisión a su valor de mercado, con ganancia o pérdida, que sigue el FIFO. La comisión de la devolución, si se paga en cripto, también lo es, en su activo. ${GLOBAL}`,
+    `Si devuelves más, el exceso son intereses pagados en cripto: una transmisión a su valor de mercado, con ganancia o pérdida, que sigue el FIFO. La comisión de la devolución, si se paga en cripto (en el mismo activo o en otro), también lo es. En el mismo activo, el consumo con efecto incluye juntos los intereses y la comisión. ${GLOBAL}`,
   ]
   if (label === 'Permuta') return [
     'Una permuta es a la vez la transmisión de lo que entregas y la adquisición de lo que recibes, al valor de mercado del momento.',

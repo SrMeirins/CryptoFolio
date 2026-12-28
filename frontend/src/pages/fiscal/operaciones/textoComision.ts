@@ -57,7 +57,9 @@ export function textoComision(op: ConComision): string | null {
  */
 export function textoPagoComision(op: Pick<FiscalEvent, 'pagoComision'>): string | null {
   if (!op.pagoComision) return null
-  return `${PAGO_COMISION_LABEL}: ${FEE_PAYMENT_NOTES[op.pagoComision]}. Es lo entregado para pagar la comisión de la orden y su resultado cuenta como una transmisión más.`
+  // La comisión de una devolución de margen (#879) no es de una orden.
+  const de = op.pagoComision === 'aparte' ? 'la devolución de margen' : 'la orden'
+  return `${PAGO_COMISION_LABEL}: ${FEE_PAYMENT_NOTES[op.pagoComision]}. Es lo entregado para pagar la comisión de ${de} y su resultado cuenta como una transmisión más.`
 }
 
 /** Canal y comisión juntos, para el detalle, la tarjeta y el icono de la densidad compacta. */

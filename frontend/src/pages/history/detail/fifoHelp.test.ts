@@ -28,7 +28,8 @@ describe('fifoHelp (#556)', () => {
     expect(text({ operation_type: 'MARGIN_BORROW', asset: 'AAA' })).toContain('a su valor de mercado')
     expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('a su valor de mercado')
     // La comisión de la devolución en cripto también se transmite (#879).
-    expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('La comisión de la devolución')
+    expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('en el mismo activo o en otro')
+    expect(text({ operation_type: 'MARGIN_REPAY', asset: 'AAA' })).toContain('incluye juntos los intereses y la comisión')
   })
 
   it('euros e ignoradas no mueven lotes', () => {
