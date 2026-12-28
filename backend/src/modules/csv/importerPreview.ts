@@ -5,6 +5,7 @@ import { ParsedTransaction, FilaExcluida } from './types';
 import { Exchange, parseExchangeCsv, validateExchangeCsv, type OpcionesLectura } from './exchanges';
 import { getHistoricalPriceEur } from '../prices/binance';
 import { normalizeBinanceYear } from './csvUtils';
+import { filasDesconocidas } from './resueltas';
 import { destinosDeRetiros } from './retiradas/destinosDb';
 import type { DestinoRetiro, ResumenRetiradas } from './retiradas/resolverDestinos';
 
@@ -114,11 +115,29 @@ export async function previewCsvFile(
   // la ruta con todo el lote y lo ya importado (#328, modules/csv/cobertura.ts).
 
   // Contar duplicados — una sola query batch en lugar de N+1
-  const allHashes = parseResult.transactions.flatMap(tx => tx.rawRowHashes);
+  const desconocidas = filasDesconocidas(exchange, parseResult);
+  const allHashes = [...parseResult.transactions.flatMap(tx => tx.rawRowHashes), ...desconocidas.map(f => f.hash)];
   const existingRes = allHashes.length > 0
     ? await db.query('SELECT row_hash FROM raw_transactions WHERE row_hash = ANY($1)', [allHashes])
     : { rows: [] as { row_hash: string }[] };
   const existingHashes = new Set(existingRes.rows.map((r: { row_hash: string }) => r.row_hash));
+
+  // Solo se ofrece catalogar lo que aún no se ha importado (#837): un tipo cuyas filas ya
+  // están guardadas (catalogadas en una importación anterior) no vuelve a pedirse.
+  const etiquetasPendientes = new Set(desconocidas.filter(f => !existingHashes.has(f.hash)).map(f => f.etiqueta));
+  const pendientesPorEtiqueta = new Map<string, number>();
+  for (const f of desconocidas) if (!existingHashes.has(f.hash)) pendientesPorEtiqueta.set(f.etiqueta, (pendientesPorEtiqueta.get(f.etiqueta) ?? 0) + 1);
+  const yaImportadas = validation.unknownOperations.filter(op => desconocidas.some(f => f.etiqueta === op) && !etiquetasPendientes.has(op));
+  if (yaImportadas.length > 0) {
+    validation.unknownOperations = validation.unknownOperations.filter(op => !yaImportadas.includes(op));
+    for (const op of yaImportadas) delete unknownOperationSamples[op];
+    // El aviso del validador lista todas las desconocidas del archivo: se rehace con las pendientes.
+    validation.warnings = validation.warnings.filter(w => !w.startsWith('Operaciones desconocidas detectadas:'));
+    if (validation.unknownOperations.length > 0) {
+      validation.warnings.push(`Operaciones desconocidas detectadas: ${validation.unknownOperations.join(', ')}. Requerirán revisión manual.`);
+    }
+  }
+  for (const [op, n] of pendientesPorEtiqueta) if (unknownOperationSamples[op]) unknownOperationSamples[op].filas = n;
 
   // Filas guardadas antes de #374 que este archivo puede completar.
   const rawHashes = parseResult.rawRows.map(r => r.hash);

@@ -20,7 +20,7 @@ export function newWithdrawals(preview: PreviewResult): PreviewTransaction[] {
 
 /** Nada que importar: ni filas nuevas ni depósitos pendientes de coste. */
 export function nadaQueImportar(preview: PreviewResult): boolean {
-  return preview.newCount === 0 && preview.depositReviews.length === 0
+  return preview.newCount === 0 && preview.depositReviews.length === 0 && preview.validation.unknownOperations.length === 0
 }
 
 /** Lote en el que ningún archivo se ha podido leer (#326). */

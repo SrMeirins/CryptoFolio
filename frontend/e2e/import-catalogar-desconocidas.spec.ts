@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test'
 // que dos pruebas con la misma fila se verían como «ya importada».
 
 const NOMBRE = 'e2e-catalogar.csv'
-const ACTIVOS = { binance: 'E2ECATAL', varias: 'E2ECATVA', bitvavo: 'E2ECATBV' }
+const ACTIVOS = { binance: 'E2ECATAL', varias: 'E2ECATVA', bitvavo: 'E2ECATBV', reimporta: 'E2ECATRE', todo: 'E2ECATTO' }
 const HEADER_BN = 'User ID,Time,Account,Operation,Coin,Change,Remark'
 const HEADER_BV = 'Timezone,Date,Time,Type,Currency,Amount,Quote Currency,Quote Price,Received / Paid Currency,Received / Paid Amount,Fee currency,Fee amount,Status,Transaction ID,Address'
 
@@ -132,4 +132,46 @@ test('Bitvavo: el tipo desconocido se ofrece al asistente y, catalogado, se impo
   await catalogar(page, { etiqueta: 'inventado', tipo: 'Airdrop', wallet: 'Bitvavo' })
   await page.getByRole('button', { name: 'Confirmar e importar' }).click()
   await expect.poll(async () => (await operaciones(page, activo)).map(f => f.operation_type), { timeout: 30_000 }).toEqual(['AIRDROP'])
+})
+
+test('reimportar con todo lo conocido ya importado sigue ofreciendo catalogar el tipo desconocido pendiente (#837)', async ({ page }) => {
+  const activo = ACTIVOS.reimporta
+  const csv = [
+    HEADER_BN,
+    `1,2019-01-13 ${hora()},Spot,Deposit,EUR,100,`,
+    `1,2019-05-10 ${hora()},Spot,Rare Fork,${activo},5,`,
+    `1,2019-05-11 ${hora()},Spot,Rare Gift,${activo},7,`,
+  ].join('\n')
+  await subir(page, csv)
+  await expect(page.getByRole('heading', { name: 'Operaciones desconocidas' })).toBeVisible({ timeout: 15_000 })
+  await catalogar(page, { etiqueta: 'Rare Fork', tipo: 'Fork', wallet: 'Binance Spot' })
+  // El otro tipo se ignora: no se importa y queda pendiente.
+  await page.locator('div', { hasText: 'Rare Gift' }).filter({ has: page.getByRole('button', { name: 'Ignorar' }) }).last().getByRole('button', { name: 'Ignorar' }).click()
+  await page.getByRole('button', { name: 'Confirmar e importar' }).click()
+  await expect.poll(async () => (await operaciones(page, activo)).map(f => f.operation_type), { timeout: 30_000 }).toEqual(['FORK'])
+
+  // Segunda vez: todo lo conocido está importado, pero queda un tipo desconocido sin importar.
+  await subir(page, csv)
+  await expect(page.getByRole('heading', { name: 'Operaciones desconocidas' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Rare Gift').first()).toBeVisible()
+  await expect(page.getByText('Rare Fork')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Ya está todo importado' })).toHaveCount(0)
+})
+
+test('reimportar sin nada pendiente mantiene «Ya está todo importado» (#837)', async ({ page }) => {
+  const activo = ACTIVOS.todo
+  const csv = [
+    HEADER_BN,
+    `1,2019-01-14 ${hora()},Spot,Deposit,EUR,100,`,
+    `1,2019-06-10 ${hora()},Spot,Rare Fork,${activo},5,`,
+  ].join('\n')
+  await subir(page, csv)
+  await expect(page.getByRole('heading', { name: 'Operaciones desconocidas' })).toBeVisible({ timeout: 15_000 })
+  await catalogar(page, { etiqueta: 'Rare Fork', tipo: 'Fork', wallet: 'Binance Spot' })
+  await page.getByRole('button', { name: 'Confirmar e importar' }).click()
+  await expect.poll(async () => (await operaciones(page, activo)).map(f => f.operation_type), { timeout: 30_000 }).toEqual(['FORK'])
+
+  await subir(page, csv)
+  await expect(page.getByRole('heading', { name: 'Ya está todo importado' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: 'Operaciones desconocidas' })).toHaveCount(0)
 })

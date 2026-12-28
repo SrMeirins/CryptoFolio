@@ -73,7 +73,7 @@ export function PreviewStage({
   const allDepositsReviewedInPanel = depositsForPanel.length === 0 ||
     depositsForPanel.every(d => d.txKey in depositCosts)
 
-  const hasAnythingToDo = preview.newCount > 0 || depositsForPanel.length > 0
+  const hasAnythingToDo = preview.newCount > 0 || depositsForPanel.length > 0 || preview.validation.unknownOperations.length > 0
   const isBlocked = hasUnresolved || hasUnassignedWithdrawals || !allDepositsReviewedInPanel || !hasAnythingToDo
   const newTxs    = newTransactions(preview)
   const otro = exchange === 'binance' ? 'bitvavo' : 'binance'
