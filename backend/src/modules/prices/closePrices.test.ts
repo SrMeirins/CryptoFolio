@@ -14,7 +14,13 @@ const { queryMock, pairInfoMock, coinGeckoMock, marketChartMock, respaldoMock } 
 }));
 vi.mock('../../db/client', () => ({ db: { query: queryMock } }));
 vi.mock('./pairDetector', () => ({ getOrDetectPairInfo: pairInfoMock }));
-vi.mock('./coingecko', () => ({ getHistoricalPriceEur: coinGeckoMock, fetchMarketChart: marketChartMock }));
+// El mock devuelve el mapa; `fallo: true` se simula con un mapa marcado en `chartFallo`.
+const chartFallo = vi.hoisted(() => ({ valor: false }));
+vi.mock('./coingecko', () => ({
+  getHistoricalPriceEur: coinGeckoMock,
+  fetchMarketChart: marketChartMock,
+  fetchMarketChartDetallado: async (...a: unknown[]) => ({ datos: await marketChartMock(...a), fallo: chartFallo.valor }),
+}));
 // Fuentes de respaldo (#337): sin dato por defecto; cada test decide.
 vi.mock('./respaldo/cascada', () => ({ precioDiaRespaldo: respaldoMock }));
 
@@ -229,6 +235,7 @@ describe('closePrices — límite de histórico de CoinGecko y precarga por rang
     pairInfoMock.mockReset();
     coinGeckoMock.mockReset();
     marketChartMock.mockReset();
+    chartFallo.valor = false;
     vi.stubGlobal('fetch', vi.fn(async () => empty));
     cp = await import('./closePrices');
   });
@@ -256,6 +263,16 @@ describe('closePrices — límite de histórico de CoinGecko y precarga por rang
     expect(bulk.some(([sql, params]) => String(sql).includes("'none'") && params[1].includes('2025-01-01'))).toBe(true);
     expect(bulk.some(([sql, params]) => String(sql).includes("'coingecko_daily'") && params[1].includes('2026-09-01') && params[2][0] === 0.01)).toBe(true);
     expect(coinGeckoMock).not.toHaveBeenCalled();   // sin peticiones día a día
+  });
+
+  it('prefetchCloseRange distingue «sin datos» de «fuente caída» (#838)', async () => {
+    pairInfoMock.mockResolvedValue(pairs());
+    marketChartMock.mockResolvedValue(new Map());
+    // CoinGecko respondió sin datos y la cascada también: definitivo.
+    expect(await cp.prefetchCloseRange('NFT', '2025-01-01', '2025-01-01', MAD)).toEqual({ fuenteCaida: false });
+    // CoinGecko no respondió (mapa vacío por fallo): no es definitivo.
+    chartFallo.valor = true;
+    expect(await cp.prefetchCloseRange('NFT', '2025-01-02', '2025-01-02', MAD)).toEqual({ fuenteCaida: true });
   });
 });
 

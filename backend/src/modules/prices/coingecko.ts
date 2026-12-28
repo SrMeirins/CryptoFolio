@@ -18,4 +18,5 @@ export {
   getCurrentPricesEur,
   prefetchHistoricalPrices,
   fetchMarketChart,
+  fetchMarketChartDetallado,
 } from './coingeckoPrices';

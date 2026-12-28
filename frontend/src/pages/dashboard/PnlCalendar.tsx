@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react'
 import { useCurrencyQuery } from '../../hooks/useCurrencyQuery'
 import { usePreparacionHistoricos } from '../../hooks/usePreparacionHistoricos'
 import { PreparandoHistoricos } from '../../components/PreparandoHistoricos'
+import { AvisoSinPrecio } from '../../components/AvisoSinPrecio'
 import { useLiveDayPnl } from '../../hooks/useLiveDayPnl'
 import { dailyPnlQuery } from '../../queries/currencyQueries'
 import { localToday } from '../../utils/pnlChart'
@@ -185,6 +186,7 @@ export function PnlCalendar() {
       />
 
       {!preparacion.listo ? <PreparandoHistoricos datos={preparacion.datos} /> : <>
+        <AvisoSinPrecio activos={all?.sinPrecio} />
         <ResumenPeriodo rango={rango} today={today} onHover={setHovered} onOpenDay={abrirDia} onOpenMonth={abrirMes} />
 
         <section ref={calendarioRef} aria-labelledby="pnl-calendario-titulo" onKeyDown={teclasCalendario}

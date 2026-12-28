@@ -1,7 +1,7 @@
 import { db } from '../../db/client';
 import { precioDiaRespaldo } from './respaldo/cascada';
 import { getOrDetectPairInfo } from './pairDetector';
-import { getHistoricalPriceEur as getCoinGeckoDailyPriceEur, fetchMarketChart } from './coingecko';
+import { getHistoricalPriceEur as getCoinGeckoDailyPriceEur, fetchMarketChartDetallado } from './coingecko';
 import { fetchWithTimeout } from './httpTimeout';
 import { dedupeByKey } from './priceDedup';
 import { PRICE_ALIASES } from './priceAliases';
@@ -317,16 +317,19 @@ export async function getCachedCloses(
  * EURUSDT) en bloques de 1000 h; los días que no se resuelvan así siguen el
  * camino individual (pares BTC/ETH, CoinGecko, marca de sin precio).
  */
-export async function prefetchCloseRange(asset: string, fromDay: string, toDay: string, tz: string): Promise<void> {
+export async function prefetchCloseRange(asset: string, fromDay: string, toDay: string, tz: string): Promise<{ fuenteCaida: boolean }> {
+  // `fuenteCaida` (#838): alguna fuente falló o no respondió en lugar de responder
+  // sin datos; lo que falte entonces no es definitivo y debe reintentarse.
+  let fuenteCaida = false;
   const target = PRICE_ALIASES[asset] ?? asset;
-  if (target === 'EUR') return;
+  if (target === 'EUR') return { fuenteCaida };
   const lastClosed = localDateOf(tz, Date.now() - 24 * HOUR_MS);
   const to = toDay < lastClosed ? toDay : lastClosed;
-  if (fromDay > to) return;
+  if (fromDay > to) return { fuenteCaida };
 
   const cached = (await getCachedCloses([target], fromDay, to, tz)).get(target) ?? new Map();
   let missing = daysBetween(fromDay, to).filter(d => !cached.has(d));
-  if (missing.length === 0) return;
+  if (missing.length === 0) return { fuenteCaida };
 
   const found = new Map<string, number>();
   if (target === 'USDT') {
@@ -366,7 +369,8 @@ export async function prefetchCloseRange(asset: string, fromDay: string, toDay: 
   // (precio a las 00:00 UTC del día siguiente, el más cercano al cierre).
   const hasBinancePair = target === 'USDT' || Boolean(info.binanceEurPair || info.binanceUsdtPair || info.binanceBtcPair || info.binanceEthPair);
   if (!hasBinancePair && missing.length > 0) {
-    const chart = await fetchMarketChart(target, COINGECKO_HISTORY_DAYS);
+    const { datos: chart, fallo } = await fetchMarketChartDetallado(target, COINGECKO_HISTORY_DAYS);
+    if (fallo) fuenteCaida = true;
     const fromChart = new Map<string, number>();
     const noPrice: string[] = [];
     for (const day of missing) {
@@ -395,9 +399,12 @@ export async function prefetchCloseRange(asset: string, fromDay: string, toDay: 
   }
 
   for (const day of missing) {
-    await getClosePriceEur(target, day, tz).catch(e =>
-      console.error(`[PRICES] Cierre ${target} ${day} no disponible:`, (e as Error).message));
+    await getClosePriceEur(target, day, tz).catch(e => {
+      fuenteCaida = true;
+      console.error(`[PRICES] Cierre ${target} ${day} no disponible:`, (e as Error).message);
+    });
     await sleep(150);
   }
+  return { fuenteCaida };
 }
 

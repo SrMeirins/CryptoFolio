@@ -266,11 +266,23 @@ export async function fetchMarketChart(
   symbol: string,
   days: number
 ): Promise<Map<string, number>> {
+  return (await fetchMarketChartDetallado(symbol, days)).datos;
+}
+
+/**
+ * Como `fetchMarketChart`, pero distingue «CoinGecko respondió sin datos» (o el
+ * activo no tiene id) de «CoinGecko no respondió» (#838): `fallo` es true ante un
+ * error de red, HTTP o de la búsqueda del id, y el vacío entonces no es definitivo.
+ */
+export async function fetchMarketChartDetallado(
+  symbol: string,
+  days: number
+): Promise<{ datos: Map<string, number>; fallo: boolean }> {
   let geckoId = getCoinGeckoId(symbol);
 
   if (!geckoId) {
     const found = await searchAndSaveCoinGeckoId(symbol);
-    if (!found) return new Map();
+    if (!found) return { datos: new Map(), fallo: coinGeckoSearchFailedTransiently(symbol) };
     geckoId = found;
   }
 
@@ -293,18 +305,20 @@ export async function fetchMarketChart(
 
   const expectedDays = Math.min(days, 365);
   if (result.size >= expectedDays * 0.8) {
-    return result;
+    return { datos: result, fallo: false };
   }
 
+  let fallo = false;
   const data = await enqueueCoinGeckoCall(async () => {
     const url = `${coinGeckoBaseUrl()}/coins/${geckoId}/market_chart?vs_currency=eur&days=${days}`;
     return await fetchWithRetry(url) as { prices: [number, number][] };
   }).catch(e => {
     console.warn(`[PRICES] Market chart ${symbol} falló: ${e.message}`);
+    fallo = true;
     return null;
   });
 
-  if (!data?.prices) return result;
+  if (!data?.prices) return { datos: result, fallo };
 
   for (const [ts, price] of data.prices) {
     const date = new Date(ts);
@@ -318,7 +332,7 @@ export async function fetchMarketChart(
     );
   }
 
-  return result;
+  return { datos: result, fallo };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
