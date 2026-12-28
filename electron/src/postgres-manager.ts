@@ -7,6 +7,7 @@ import { Client } from 'pg';
 import { pollUntil } from './shared/poll-until';
 import { findFreePort } from './shared/find-free-port';
 import { POSTGRES_PORT_BASE } from './shared/ports';
+import { ConfigFileCorruptError, readJsonFile, writeJsonFileAtomic } from './shared/config-file';
 
 const CONFIG_FILE = 'electron-db.json';
 
@@ -42,7 +43,10 @@ export class PostgresManager {
   private async loadOrCreateConfig(): Promise<DbConfig> {
     let password: string;
     if (fs.existsSync(this.configPath)) {
-      const existing = JSON.parse(fs.readFileSync(this.configPath, 'utf8')) as DbConfig;
+      const existing = readJsonFile<Partial<DbConfig>>(this.configPath);
+      if (typeof existing.password !== 'string' || existing.password === '') {
+        throw new ConfigFileCorruptError(this.configPath, 'falta password');
+      }
       password = existing.password;
     } else {
       password = crypto.randomBytes(24).toString('hex');
@@ -50,7 +54,7 @@ export class PostgresManager {
 
     const port = await findFreePort(POSTGRES_PORT_BASE);
     const config: DbConfig = { password, port };
-    fs.writeFileSync(this.configPath, JSON.stringify(config, null, 2), { mode: 0o600 });
+    writeJsonFileAtomic(this.configPath, config);
     return config;
   }
 

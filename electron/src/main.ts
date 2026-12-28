@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 import path from 'path';
+import fs from 'fs';
 import { PostgresManager } from './postgres-manager';
 import { BackendManager } from './backend-manager';
 import { SecretsManager } from './secrets-manager';
@@ -62,16 +63,21 @@ registerUpdateIpcHandlers(updaterDeps);
 async function startup(): Promise<void> {
   console.log('[app] Iniciando CryptoFolio...');
 
+  // Clave de cifrado de API keys on-chain: se genera una vez y se persiste
+  // (no hay .env editable por el usuario final en la app de escritorio). Se
+  // carga ANTES de arrancar Postgres, que crea el clúster: así se sabe si ya
+  // había una base y no se regenera una clave perdida (#730).
+  const userData = app.getPath('userData');
+  const secretsManager = new SecretsManager(userData, {
+    databaseExists: fs.existsSync(path.join(userData, 'pgdata', 'PG_VERSION')),
+  });
+  secretsManager.loadOrCreate();
+
   setSplashStatus('Iniciando base de datos...');
   console.log('[app] Arrancando PostgreSQL...');
   postgresManager = new PostgresManager();
   await postgresManager.start();
   console.log('[app] PostgreSQL listo.');
-
-  // Clave de cifrado de API keys on-chain: se genera una vez y se persiste
-  // (no hay .env editable por el usuario final en la app de escritorio).
-  const secretsManager = new SecretsManager(app.getPath('userData'));
-  secretsManager.loadOrCreate();
 
   setSplashStatus('Iniciando servidor...');
   console.log('[app] Arrancando backend...');

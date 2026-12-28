@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { ConfigFileCorruptError, readJsonFile, writeJsonFileAtomic, type ConfigFs } from './shared/config-file';
 
 const CONFIG_FILE = 'electron-secrets.json';
 
@@ -16,6 +17,25 @@ interface SecretsConfig {
   walletSyncEncryptionKey: string;
 }
 
+export class SecretsFileMissingError extends Error {
+  constructor(readonly filePath: string) {
+    super(
+      `Falta el fichero de claves (${filePath}), pero ya existe una base de datos.\n` +
+      'CryptoFolio no ha creado una clave nueva: con ella no podría descifrar las claves de ' +
+      'servicio guardadas ni las copias cifradas con la clave anterior.\n' +
+      'Qué hacer: cierra la aplicación, restaura electron-secrets.json desde una copia de ' +
+      'seguridad y vuelve a abrirla.',
+    );
+    this.name = 'SecretsFileMissingError';
+  }
+}
+
+export interface SecretsManagerOptions {
+  /** ¿Existe ya una base de datos de la app? Si sí, no se regenera una clave perdida. */
+  databaseExists?: boolean;
+  fs?: ConfigFs & { existsSync(p: string): boolean };
+}
+
 /**
  * Recibe el directorio de datos de usuario en vez de llamar a
  * `app.getPath('userData')` internamente — permite testear la lógica de
@@ -26,7 +46,12 @@ export class SecretsManager {
   private readonly configPath: string;
   private config!: SecretsConfig;
 
-  constructor(userDataDir: string) {
+  private readonly databaseExists: boolean;
+  private readonly fsImpl: NonNullable<SecretsManagerOptions['fs']>;
+
+  constructor(userDataDir: string, options: SecretsManagerOptions = {}) {
+    this.databaseExists = options.databaseExists ?? false;
+    this.fsImpl = options.fs ?? fs;
     this.configPath = path.join(userDataDir, CONFIG_FILE);
   }
 
@@ -36,17 +61,21 @@ export class SecretsManager {
 
   /** Carga la config existente o genera una nueva la primera vez. Idempotente. */
   loadOrCreate(): void {
-    if (fs.existsSync(this.configPath)) {
-      this.config = JSON.parse(fs.readFileSync(this.configPath, 'utf8')) as SecretsConfig;
+    if (this.fsImpl.existsSync(this.configPath)) {
+      const cfg = readJsonFile<Partial<SecretsConfig>>(this.configPath, this.fsImpl);
+      if (typeof cfg.walletSyncEncryptionKey !== 'string' || cfg.walletSyncEncryptionKey === '') {
+        throw new ConfigFileCorruptError(this.configPath, 'falta walletSyncEncryptionKey');
+      }
+      this.config = { walletSyncEncryptionKey: cfg.walletSyncEncryptionKey };
       return;
     }
+    if (this.databaseExists) throw new SecretsFileMissingError(this.configPath);
     this.config = {
       // 32 bytes reales en base64 — mismo formato que loadMasterKey() espera
       // decodificar (`Buffer.from(b64, 'base64').length === 32`).
       walletSyncEncryptionKey: crypto.randomBytes(32).toString('base64'),
     };
-    // mode 0o600: solo el dueño del fichero puede leer/escribir (mismo
-    // criterio que electron-db.json en postgres-manager.ts).
-    fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2), { mode: 0o600 });
+    // 0o600 y escritura atómica (temporal + rename), como electron-db.json.
+    writeJsonFileAtomic(this.configPath, this.config, this.fsImpl);
   }
 }

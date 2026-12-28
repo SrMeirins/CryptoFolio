@@ -2,7 +2,8 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { SecretsManager } from './secrets-manager';
+import { SecretsManager, SecretsFileMissingError } from './secrets-manager';
+import { ConfigFileCorruptError } from './shared/config-file';
 
 describe('SecretsManager — bootstrap de WALLET_SYNC_ENCRYPTION_KEY para Electron', () => {
   let tmpDir: string;
@@ -60,5 +61,35 @@ describe('SecretsManager — bootstrap de WALLET_SYNC_ENCRYPTION_KEY para Electr
     } finally {
       fs.rmSync(otherDir, { recursive: true, force: true });
     }
+  });
+
+  it('con la base existente y sin fichero de secretos avisa y NO crea una clave nueva', () => {
+    const mgr = new SecretsManager(tmpDir, { databaseExists: true });
+    expect(() => mgr.loadOrCreate()).toThrow(SecretsFileMissingError);
+    expect(fs.existsSync(path.join(tmpDir, 'electron-secrets.json'))).toBe(false);
+    try { mgr.loadOrCreate(); } catch (e) {
+      expect((e as Error).message).toContain(path.join(tmpDir, 'electron-secrets.json'));
+    }
+  });
+
+  it('con la base existente y el fichero presente reutiliza la clave', () => {
+    const first = new SecretsManager(tmpDir);
+    first.loadOrCreate();
+    const again = new SecretsManager(tmpDir, { databaseExists: true });
+    again.loadOrCreate();
+    expect(again.walletSyncEncryptionKey).toBe(first.walletSyncEncryptionKey);
+  });
+
+  it('un JSON corrupto produce un error con la ruta y no se sobrescribe', () => {
+    const p = path.join(tmpDir, 'electron-secrets.json');
+    fs.writeFileSync(p, '{"walletSync');
+    const mgr = new SecretsManager(tmpDir);
+    expect(() => mgr.loadOrCreate()).toThrow(ConfigFileCorruptError);
+    expect(fs.readFileSync(p, 'utf8')).toBe('{"walletSync');
+  });
+
+  it('un JSON sin la clave se trata como dañado', () => {
+    fs.writeFileSync(path.join(tmpDir, 'electron-secrets.json'), '{}');
+    expect(() => new SecretsManager(tmpDir).loadOrCreate()).toThrow(ConfigFileCorruptError);
   });
 });
