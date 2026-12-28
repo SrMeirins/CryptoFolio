@@ -7,8 +7,8 @@ import { formatNumber } from '../../utils/format'
 import { formatFiscalDate } from '../../utils/fiscalTable'
 import { ExchangeBadge } from './ExchangeBadge'
 import { LeyendaMeses, RejillaMeses } from './RejillaMeses'
-import { estadoExchange, rejillaMeses, type TipoEstado } from './rejillaCobertura'
-import { fechasParaCopiar, rangoExportar, textoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
+import { estadoExchange, mesesDeTramo, rejillaMeses, textoMesesPorImportar, type TipoEstado } from './rejillaCobertura'
+import { fechasParaCopiar, rangoExportar, textoMeses, textoRangoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
 import type { CoberturaExchange, HuecoCobertura } from './types'
 
 const NOMBRE = { binance: 'Binance', bitvavo: 'Bitvavo' } as const
@@ -42,6 +42,7 @@ function Tramo({ c, h, tipo, onVerGuia }: { c: CoberturaExchange; h: HuecoCobert
     try { await navigator.clipboard.writeText(fechasParaCopiar(h)); setCopiado(true); setTimeout(() => setCopiado(false), 1500) } catch { /* sin portapapeles */ }
   }
 
+  const meses = h.revisionId ? [] : mesesDeTramo(c, h)
   const Icono = tipo === 'pendiente' ? CalendarClock : CalendarRange
   const titulo = tipo === 'pendiente'
     ? `Desde el ${formatFiscalDate(h.desde)} hasta hoy`
@@ -51,7 +52,7 @@ function Tramo({ c, h, tipo, onVerGuia }: { c: CoberturaExchange; h: HuecoCobert
     <li className="space-y-1.5">
       <p className="flex items-start gap-2 text-sm text-fg">
         <Icono size={15} className={`shrink-0 mt-0.5 ${h.revisionId ? 'text-fg-subtle' : 'text-warning'}`} aria-hidden="true" />
-        <span>{titulo} <span className="text-fg-muted">({h.dias} días)</span></span>
+        <span>{titulo} <span className="text-fg-muted">({h.dias} días{meses.length > 0 ? `; ${textoRangoMeses(meses)}` : ''})</span></span>
       </p>
       {h.revisionId ? (
         <p className="pl-6 flex items-center gap-2 text-sm text-fg-muted">
@@ -99,7 +100,7 @@ function Exchange({ c, onVerGuia }: { c: CoberturaExchange; onVerGuia: (ex: 'bin
         <div>
           <button type="button" onClick={() => setAbierto(o => !o)} aria-expanded={abierto} aria-controls={id}
             className={buttonClasses('ghost', 'sm', 'text-sm -ml-2')}>
-            {estado.mesesFalta > 0 ? `Qué falta (${estado.mesesFalta})` : retiradasPendientes ? 'Qué falta' : 'Ver detalle'}
+            {estado.mesesFalta > 0 ? `Qué falta (${textoMesesPorImportar(estado.mesesFalta)})` : retiradasPendientes ? 'Qué falta' : 'Ver detalle'}
             <ChevronDown size={14} className={`transition-transform ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {abierto && (

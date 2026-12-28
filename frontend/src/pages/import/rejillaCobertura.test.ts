@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estadoExchange, mesesPorImportar, rejillaMeses } from './rejillaCobertura'
+import { estadoExchange, mesesDeTramo, mesesPorImportar, rejillaMeses } from './rejillaCobertura'
 import type { CoberturaExchange } from './types'
 
 // Datos sintéticos.
@@ -61,6 +61,21 @@ describe('estadoExchange (#549)', () => {
     const c: CoberturaExchange = { ...base, huecos: [{ ...base.huecos[0], revisionId: 'r1' }], pendiente: { desde: '2026-03-21', hasta: '2026-04-10', dias: 21, revisionId: 'r2' } }
     expect(estados(c).filter(e => e.endsWith(':falta'))).toEqual([])
     expect(mesesPorImportar(c)).toBe(0)
+  })
+  it('un hueco que cruza de año cuenta los meses de ambos (#726)', () => {
+    const c: CoberturaExchange = { ...base, desde: '2025-10-05', huecos: [{ desde: '2025-12-10', hasta: '2026-01-20', dias: 42, revisionId: null }], meses: [{ mes: '2025-10', n: 2 }, { mes: '2026-03', n: 1 }] }
+    expect(estados(c).filter(e => e.endsWith(':falta')).map(e => e.slice(0, 7))).toEqual(['2025-12', '2026-01'])
+    expect(mesesPorImportar(c)).toBe(2)
+    expect(mesesDeTramo(c, c.huecos[0])).toEqual(['2025-12', '2026-01'])
+  })
+  it('varios huecos más el pendiente no cuentan dos veces un mismo mes (#726)', () => {
+    const c: CoberturaExchange = {
+      ...base,
+      huecos: [{ desde: '2026-01-05', hasta: '2026-01-10', dias: 6, revisionId: null }, { desde: '2026-01-20', hasta: '2026-01-31', dias: 12, revisionId: null }],
+      pendiente: { desde: '2026-03-21', hasta: '2026-04-10', dias: 21, revisionId: null },
+    }
+    expect(mesesPorImportar(c)).toBe(3)
+    expect(mesesDeTramo(c, c.pendiente!)).toEqual(['2026-03', '2026-04'])
   })
   const ahora = new Date('2026-03-25T10:00:00Z')
   it('faltan meses', () => expect(estadoExchange(base, ahora)).toMatchObject({ tipo: 'faltan', texto: 'Faltan 1 mes', mesesFalta: 1 }))

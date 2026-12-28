@@ -6,7 +6,7 @@ import { NOMBRE_ESTADO, type EstadoMes, type FilaAnio } from './rejillaCobertura
 // lector de pantalla de cada casilla; la leyenda explica las tramas.
 
 const RAYADO = 'repeating-linear-gradient(135deg, color-mix(in srgb, var(--color-warning) 70%, transparent) 0 2px, transparent 2px 5px)'
-// Nombre corto del mes en escritorio; en móvil no cabe y queda la inicial.
+// Nombre corto del mes en escritorio; en móvil no caben tres letras y va el número del mes (1 a 12), que no se confunde como las iniciales (J, M).
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
 
 const CLASE: Record<EstadoMes, string> = {
@@ -35,7 +35,7 @@ export function RejillaMeses({ filas, etiqueta }: { filas: FilaAnio[]; etiqueta:
           <th scope="col" className="w-11"><span className="sr-only">Año</span></th>
           {MESES.map((m, i) => (
             <th key={m} scope="col" className="font-medium text-center" aria-label={etiquetaMes(`2000-${String(i + 1).padStart(2, '0')}`).split(' ')[0]}>
-              <span className="hidden sm:inline">{m}</span><span className="sm:hidden">{m[0].toUpperCase()}</span>
+              <span className="hidden sm:inline">{m}</span><span className="sm:hidden">{i + 1}</span>
             </th>
           ))}
         </tr>
@@ -60,7 +60,7 @@ export function RejillaMeses({ filas, etiqueta }: { filas: FilaAnio[]; etiqueta:
 /** Leyenda de las casillas que aparecen en pantalla. */
 export function LeyendaMeses({ estados }: { estados: readonly EstadoMes[] }) {
   const textos: Partial<Record<EstadoMes, string>> = {
-    actividad: 'Con operaciones', cubierto: 'Sin operaciones', falta: 'Falta importar', nuevo: 'Nuevo',
+    actividad: 'Con operaciones', cubierto: 'Sin operaciones', falta: 'Falta importar (aunque el mes tenga operaciones)', nuevo: 'Nuevo',
   }
   return (
     <ul aria-label="Leyenda" className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">

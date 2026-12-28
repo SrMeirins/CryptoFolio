@@ -36,6 +36,11 @@ export function rejillaMeses(c: CoberturaExchange): FilaAnio[] {
   return filas
 }
 
+/** Meses por importar que cubre un hueco o el pendiente (casillas «falta» de la rejilla que toca). */
+export function mesesDeTramo(c: CoberturaExchange, h: { desde: string; hasta: string }): string[] {
+  return rejillaMeses(c).flatMap(f => f.celdas).filter(x => x.estado === 'falta' && solapa(h.desde, h.hasta, x.mes)).map(x => x.mes)
+}
+
 export type TipoEstado = 'al_dia' | 'faltan' | 'reimportar'
 export interface EstadoExchange { tipo: TipoEstado; texto: string; mesesFalta: number }
 
@@ -45,9 +50,11 @@ export function mesesPorImportar(c: CoberturaExchange): number {
 }
 
 /** Estado de un vistazo: meses que faltan, si conviene reimportar o al día. */
+export const textoMesesPorImportar = (n: number) => `${n} ${n === 1 ? 'mes' : 'meses'}`
+
 export function estadoExchange(c: CoberturaExchange, ahora: Date = new Date()): EstadoExchange {
   const mesesFalta = mesesPorImportar(c)
-  if (mesesFalta > 0) return { tipo: 'faltan', texto: `Faltan ${mesesFalta} ${mesesFalta === 1 ? 'mes' : 'meses'}`, mesesFalta }
+  if (mesesFalta > 0) return { tipo: 'faltan', texto: `Faltan ${textoMesesPorImportar(mesesFalta)}`, mesesFalta }
   if (avisoReimportar(c.ultimaImportacion, ahora)) return { tipo: 'reimportar', texto: 'Reimportar', mesesFalta }
   return { tipo: 'al_dia', texto: 'Al día', mesesFalta }
 }
