@@ -31,6 +31,16 @@ describe('revisión solo de lo nuevo', () => {
   })
 })
 
+describe('nadaQueImportar con tipos desconocidos pendientes (#837)', () => {
+  it('con todo duplicado pero un tipo desconocido sin importar, hay algo que revisar', () => {
+    const p = preview([tx({ isNew: false })])
+    p.validation.unknownOperations = ['Rare Bonus']
+    expect(nadaQueImportar(p)).toBe(false)
+    p.validation.unknownOperations = []
+    expect(nadaQueImportar(p)).toBe(true)
+  })
+})
+
 describe('loteIlegible (#326)', () => {
   const a = (estado: 'listo' | 'no_reconocido') => ({ indice: 0, nombre: 'x.csv', exchange: 'binance' as const, reconocido: false, estado, motivo: null, nuevas: 0, duplicadas: 0, repetidasEnLote: 0, rango: null })
   const base = { validation: { valid: false, errors: [], warnings: [], info: [], detectedLanguage: 'unknown', unknownOperations: [], rowCount: 0, dateRange: null }, transactions: [], duplicateCount: 0, newCount: 0, errors: [], unknownOperationSamples: {}, depositReviews: [] }
