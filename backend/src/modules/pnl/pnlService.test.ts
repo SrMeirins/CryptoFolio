@@ -22,6 +22,8 @@ let db: typeof import('../../db/client')['db'];
 let pool: typeof import('../../db/client')['pool'];
 let runFifoEngine: typeof import('../fifo/engine')['runFifoEngine'];
 let getDailyPnl: typeof import('./pnlService')['getDailyPnl'];
+let waitForPrefetch: typeof import('./pnlService')['waitForPrefetch'];
+let olvidarSinCotizacion: typeof import('./pnlService')['olvidarSinCotizacion'];
 let spot: string;
 let external: string;
 
@@ -57,7 +59,7 @@ beforeAll(async () => {
   db = client.db;
   pool = client.pool;
   ({ runFifoEngine } = await import('../fifo/engine'));
-  ({ getDailyPnl } = await import('./pnlService'));
+  ({ getDailyPnl, waitForPrefetch, olvidarSinCotizacion } = await import('./pnlService'));
   spot = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Spot'`)).rows[0].id;
   external = (await db.query(`SELECT id FROM wallets WHERE name = 'Wallets externas'`)).rows[0].id;
 }, 30000);
@@ -282,5 +284,62 @@ describe('getDailyPnl — coste y EUR neto de cada día (#507)', () => {
     // El último día coincide con el coste de los lotes abiertos (la tarjeta Coste).
     const abiertos = parseFloat((await db.query(`SELECT COALESCE(SUM(cost_basis_eur), 0) AS c FROM fifo_lots WHERE is_closed = FALSE AND quantity_remaining > 0`)).rows[0].c);
     expect(d['2026-02-05'].cost).toBeCloseTo(abiertos, 2);
+  });
+});
+
+describe('getDailyPnl — activo sin ninguna cotización (#838)', () => {
+  it('tras intentar descargarla, el día se da por preparado y se señala el activo', async () => {
+    await reset();
+    olvidarSinCotizacion();
+    await tx('DEPOSIT_FIAT', '2026-04-01T10:00:00Z', 'EUR', 200);
+    await tx('BUY', '2026-04-01T11:00:00Z', 'XRP', 100, { cost_asset: 'EUR', cost_amount: 100 });
+    await tx('STAKING_REWARD', '2026-04-01T12:00:00Z', 'SINCOT', 5);
+    await runFifoEngine();
+    await closes('XRP', { '2026-03-31': 1, '2026-04-01': 1, '2026-04-02': 1, '2026-04-03': 1 });
+
+    // Primera consulta: aún no se ha intentado la descarga de SINCOT.
+    const antes = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    expect(antes.refreshing).toBe(true);
+    expect(antes.sinPrecio).toEqual([]);
+    await waitForPrefetch();
+
+    // La descarga no dejó ninguna cotización: ya no queda pendiente y se avisa.
+    const despues = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    expect(despues.refreshing).toBe(false);
+    expect(despues.progreso).toEqual({ listos: 2, total: 2 });
+    expect(despues.days.map(d => d.complete)).toEqual([true, true, true]);
+    expect(despues.sinPrecio).toEqual(['SINCOT']);
+    expect(despues.days[0].value).toBe(200); // 100 € en efectivo + 100 XRP; SINCOT vale 0 €
+  });
+
+  it('un activo con cierres parciales sigue pendiente: no es un activo sin cotización', async () => {
+    await reset();
+    olvidarSinCotizacion();
+    await tx('DEPOSIT_FIAT', '2026-04-01T10:00:00Z', 'EUR', 100);
+    await tx('BUY', '2026-04-01T11:00:00Z', 'XRP', 100, { cost_asset: 'EUR', cost_amount: 100 });
+    await runFifoEngine();
+    await closes('XRP', { '2026-03-31': 1, '2026-04-01': 1 });
+
+    await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    await waitForPrefetch();
+    const r = await getDailyPnl({ from: '2026-04-01', to: '2026-04-03' });
+    expect(r.refreshing).toBe(true);
+    expect(r.sinPrecio).toEqual([]);
+  });
+});
+
+describe('getDailyPnl — cierres marcados sin precio (#838)', () => {
+  it('un activo en cartera con la marca -1 se señala como sin precio', async () => {
+    await reset();
+    olvidarSinCotizacion();
+    await tx('STAKING_REWARD', '2026-04-01T12:00:00Z', 'SINCOT', 5);
+    await runFifoEngine();
+    for (const d of ['2026-03-31', '2026-04-01', '2026-04-02']) {
+      await db.query(
+        `INSERT INTO price_close_daily (asset, timezone, close_date, price_eur, source) VALUES ('SINCOT', 'Europe/Madrid', $1, -1, 'none')`, [d]);
+    }
+    const r = await getDailyPnl({ from: '2026-04-01', to: '2026-04-02' });
+    expect(r.refreshing).toBe(false);
+    expect(r.sinPrecio).toEqual(['SINCOT']);
   });
 });

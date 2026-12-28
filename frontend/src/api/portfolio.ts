@@ -75,6 +75,8 @@ export interface DailyPnlResponse {
   today: LiveDayBase | null
   /** Activos con todos sus cierres del rango sobre los necesarios (#334). */
   progreso?: { listos: number; total: number }
+  /** Activos en cartera sin ninguna cotización, valorados a 0 € (#838). */
+  sinPrecio?: string[]
 }
 
 /** Preparación de los históricos de todo el periodo (#334). */

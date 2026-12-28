@@ -29,6 +29,7 @@ export const ESCRITORES = [
   'metas',
   'modales-foco',
   'nueva-operacion',
+  'pnl-activo-sin-cotizacion',
   'recalculo-escrituras',
   'recalculo-restaurar',
   'rendimientos-sin-precio',
