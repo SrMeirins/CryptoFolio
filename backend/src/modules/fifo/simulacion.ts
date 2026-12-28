@@ -28,6 +28,7 @@ export interface LoteSimulado {
 export interface EfectoSimulado {
   /** Ganancia o pérdida patrimonial de la operación (suma de sus consumos). Null si no consume lotes. */
   gananciaPerdidaEur: number | null
+  /** Valor transmitido: solo los consumos con efecto fiscal (#828). */
   ingresosEur: number
   costeEur: number
   consumos: ConsumoSimulado[]
@@ -142,10 +143,12 @@ async function leerEfecto(client: PoolClient, id: string, resultado: Awaited<Ret
     gananciaPerdidaEur: Number(r.gain_loss_eur),
     tipoFiscal: String(r.fiscal_event_type),
   }));
+  const fiscales = lista.filter(c => c.tipoFiscal !== 'NONE');
   return {
     gananciaPerdidaEur: lista.length ? lista.reduce((s, c) => s + c.gananciaPerdidaEur, 0) : null,
-    ingresosEur: lista.reduce((s, c) => s + c.ingresosEur, 0),
-    costeEur: lista.reduce((s, c) => s + c.costeEur, 0),
+    // Solo los consumos con efecto fiscal: el principal de una devolución de margen (NONE) no es lo transmitido (#828).
+    ingresosEur: fiscales.reduce((s, c) => s + c.ingresosEur, 0),
+    costeEur: fiscales.reduce((s, c) => s + c.costeEur, 0),
     consumos: lista,
     lotesNuevos: lotes.rows.map(r => ({
       asset: String(r.asset),

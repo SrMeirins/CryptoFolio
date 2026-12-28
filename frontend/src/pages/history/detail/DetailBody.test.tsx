@@ -236,6 +236,12 @@ describe('DetailBody — cabecera, flujo, cálculo fiscal y vida del lote (#556)
     expect(h).toContain('Vendiste 0,5 AAA en Bitvavo por 1.000,00 €.')
   })
 
+  it('una devolución de margen rotula el valor como «Total devuelto» (#828)', () => {
+    const h = render(detail({ transaction: makeTx({ operation_type: 'MARGIN_REPAY', asset: 'AAA', amount: '6', amount_net: '6', value_eur: 600, value_source: 'estimado' }) }))
+    expect(h).toContain('Total devuelto')
+    expect(h).not.toContain('Valor de la operación')
+  })
+
   it('la cuenta se muestra si es distinta de la wallet', () => {
     const h = render(detail({ transaction: makeTx({ wallet_name: 'Binance', account: 'Spot', destination_wallet_name: 'Fría' }) }))
     expect(h).toContain('Spot')

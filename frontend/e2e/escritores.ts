@@ -25,6 +25,7 @@ export const ESCRITORES = [
   'import-bitvavo-ventas',
   'import-catalogar-desconocidas',
   'import-deposito-externo',
+  'margen-devolucion-intereses',
   'metas',
   'modales-foco',
   'nueva-operacion',

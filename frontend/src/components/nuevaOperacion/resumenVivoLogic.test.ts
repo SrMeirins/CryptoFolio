@@ -255,3 +255,20 @@ describe('construirResumen: euros del precio del día (#551)', () => {
     expect(r.cartera[1].valor).toContain('724,40')
   })
 })
+
+// Devolución de margen con intereses (#828). Datos sintéticos.
+describe('construirResumen: devolución de margen (#828)', () => {
+  const DEVOLUCION = tipo('MARGIN_REPAY', 'CLOSE_LOT', 'DEDUCTIBLE_EXPENSE', 'Intereses deducibles')
+  const efecto = (ingresosEur: number, g: number) => ({ gananciaPerdidaEur: g, ingresosEur, costeEur: 0, consumos: [], lotesNuevos: [], faltantes: [], errores: [] })
+
+  it('el valor que se muestra es el de los intereses y no se llama comisión', () => {
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 6 }, preview: preview({ efecto: efecto(100, 40) }), calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('Los intereses son una transmisión: valen 100')
+    expect(r.fiscal.detalle).not.toContain('comisión')
+  })
+
+  it('sin intereses dice que no hay efecto fiscal', () => {
+    const r = construirResumen({ tipo: DEVOLUCION, campos: { asset: 'AAA', amount: 5 }, preview: preview({ efecto: efecto(0, 0) }), calculando: false, saldo: null })
+    expect(r.fiscal.detalle).toContain('Sin intereses')
+  })
+})

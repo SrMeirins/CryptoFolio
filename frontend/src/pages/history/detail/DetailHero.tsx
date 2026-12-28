@@ -81,11 +81,14 @@ export function DetailHero({ data, currency }: { data: TransactionDetail; curren
   const figures = operationFigures(data)
   const { verdict, tiles } = operationSummary(figures)
   const years = data.fiscal_years.length ? { ...verdict, chips: [...verdict.chips, { text: `Fiscal ${data.fiscal_years.join(', ')}`, tone: 'plain' as const }] } : verdict
+  const repay = tx.operation_type === 'MARGIN_REPAY'
   const valueTile: Figure | null = figures.kind === 'rendimiento' ? null : {
-    key: 'importe', label: 'Valor de la operación',
+    key: 'importe', label: repay ? 'Total devuelto' : 'Valor de la operación',
     value: value === null ? 'Sin dato' : `${tx.value_source === 'estimado' ? '≈ ' : ''}${formatMoney(value, currency)}`,
     note: hint ?? undefined,
-    tip: 'Lo que vale la operación en la moneda de la pantalla. Lo fiscal va siempre en euros, como en Fiscal.',
+    tip: repay
+      ? 'Lo que vale todo lo devuelto, principal e intereses, en la moneda de la pantalla. Solo los intereses tienen efecto fiscal: su valor y su resultado están en las cifras y en el cálculo fiscal, siempre en euros.'
+      : 'Lo que vale la operación en la moneda de la pantalla. Lo fiscal va siempre en euros, como en Fiscal.',
   }
   const all = valueTile ? [valueTile, ...tiles] : tiles
   const bars = unitBars(data.fifo)
