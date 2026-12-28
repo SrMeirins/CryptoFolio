@@ -17,11 +17,15 @@ export interface BackupPreview {
   current: BackupCounts
 }
 
+/** Qué generó la copia previa; null en las guardadas antes de saberlo (#864). */
+export type OrigenCopiaPrevia = 'restauracion' | 'zona-horaria' | 'borrado'
+
 export interface BackupSnapshot {
   id: string
   created_at: string
   schema: number
   counts: BackupCounts
+  origen?: OrigenCopiaPrevia | null
 }
 
 /** Copias automáticas (#454): por qué no están disponibles, si no lo están. */
@@ -51,5 +55,8 @@ export const backupApi = {
     api.post<Record<string, unknown>>(`/settings/backup/auto/${encodeURIComponent(name)}/download`, { password }),
   autoRestore: (name: string) =>
     api.post<{ restored: BackupCounts; snapshotId: string }>(`/settings/backup/auto/${encodeURIComponent(name)}/restore`, { confirm: true }),
+  /** Elimina una copia previa de la base de datos (#864). No toca los datos actuales. */
+  deleteSnapshot: (id: string) => api.delete<{ deleted: true }>(`/settings/backup/snapshots/${encodeURIComponent(id)}`, { confirm: true }),
+  deleteAllSnapshots: () => api.delete<{ deleted: number }>('/settings/backup/snapshots', { confirm: true }),
   revert: (id: string) => api.post<{ reverted: boolean }>(`/settings/backup/snapshots/${encodeURIComponent(id)}/revert`, { confirm: true }),
 }

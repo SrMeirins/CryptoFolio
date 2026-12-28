@@ -47,7 +47,7 @@ export async function borrarTodosLosDatos(client: PoolClient): Promise<BorradoTo
   if (!hayDatos) {
     hayDatos = (await client.query(`SELECT 1 FROM asset_metadata am WHERE ${ACTIVO_SIN_USO} LIMIT 1`, [ACTIVOS_DE_SERIE])).rowCount === 1;
   }
-  const snapshotId = hayDatos ? await saveSnapshot(client) : null;
+  const snapshotId = hayDatos ? await saveSnapshot(client, 'borrado') : null;
   for (const t of VACIAR) await client.query(`DELETE FROM ${t}`);
   const retirados = await client.query<{ symbol: string }>(
     `DELETE FROM asset_metadata am WHERE ${ACTIVO_SIN_USO} RETURNING am.symbol`, [ACTIVOS_DE_SERIE]);

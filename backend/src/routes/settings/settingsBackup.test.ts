@@ -255,4 +255,58 @@ describe('routes/settings — copias de seguridad (#453)', () => {
     const malId = await request(app).post('/api/settings/backup/snapshots/no-es-uuid/revert').send({ confirm: true });
     expect(malId.status).toBe(400);
   });
+
+  describe('eliminar copias previas (#864)', () => {
+    const nueva = async (origen: string | null) => (await pool.query(
+      `INSERT INTO backup_snapshots (schema, counts, data, origen) VALUES (31, '{"transactions": 2}', '{}', $1) RETURNING id`, [origen])).rows[0].id as string;
+    const borrar = (id: string, body: object = { confirm: true }) => request(app).delete(`/api/settings/backup/snapshots/${id}`).send(body);
+
+    it('la lista trae el origen de cada copia y null en las anteriores', async () => {
+      await pool.query('DELETE FROM backup_snapshots');
+      const a = await nueva('borrado');
+      const b = await nueva(null);
+      const lista = (await request(app).get('/api/settings/backup/snapshots')).body as { id: string; origen: string | null }[];
+      expect(lista.find(x => x.id === a)?.origen).toBe('borrado');
+      expect(lista.find(x => x.id === b)?.origen).toBeNull();
+      await pool.query('DELETE FROM backup_snapshots');
+    });
+
+    it('elimina una copia y solo esa, y desaparece de la base', async () => {
+      await pool.query('DELETE FROM backup_snapshots');
+      const a = await nueva('restauracion');
+      const b = await nueva('borrado');
+      const res = await borrar(a);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ deleted: true });
+      expect((await pool.query('SELECT id FROM backup_snapshots')).rows.map(r => r.id)).toEqual([b]);
+      await pool.query('DELETE FROM backup_snapshots');
+    });
+
+    it('sin confirmar no borra; id inexistente da 404 y mal formado 400', async () => {
+      await pool.query('DELETE FROM backup_snapshots');
+      const a = await nueva('zona-horaria');
+      expect((await borrar(a, {})).status).toBe(400);
+      expect(await count('backup_snapshots')).toBe(1);
+      expect((await borrar(randomUUID())).status).toBe(404);
+      expect((await borrar('no-es-uuid')).status).toBe(400);
+      expect(await count('backup_snapshots')).toBe(1);
+      await pool.query('DELETE FROM backup_snapshots');
+    });
+
+    it('elimina todas con confirmación y no toca los datos actuales', async () => {
+      await pool.query('DELETE FROM backup_snapshots');
+      await nueva('borrado'); await nueva(null);
+      const wallets = await count('wallets');
+      expect((await request(app).delete('/api/settings/backup/snapshots').send({})).status).toBe(400);
+      expect(await count('backup_snapshots')).toBe(2);
+      const res = await request(app).delete('/api/settings/backup/snapshots').send({ confirm: true });
+      expect(res.body).toEqual({ deleted: 2 });
+      expect(await count('backup_snapshots')).toBe(0);
+      expect(await count('wallets')).toBe(wallets);
+    });
+
+    it('rechaza un origen desconocido', async () => {
+      await expect(nueva('otro')).rejects.toThrow();
+    });
+  });
 });

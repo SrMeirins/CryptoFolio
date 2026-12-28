@@ -5,11 +5,12 @@ import { SettingsCard } from '../SettingsCard'
 import { BackupExport } from './BackupExport'
 import { BackupRestore } from './BackupRestore'
 import { PreviousState } from './PreviousState'
+import { SnapshotList } from './SnapshotList'
 import { QueryError } from '../../../components/ui'
 import { failure } from '../../../utils/queryFailure'
 
 // Copias de seguridad en Datos (#453): exportar, restaurar y, si se ha
-// restaurado alguna, volver al estado de antes.
+// restaurado alguna, volver al estado de antes o eliminar las copias previas (#864).
 export function BackupCard({ index = 0 }: { index?: number }) {
   const snapshotsQ = useQuery({ queryKey: ['backup-snapshots'], queryFn: backupApi.snapshots })
   const { data: snapshots = [] } = snapshotsQ
@@ -24,6 +25,7 @@ export function BackupCard({ index = 0 }: { index?: number }) {
         <BackupRestore />
       </div>
       {snapshots[0] && <PreviousState snapshot={snapshots[0]} />}
+      {snapshots.length > 1 && <SnapshotList snapshots={snapshots.slice(1)} total={snapshots.length} />}
     </SettingsCard>
   )
 }

@@ -209,14 +209,16 @@ export async function replaceData(client: PoolClient, partial: Partial<BackupDat
   }
 }
 
-export interface SnapshotInfo { id: string; created_at: string; schema: number; counts: BackupCounts }
+/** Qué generó la copia previa (#864); null en las anteriores a la migración 042. */
+export type OrigenCopiaPrevia = 'restauracion' | 'zona-horaria' | 'borrado';
+export interface SnapshotInfo { id: string; created_at: string; schema: number; counts: BackupCounts; origen: OrigenCopiaPrevia | null }
 
 /** Guarda el estado actual y deja solo las copias previas más recientes. */
-export async function saveSnapshot(client: PoolClient): Promise<string> {
+export async function saveSnapshot(client: PoolClient, origen: OrigenCopiaPrevia): Promise<string> {
   const current = await readBackupData(client);
   const { rows } = await client.query<{ id: string }>(
-    'INSERT INTO backup_snapshots (schema, counts, data) VALUES ($1, $2, $3) RETURNING id',
-    [BACKUP_SCHEMA, JSON.stringify(countRows(current)), JSON.stringify(current)],
+    'INSERT INTO backup_snapshots (schema, counts, data, origen) VALUES ($1, $2, $3, $4) RETURNING id',
+    [BACKUP_SCHEMA, JSON.stringify(countRows(current)), JSON.stringify(current), origen],
   );
   await client.query(
     `DELETE FROM backup_snapshots WHERE id NOT IN (SELECT id FROM backup_snapshots ORDER BY created_at DESC LIMIT $1)`,
@@ -227,13 +229,13 @@ export async function saveSnapshot(client: PoolClient): Promise<string> {
 
 export async function listSnapshots(client: Queryable): Promise<SnapshotInfo[]> {
   const { rows } = await client.query<SnapshotInfo>(
-    'SELECT id, created_at, schema, counts FROM backup_snapshots ORDER BY created_at DESC');
+    'SELECT id, created_at, schema, counts, origen FROM backup_snapshots ORDER BY created_at DESC');
   return rows;
 }
 
 /** Restaura una copia: guarda el estado actual y sustituye los datos. */
 export async function restoreBackup(client: PoolClient, data: BackupData, schema: number = BACKUP_SCHEMA): Promise<{ snapshotId: string }> {
-  const snapshotId = await saveSnapshot(client);
+  const snapshotId = await saveSnapshot(client, 'restauracion');
   await replaceData(client, data, schema);
   return { snapshotId };
 }
@@ -245,4 +247,16 @@ export async function revertSnapshot(client: PoolClient, id: string): Promise<bo
   await replaceData(client, rows[0].data, rows[0].schema);
   await client.query('DELETE FROM backup_snapshots WHERE id = $1', [id]);
   return true;
+}
+
+/** Elimina una copia previa de la base de datos. False si no existe. */
+export async function deleteSnapshot(client: Queryable, id: string): Promise<boolean> {
+  const { rowCount } = await client.query('DELETE FROM backup_snapshots WHERE id = $1', [id]);
+  return rowCount === 1;
+}
+
+/** Elimina todas las copias previas y devuelve cuántas había. */
+export async function deleteAllSnapshots(client: Queryable): Promise<number> {
+  const { rowCount } = await client.query('DELETE FROM backup_snapshots');
+  return rowCount ?? 0;
 }

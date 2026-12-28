@@ -4,7 +4,7 @@ import { db } from '../../db/client';
 import { buildBackup, openBackup, validatePassword } from '../../modules/backup/backupEnvelope';
 import { countRows, readBackupData } from '../../modules/backup/backupTables';
 import { machineKey } from '../../modules/backup/backupCrypto';
-import { listSnapshots } from '../../modules/backup/backupRestore';
+import { deleteAllSnapshots, deleteSnapshot, listSnapshots } from '../../modules/backup/backupRestore';
 import { exclusive, restoreAndRecalc, revertAndRecalc, sendBackupError } from './backupShared';
 import { requireConfirm, sendZodError } from './settingsShared';
 
@@ -81,6 +81,22 @@ router.post('/backup/snapshots/:id/revert', async (req: Request, res: Response) 
       sendBackupError(res, err, '/backup/snapshots/revert');
     }
   });
+});
+
+// ── DELETE /api/settings/backup/snapshots[/:id] ───────────────────────────
+// Eliminar una copia previa (#864) no toca los datos actuales, así que no
+// necesita el motor libre. Una a una, o todas con la ruta de la colección.
+router.delete('/backup/snapshots', async (req: Request, res: Response) => {
+  if (!requireConfirm(res, req.body)) return;
+  res.json({ deleted: await deleteAllSnapshots(db) });
+});
+
+router.delete('/backup/snapshots/:id', async (req: Request, res: Response) => {
+  if (!requireConfirm(res, req.body)) return;
+  const id = idSchema.safeParse(req.params.id);
+  if (!id.success) { res.status(400).json({ error: 'Identificador de copia inválido' }); return; }
+  if (!(await deleteSnapshot(db, id.data))) { res.status(404).json({ error: 'Esa copia previa ya no existe' }); return; }
+  res.json({ deleted: true });
 });
 
 export default router;
