@@ -5,7 +5,8 @@ import { BUY_TYPES, FEE_TYPES, FIAT_ASSETS, SELL_TYPES } from './operationGroups
 // datos. Un retiro o una transferencia mueven el lote sin efecto fiscal
 // (traslado) y, si pagan la red con el mismo activo, esa parte es una
 // disposición con ganancia o pérdida (comisión de red). Igual en la devolución
-// de margen: el principal no tiene efecto y el exceso son intereses. Con el
+// de margen: el principal no tiene efecto, el exceso son intereses y la
+// comisión en otro activo es una comisión (#879). Con el
 // FIFO global (#476), una transmisión que consume un lote de otra wallet
 // reubica la misma cantidad desde la suya: ese consumo sin efecto es una
 // reubicación.
@@ -56,7 +57,11 @@ export function feePaymentEffect(operationType: string, asset: string | null, fe
 export function consumptionRole(operationType: string, asset: string | null, fiscalEvent: string, fee?: FeeContext): ConsumptionRole {
   const fiscal = fiscalEvent !== 'NONE';
   if (MOVES.has(operationType)) return fiscal ? 'comision_red' : 'traslado';
-  if (operationType === 'MARGIN_REPAY') return fiscal ? 'intereses_margen' : 'devolucion_margen';
+  if (operationType === 'MARGIN_REPAY') {
+    // La comisión de la devolución en otro activo es una transmisión aparte (#879).
+    if (fiscal && fee?.feeAsset && fee.consumedAsset === fee.feeAsset && fee.consumedAsset !== asset) return 'comision';
+    return fiscal ? 'intereses_margen' : 'devolucion_margen';
+  }
   // Sin efecto fiscal sigue siendo una reubicación, también en el activo de la comisión.
   if (!fiscal && DISPOSALS(operationType)) return 'reubicacion';
   if (fee && feePaymentEffect(operationType, asset, fee)) return 'comision';
