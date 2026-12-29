@@ -68,6 +68,12 @@ export function filteredValuedCtes(
   const range: string[] = [];
   if (f.value_min !== undefined) { all.push(f.value_min); range.push(`${display} >= $${all.length}`); }
   if (f.value_max !== undefined) { all.push(f.value_max); range.push(`${display} <= $${all.length}`); }
+  // Alcance del coste (#738): la valoración se acota al conjunto FILTRADO, no a
+  // la página. Los totales y flujos cubren todo lo filtrado (y ordenar por
+  // valor también), así que sin filtros hay que valorar todo el historial: el
+  // tiempo de una página crece con lo filtrado, no con el total del historial
+  // (unas 14 000 operaciones: 249 ms con filtros estrechos frente a 647 ms sin
+  // filtros; 73 frente a 128 ms con fechas). Aceptado en #738.
   // `base` (#738): los ids que cumplen los filtros de la consulta, sin valorar.
   // La valoración (lotes, consumos y precios) se acota a ellos y a las
   // comisiones agrupables, en vez de recorrer fifo_lots, fifo_lot_consumptions
@@ -78,7 +84,7 @@ export function filteredValuedCtes(
     ${FEE_PARENT_CTES},
     val_ids AS (
       SELECT id FROM base
-      ${grouped ? 'UNION SELECT fee_id FROM fee_parent WHERE parent_id IS NOT NULL' : ''}
+      ${grouped ? 'UNION SELECT fee_id FROM fee_parent WHERE parent_id IN (SELECT id FROM base)' : ''}
     ),
     ${valuationCtes('val_ids', closesTzParam)},
     valued AS (

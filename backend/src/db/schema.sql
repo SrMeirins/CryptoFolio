@@ -742,7 +742,8 @@ CREATE INDEX alertas_activo_idx ON alertas (activo) WHERE activo IS NOT NULL;
 
 -- ============================================================
 -- Versión de las transacciones (#738): un valor opaco que cambia en cada
--- escritura, para validar cachés de servidor. Ver migración 044.
+-- escritura, para validar cachés de servidor. Ver migración 044 (orden de
+-- bloqueos: el del motor FIFO antes de escribir en transactions).
 -- ============================================================
 CREATE TABLE versiones_datos (
   nombre  TEXT PRIMARY KEY,
@@ -752,6 +753,7 @@ INSERT INTO versiones_datos (nombre) VALUES ('transacciones');
 
 CREATE FUNCTION marcar_version_transacciones() RETURNS trigger AS $$
 BEGIN
+  IF current_setting('cryptofolio.sin_version', true) = 'on' THEN RETURN NULL; END IF;
   UPDATE versiones_datos SET version = gen_random_uuid()::text WHERE nombre = 'transacciones';
   RETURN NULL;
 END;

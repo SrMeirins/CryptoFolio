@@ -146,7 +146,7 @@ describe('listado del Historial en una pasada (#738)', () => {
 
   describe('caché de emparejamientos', () => {
     const lecturas = (spy: ReturnType<typeof vi.spyOn>) =>
-      spy.mock.calls.filter(c => String(c[0]).includes(`operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL', 'DEPOSIT_CRYPTO')`)).length;
+      spy.mock.calls.filter((c: unknown[]) => String(c[0]).includes(`operation_type IN ('WITHDRAW', 'TRANSFER_INTERNAL', 'DEPOSIT_CRYPTO')`)).length;
     const llegadaDe = async (id: string) =>
       (await request(app).get('/api/transactions?limit=200&group_fees=false')).body.transactions
         .find((t: { id: string }) => t.id === id) as { traspaso_salida_id: string | null; traspaso_llegada_id: string | null };

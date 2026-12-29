@@ -10,6 +10,19 @@
 -- Se actualiza dentro de la transacción del que escribe, así que una lectura
 -- solo ve versiones ya confirmadas. No cambia ningún dato existente.
 -- Idempotente.
+--
+-- Concurrencia: todas las escrituras en transactions pasan por la misma fila de
+-- versiones_datos, y su bloqueo se mantiene hasta el COMMIT: las transacciones
+-- que escriben operaciones se serializan en esa fila (en una app de un solo
+-- usuario es inocuo, pero cuenta para el orden de los bloqueos). Regla: quien
+-- necesite también el bloqueo consultivo del motor FIFO (bloquearMotor) lo
+-- toma ANTES de escribir en transactions, como conRecalculo; si no, cruzaría
+-- con un recálculo que ya lo tiene y espera esa fila (interbloqueo). La
+-- simulación de «Nueva operación» sigue esa regla. El motor FIFO, que escribe
+-- el precio de los rendimientos en transactions (guardarPreciosRendimiento),
+-- desactiva la marca con la variable de transacción cryptofolio.sin_version
+-- (no afecta a los emparejamientos) y así no compite por la fila con las
+-- escrituras de los usuarios.
 -- Reversión: migrations/down/044_version_transacciones.sql
 CREATE TABLE IF NOT EXISTS versiones_datos (
   nombre  TEXT PRIMARY KEY,
@@ -20,6 +33,7 @@ INSERT INTO versiones_datos (nombre) VALUES ('transacciones') ON CONFLICT (nombr
 
 CREATE OR REPLACE FUNCTION marcar_version_transacciones() RETURNS trigger AS $$
 BEGIN
+  IF current_setting('cryptofolio.sin_version', true) = 'on' THEN RETURN NULL; END IF;
   UPDATE versiones_datos SET version = gen_random_uuid()::text WHERE nombre = 'transacciones';
   RETURN NULL;
 END;
