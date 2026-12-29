@@ -35,13 +35,15 @@ export const FEE_PARENT_CTES = `
  * CTE fee_valued: cada comisión emparejada con su valoración, sin aplicar los
  * filtros de la vista (las comisiones de una operación visible se adjuntan
  * aunque su tipo quede fuera del filtro). `tzParam` es el placeholder de la zona.
+ * Solo las comisiones de las filas de `parentsCte` (#738: las de la página, no
+ * las de todo el historial); requiere las CTEs de `valuationCtes`.
  */
-export function feeValuedCte(tzParam: string): string {
+export function feeValuedCte(tzParam: string, parentsCte: string): string {
   return `
   fee_valued AS (
     SELECT t.id, t.asset, t.amount, t.timestamp, fp.parent_id, ${VALUATION_COLUMNS}
     FROM transactions t
-    JOIN fee_parent fp ON fp.fee_id = t.id AND fp.parent_id IS NOT NULL
+    JOIN fee_parent fp ON fp.fee_id = t.id AND fp.parent_id IN (SELECT id FROM ${parentsCte})
     ${valuationJoins(tzParam)}
   )`;
 }
