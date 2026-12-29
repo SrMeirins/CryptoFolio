@@ -110,7 +110,7 @@ test('las ventas del gráfico coinciden con la lista, y las compras vendidas sal
   expect((await panel.boundingBox())!.width).toBeGreaterThan(650)
   const filas = panel.getByTestId('venta-fila')
   await expect(filas).toHaveCount(ventas.length)
-  const grafico = panel.getByRole('img', { name: /^Precio de / })
+  const grafico = panel.getByRole('group', { name: /^Precio de / })
   await expect(grafico.locator('[data-marker="venta"]')).toHaveCount(ventas.length)
   await expect(grafico.locator('[data-marker="compra-vendida"]')).toHaveCount(1)
   await expect(grafico.locator('[data-marker="compra"]')).toHaveCount(3)
