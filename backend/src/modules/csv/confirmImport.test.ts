@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import { Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 
@@ -142,6 +142,25 @@ describe('confirmImport — gates y split de depositCosts', () => {
 
     it('con lista vacía, no hace nada', async () => {
       await expect(confirmImport.applyExistingDepositCostUpdates([])).resolves.toBeUndefined();
+    });
+  });
+
+  describe('runFifoPhase (#737)', () => {
+    it('recalcula por la cola de recálculos, con el avance en el progreso de la importación', async () => {
+      const cola = await import('../fifo/recalculo');
+      const resultado = { lotsCreated: 2, lotsConsumed: 1, errors: [] } as unknown as Awaited<ReturnType<typeof cola.recalcular>>;
+      const enCola = vi.spyOn(cola, 'recalcular').mockImplementation(async onProgress => {
+        onProgress?.(1, 2);
+        return resultado;
+      });
+      const eventos: unknown[][] = [];
+      try {
+        await expect(confirmImport.runFifoPhase((...e: unknown[]) => { eventos.push(e); })).resolves.toBe(resultado);
+        expect(enCola).toHaveBeenCalledTimes(1);
+      } finally {
+        enCola.mockRestore();
+      }
+      expect(eventos).toContainEqual(['fifo', 'Calculando FIFO', 1, 2, { soloProgreso: true }]);
     });
   });
 });

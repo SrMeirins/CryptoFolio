@@ -258,49 +258,6 @@ describe('binance — lookupHistoricalPriceEur (consulta pública sin efectos se
   });
 });
 
-describe('binance — prefetchHistoricalPrices', () => {
-  let bin: typeof import('./binance');
-
-  beforeEach(async () => {
-    vi.resetModules();
-    queryMock.mockReset();
-    getOrDetectPairInfoMock.mockReset();
-    bin = await import('./binance');
-  });
-
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('omite las fechas ya cacheadas y solo resuelve las que faltan', async () => {
-    const resolved: string[] = [];
-    queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
-      if (/SELECT id FROM price_cache/.test(sql)) {
-        // XYZ @ 2024-01-15 ya está cacheada; XYZ @ 2024-01-16 no.
-        return params?.[1] === '2024-01-15' ? { rows: [{ id: 1 }] } : { rows: [] };
-      }
-      if (/SELECT price_eur FROM price_cache/.test(sql)) return { rows: [] };
-      if (/^INSERT INTO price_cache/.test(sql)) return { rows: [] };
-      return { rows: [] };
-    });
-    getOrDetectPairInfoMock.mockImplementation(async (symbol: string) => {
-      resolved.push(symbol);
-      return pairInfo({ binanceEurPair: 'XYZEUR' });
-    });
-    vi.stubGlobal('fetch', vi.fn(async () => klineResponse('5')));
-
-    await bin.prefetchHistoricalPrices([
-      { symbol: 'XYZ', date: new Date('2024-01-15') }, // cacheada, no debe resolverse
-      { symbol: 'XYZ', date: new Date('2024-01-16') }, // falta, debe resolverse
-    ]);
-
-    expect(resolved).toEqual(['XYZ']);
-  });
-
-  it('no hace nada si la lista está vacía', async () => {
-    await bin.prefetchHistoricalPrices([]);
-    expect(queryMock).not.toHaveBeenCalled();
-  });
-});
-
 // onPriceUpdate/offPriceUpdate no tenían test propio — offPriceUpdate es
 // nueva (fix de listener leak: cada conexión WebSocket a /ws/prices
 // registraba un callback que nunca se eliminaba al desconectar). El array

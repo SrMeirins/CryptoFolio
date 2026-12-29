@@ -12,7 +12,7 @@ import { CABECERA_IDEMPOTENCIA, claveValida, conIdempotencia, huellaDe, type Res
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { recordarCoinGeckoId } from '../../modules/prices/coingeckoIds';
 import { prepararOperacion, escribirOperacion, validarAltaManual } from './transactionsInsert';
-import { DestinoInvalido, destinoSchema, escribirDestino, validarDestinosPropios, walletExterna } from '../../modules/csv/retiradas/asignarDestino';
+import { ajusteDestino, DestinoInvalido, destinoSchema, escribirDestino, validarDestinosPropios, walletExterna } from '../../modules/csv/retiradas/asignarDestino';
 import { requestLivePriceResync } from '../../modules/prices/liveFeed';
 
 const router = Router();
@@ -150,7 +150,8 @@ router.patch('/:id/destino', async (req: Request, res: Response) => {
       catch (e) { if (e instanceof DestinoInvalido) return 'destino-invalido' as const; throw e; }
       await escribirDestino(client, idCheck.data, body.data.destino, externa);
       return 'ok' as const;
-    }, async v => v === 'ok');
+    }, async v => v === 'ok', ajusteDestino(idCheck.data, body.data.destino,
+      (await db.query(`SELECT id FROM wallets WHERE name = 'Wallets externas' LIMIT 1`)).rows[0]?.id ?? null));
     if (valor === 'no-existe') { res.status(404).json({ error: 'Transacción no encontrada' }); return; }
     if (valor === 'no-pendiente') { res.status(400).json({ error: 'Este retiro no está pendiente de destino' }); return; }
     if (valor === 'mismo-origen') { res.status(400).json({ error: 'El destino no puede ser la wallet de origen del retiro' }); return; }

@@ -1,5 +1,5 @@
-import type { PoolClient } from 'pg';
-import { getPrecioMomentoEur } from '../prices/momento';
+import type { LibroLotes } from './libroLotes';
+import type { FuentePrecios } from './preciosMotor';
 import type { FifoRunResult } from './constants';
 import { anotarSinPrecio } from './sinPrecio';
 
@@ -68,9 +68,9 @@ export interface OperacionValorada { id: string; timestamp: Date }
  * sin precio.
  */
 export async function precioTransmision(
-  asset: string, tx: OperacionValorada, result: FifoRunResult,
+  asset: string, tx: OperacionValorada, result: FifoRunResult, precios: FuentePrecios,
 ): Promise<{ precio: number; diario: boolean; criterio: CriterioValor | null }> {
-  const p = await getPrecioMomentoEur(asset, tx.timestamp);
+  const p = await precios.momento(asset, tx.timestamp);
   if (!p) {
     anotarSinPrecio(result, tx, asset);
     // Sin criterio: la valoración no fue ni del momento ni del día.
@@ -87,9 +87,9 @@ export async function precioTransmision(
  */
 export async function valorarPermutaEnMomento(
   entregado: { asset: string; cantidad: number }, recibido: { asset: string; cantidad: number },
-  tx: OperacionValorada, result: FifoRunResult,
+  tx: OperacionValorada, result: FifoRunResult, precios: FuentePrecios,
 ): Promise<Valoracion> {
-  const [pe, pr] = await Promise.all([getPrecioMomentoEur(entregado.asset, tx.timestamp), getPrecioMomentoEur(recibido.asset, tx.timestamp)]);
+  const [pe, pr] = await Promise.all([precios.momento(entregado.asset, tx.timestamp), precios.momento(recibido.asset, tx.timestamp)]);
   if (!pe && !pr) {
     anotarSinPrecio(result, tx, entregado.asset);
     anotarSinPrecio(result, tx, recibido.asset);
@@ -106,17 +106,11 @@ export async function valorarPermutaEnMomento(
  * Deja constancia en los consumos de un activo de una operación de cómo se
  * valoró (#599): para mostrarlo en el detalle de la operación.
  */
-export async function marcarValoracion(
-  client: PoolClient, txId: string, asset: string, criterio: CriterioValor | null,
+export function marcarValoracion(
+  libro: LibroLotes, txId: string, asset: string, criterio: CriterioValor | null,
   valores?: { valorEntregado: number; valorRecibido: number },
-): Promise<void> {
+): void {
   // Sin precio (#706) no hay criterio que mostrar: el aviso es el de precio no disponible.
   if (criterio === null) return;
-  await client.query(
-    `UPDATE fifo_lot_consumptions c
-     SET valoracion = $3, valor_entregado_eur = $4, valor_recibido_eur = $5
-     FROM fifo_lots l
-     WHERE l.id = c.lot_id AND c.consuming_transaction_id = $1 AND l.asset = $2
-       AND c.fiscal_event_type <> 'NONE' AND c.valoracion IS NULL`,
-    [txId, asset, criterio, valores?.valorEntregado ?? null, valores?.valorRecibido ?? null]);
+  libro.marcarValoracion(txId, asset, criterio, valores);
 }

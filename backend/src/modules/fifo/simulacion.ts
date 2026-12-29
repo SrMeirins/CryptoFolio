@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { bloquearMotor, ejecutarMotor } from './engine';
+import { bloquearMotor, conPrecios, ejecutarMotor, type AjustePrecarga } from './engine';
+import type { TablaPrecios } from './preciosMotor';
 import { agruparDeficits } from './avisoDeficit';
 import type { EfectoDeficit } from './constants';
 
@@ -66,29 +67,56 @@ const topeTotal = (): number => Number(process.env.SIMULACION_TOPE_MS) || TOPE_T
 // descarta. Evita que unas vistas previas ocupen varias conexiones del pool.
 type Preparar = (client: PoolClient) => Promise<string>;
 let ocupada = false;
-let esperando: { preparar: Preparar; resolver: (e: EfectoSimulado) => void; rechazar: (e: unknown) => void } | null = null;
+let esperando: { preparar: Preparar; ajuste?: AjustePrecarga; resolver: (e: EfectoSimulado) => void; rechazar: (e: unknown) => void } | null = null;
 
-function ejecutar(preparar: Preparar): Promise<EfectoSimulado> {
+function ejecutar(preparar: Preparar, ajuste?: AjustePrecarga): Promise<EfectoSimulado> {
   ocupada = true;
-  return simularAhora(preparar).finally(() => {
+  return simularAhora(preparar, ajuste).finally(() => {
     const siguiente = esperando;
     esperando = null;
     if (!siguiente) { ocupada = false; return; }
-    ejecutar(siguiente.preparar).then(siguiente.resolver, siguiente.rechazar);
+    ejecutar(siguiente.preparar, siguiente.ajuste).then(siguiente.resolver, siguiente.rechazar);
   });
 }
 
 /**
  * @param preparar inserta la operación (o actualiza la original al editar) con el
  *   cliente de la transacción, y devuelve su id.
+ * @param ajuste la misma operación aplicada a las de la precarga (#737), para
+ *   que sus precios se pidan antes y el motor corra una sola vez.
  */
-export function simularEfecto(preparar: Preparar): Promise<EfectoSimulado> {
-  if (!ocupada) return ejecutar(preparar);
+export function simularEfecto(preparar: Preparar, ajuste?: AjustePrecarga): Promise<EfectoSimulado> {
+  if (!ocupada) return ejecutar(preparar, ajuste);
   esperando?.rechazar(new SimulacionSustituida());
-  return new Promise((resolver, rechazar) => { esperando = { preparar, resolver, rechazar }; });
+  return new Promise((resolver, rechazar) => { esperando = { preparar, ajuste, resolver, rechazar }; });
 }
 
-async function simularAhora(preparar: (client: PoolClient) => Promise<string>): Promise<EfectoSimulado> {
+/** La simulación no terminó dentro del tope total, contando la precarga de precios. */
+export class SimulacionAgotada extends Error {
+  constructor() { super('la simulación superó su tope de tiempo'); }
+}
+
+/**
+ * Con los precios precargados fuera de la transacción (#737), incluidos los de
+ * la operación simulada (`ajuste`). Si aun así falta alguno, se obtiene fuera y
+ * la simulación se repite. El tope total cubre la precarga y la transacción.
+ *
+ * Pedir esos precios puede guardarlos en la caché de precios (price_cache,
+ * price_momento), como cualquier consulta de precio: es caché, no historial, y
+ * no se deshace con la simulación.
+ */
+async function simularAhora(preparar: Preparar, ajuste?: AjustePrecarga): Promise<EfectoSimulado> {
+  const limite = Date.now() + topeTotal();
+  let vencer: NodeJS.Timeout | undefined;
+  const agotada = new Promise<never>((_, rechazar) => { vencer = setTimeout(() => rechazar(new SimulacionAgotada()), topeTotal()); });
+  try {
+    return await Promise.race([conPrecios((precios, ultimo) => simularConPrecios(preparar, precios, ultimo, limite), ajuste), agotada]);
+  } finally {
+    clearTimeout(vencer);
+  }
+}
+
+async function simularConPrecios(preparar: Preparar, precios: TablaPrecios, ultimo: boolean, limite: number): Promise<EfectoSimulado> {
   try {
     await db.transaction(async client => {
       // Una simulación no debe encolarse detrás de una importación ni retener la conexión: si el motor
@@ -106,7 +134,7 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
         if (terminada) return;
         db.query(`SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND xact_start = $2::timestamptz`, [pid, inicio]).catch(() => undefined);
       };
-      let parar: NodeJS.Timeout | undefined = setTimeout(() => { cancelar(); parar = setInterval(cancelar, 1000); }, topeTotal());
+      let parar: NodeJS.Timeout | undefined = setTimeout(() => { cancelar(); parar = setInterval(cancelar, 1000); }, Math.max(0, limite - Date.now()));
       let efecto: EfectoSimulado;
       try {
         // El bloqueo del motor antes de escribir, como conRecalculo: escribir en transactions toma
@@ -115,7 +143,7 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
         // falla la simulación (con aviso), no la escritura del usuario.
         await bloquearMotor(client);
         const id = await preparar(client);
-        efecto = await leerEfecto(client, id, await ejecutarMotor(client));
+        efecto = await leerEfecto(client, id, await ejecutarMotor(client, undefined, { precios, ultimo, bloqueado: true }));
       } finally {
         terminada = true;
         clearTimeout(parar);

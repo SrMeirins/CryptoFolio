@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { db } from '../../db/client';
-import { runFifoEngine } from '../../modules/fifo/engine';
+import { recalcular } from '../../modules/fifo/recalculo';
 import { exclusive, borrarTodo, sendBackupError } from './backupShared';
 import { getHistoricalPriceEur } from '../../modules/prices/binance';
 import { requireConfirm, sendZodError } from './settingsShared';
@@ -186,7 +186,8 @@ router.post('/bulk-set-costs', async (req: Request, res: Response) => {
       );
     }
   });
-  const fifo = await runFifoEngine();
+  // Por la cola de recálculos (#737): se agrupa con otros y cuenta en el estado.
+  const fifo = await recalcular();
   res.json({ success: true, updated: updates.length, fifo });
 });
 

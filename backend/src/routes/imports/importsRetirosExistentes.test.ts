@@ -74,9 +74,14 @@ describe('retiros ya importados (#330)', () => {
     expect(malDestino.status).toBe(400);
     expect((await pool.query(`SELECT counterparty_address FROM transactions WHERE id = $1`, [id])).rows[0].counterparty_address).toBeNull();
 
+    // El recálculo va por la cola (#737): se agrupa con otros y cuenta en el estado.
+    const cola = await import('../../modules/fifo/recalculo');
+    const enCola = vi.spyOn(cola, 'recalcular');
     const ok = await request(app).post('/api/imports/retiros-existentes')
       .field('reasignaciones', JSON.stringify({ [id]: wallet })).attach('withdrawals', retiradas, 'r.csv');
     expect(ok.body).toEqual({ direcciones: 1, destinos: 1, comisiones: 1, retiradasRegistradas: 1, fifo: true });
+    expect(enCola).toHaveBeenCalledTimes(1);
+    enCola.mockRestore();
     const fila = (await pool.query(`SELECT counterparty_address, tx_hash, destination_wallet_id, amount::float AS amount, fee_asset, fee_amount::float AS fee FROM transactions WHERE id = $1`, [id])).rows[0];
     // Comisión de red separada (#335): llegan 10 XRP y 0,2 son comisión.
     expect(fila).toEqual({ counterparty_address: 'rSinteticaLedger1', tx_hash: HASH, destination_wallet_id: wallet, amount: 10, fee_asset: 'XRP', fee: 0.2 });

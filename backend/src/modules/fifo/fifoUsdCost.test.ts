@@ -80,16 +80,30 @@ describe('motor FIFO — coste en USD por lote (#174)', () => {
 });
 
 describe('motor FIFO — sin tipo EUR/USD disponible (#174)', () => {
-  it('si el precio de USDT falla, el lote se crea igualmente sin coste en USD', async () => {
-    const { getHistoricalPriceEur } = await import('../prices/binance') as unknown as { getHistoricalPriceEur: ReturnType<typeof vi.fn> };
+  it('si el precio de USDT falla, devuelve null y lo pide por día (#737)', async () => {
     const { usdPerEurAt } = await import('./lotPrimitives');
-    getHistoricalPriceEur.mockRejectedValueOnce(new Error('Binance klines HTTP 451'));
+    const fuente = { diario: vi.fn(() => Promise.reject(new Error('Binance klines HTTP 451'))), momento: vi.fn() };
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(usdPerEurAt(new Date('2026-02-01T10:00:00Z'), fuente)).resolves.toBeNull();
+    await expect(usdPerEurAt(new Date('2026-02-01T18:00:00Z'), fuente)).resolves.toBeNull();
+    // Los dos lotes del mismo día comparten la entrada de la tabla de precios: el inicio del día UTC.
+    expect(fuente.diario).toHaveBeenNthCalledWith(1, 'USDT', new Date('2026-02-01T00:00:00.000Z'));
+    expect(fuente.diario).toHaveBeenNthCalledWith(2, 'USDT', new Date('2026-02-01T00:00:00.000Z'));
+  });
 
-    await expect(usdPerEurAt(new Date('2026-02-01T10:00:00Z'))).resolves.toBeNull();
-    // La fecha fallida no se vuelve a pedir durante un tiempo.
-    getHistoricalPriceEur.mockClear();
-    await expect(usdPerEurAt(new Date('2026-02-01T18:00:00Z'))).resolves.toBeNull();
-    expect(getHistoricalPriceEur).not.toHaveBeenCalled();
+  it('el recálculo crea el lote igualmente sin coste en USD', async () => {
+    const { getHistoricalPriceEur } = await import('../prices/binance') as unknown as { getHistoricalPriceEur: ReturnType<typeof vi.fn> };
+    getHistoricalPriceEur.mockImplementation((asset: string) => asset === 'USDT' ? Promise.reject(new Error('Binance klines HTTP 451')) : Promise.resolve(100));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { runFifoEngine } = await import('./engine');
+      // La compra pagada en USDT falla por su precio (como antes); las compras en EUR no.
+      expect((await runFifoEngine()).errors.every(e => e.includes('BUY ETH'))).toBe(true);
+      const { rows } = await db.query(`SELECT count(*)::int AS lotes, count(*) FILTER (WHERE usd_per_eur IS NULL)::int AS sin_tipo FROM fifo_lots WHERE asset = 'BTC'`);
+      expect(rows[0].lotes).toBeGreaterThan(0);
+      expect(rows[0].sin_tipo).toBe(rows[0].lotes);
+    } finally {
+      getHistoricalPriceEur.mockImplementation((asset: string) => Promise.resolve(asset === 'USDT' ? 0.8 : 100));
+    }
   });
 });
-

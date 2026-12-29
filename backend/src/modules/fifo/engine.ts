@@ -1,7 +1,7 @@
-import { PoolClient } from 'pg';
+import { PoolClient, QueryResult } from 'pg';
 import { db } from '../../db/client';
 import { Transaction, FifoRunResult, FifoShortfall, COMISION_RED_KEY, DEFICIT_COSTE_CERO_KEY, FIFO_DUST_EPSILON, type OpcionesMotor } from './constants';
-import { getOpenLots } from './lotPrimitives';
+import { type Motor } from './lotPrimitives';
 import { reorderTransactions } from './ordering';
 import { fifoOrderBy } from './orderSql';
 import { cargarDepositosEmparejados, type Emparejamiento } from './depositosEmparejados';
@@ -10,7 +10,9 @@ import { guardarPreciosRendimiento } from './precioRendimiento';
 import { getAppTimezone } from '../time/appTimezone';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
-import { leerMarca, quitarMarca } from './recalculoPendiente';
+import { leerMarca, marcarRecalculoPendiente, quitarMarca } from './recalculoPendiente';
+import { LibroLotes } from './libroLotes';
+import { TablaPrecios, completarPrecios, fuenteDeTabla, precargarPrecios, type Faltante } from './preciosMotor';
 
 export type { FifoRunResult } from './constants';
 export { FIFO_DUST_EPSILON } from './constants';
@@ -21,55 +23,109 @@ export { getOpenLots } from './lotPrimitives';
 // transacción — no requiere unlock manual ni riesgo de dejarlo colgado.
 const FIFO_ENGINE_LOCK_KEY = `'cryptotracker:fifo_engine'`;
 
+/** Intentos de una ejecución a la que le faltaron precios (#737); en el último se valoran sin ellos. */
+const MAX_INTENTOS = 3;
+
 /**
  * @param onProgress opcional (#324): operaciones procesadas sobre el total, para
  *   mostrar el avance en la importación. No altera el cálculo.
  */
 export async function runFifoEngine(onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
-  return db.transaction(client => ejecutarMotor(client, onProgress));
+  const result = await conPrecios((precios, ultimo) => db.transaction(client => ejecutarMotor(client, onProgress, { precios, ultimo })));
+  repetirSiFaltanPrecios(result);
+  return result;
+}
+
+// Quién repite un recálculo que acabó con precios sin precargar (#737): la cola
+// de recalculo.ts se registra al cargarse (importarla aquí sería circular).
+let repetir: ((contexto: string) => void) | null = null;
+
+/** Lo usa recalculo.ts para que un recálculo con precios pendientes se repita por la cola. */
+export function registrarRepeticion(fn: (contexto: string) => void): void {
+  repetir = fn;
 }
 
 /**
- * El cálculo completo sobre un cliente ya dentro de una transacción SQL. Lo usa
- * `runFifoEngine` (que confirma) y la simulación de «Nueva operación» (#551),
- * que lo ejecuta y deshace para dar el efecto fiscal exacto sin guardar nada.
+ * Tras confirmar un recálculo al que, en el último intento, le faltaron precios
+ * (#737): la marca de pendiente sigue puesta y se programa otro.
  */
-export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
-  // Errores de la propia transacción (#703): cualquiera la deja abortada.
-  const deLaTransaccion = new WeakSet<object>();
-  const client = marcarErrores(clienteTx, deLaTransaccion);
-  const result: FifoRunResult = {
-    lotsCreated: 0,
-    lotsConsumed: 0,
-    totalGainEur: 0,
-    totalLossEur: 0,
-    totalNoComputableEur: 0,
-    errors: [],
-    warnings: [],
-    pendingWithdrawals: 0,
-    shortfalls: [],
-    comisionesMayores: [],
-    operacionesSinPrecio: [],
-  };
+export function repetirSiFaltanPrecios(result: Pick<FifoRunResult, 'preciosPendientes'> | null | undefined): void {
+  if (result?.preciosPendientes) repetir?.('precios pendientes');
+}
 
-  // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
-  // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
-  // entrelazar sus DELETE/INSERT sobre las mismas filas.
-  await bloquearMotor(client);
+/** Aviso del motor (`result.warnings`) cuando faltan precios en el último intento. */
+export function avisoPreciosPendientes(n: number): string {
+  return `Precios pendientes: ${n} valoraciones no tenían el precio precargado y se valoraron sin él; el FIFO se vuelve a calcular`;
+}
 
-  const opciones = await cargarOpciones(client);
-  result.deficitCosteCero = opciones.deficitCosteCero;
+/**
+ * Cambio que se hará en la transacción, aplicado de antemano a las operaciones
+ * de la precarga (#737): así los precios de una operación nueva o editada se
+ * piden antes del primer intento y no hay que repetir el motor entero.
+ */
+export type AjustePrecarga = (transactions: Transaction[]) => void;
 
-  await client.query('DELETE FROM fifo_shortfalls');
-  await client.query('DELETE FROM fifo_sin_precio');
-  await client.query('DELETE FROM fifo_lot_consumptions');
-  await client.query('DELETE FROM fifo_lots');
-  // La marca de pendiente (#712) se lee antes que las operaciones y se quita al
-  // final solo si nadie la ha vuelto a poner (#713): sin bloquear su fila
-  // durante el recálculo, que haría esperar a las escrituras.
-  const marca = await leerMarca(client);
+/**
+ * Durante la transacción del motor faltó algún precio (#737): los datos
+ * cambiaron desde la precarga. Se deshace y se repite tras obtenerlos.
+ */
+export class PreciosIncompletos extends Error {
+  constructor(readonly faltan: Faltante[]) {
+    super(`Faltan ${faltan.length} precios en la tabla del recálculo`);
+    this.name = 'PreciosIncompletos';
+  }
+}
 
-  const txRes = await client.query(
+/**
+ * Ejecuta `enTransaccion` con los precios del motor ya obtenidos (#737). La
+ * precarga va antes de abrir la transacción: así, durante ella, el motor no
+ * hace peticiones de red ni usa otras conexiones del pool. Si aun así faltó
+ * alguno (una operación nueva o editada entre medias), se obtiene fuera y se
+ * repite; en el último intento los que falten se valoran sin precio.
+ */
+export async function conPrecios<T>(
+  enTransaccion: (precios: TablaPrecios, ultimo: boolean) => Promise<T>, ajuste?: AjustePrecarga,
+): Promise<T> {
+  const tabla = new TablaPrecios();
+  await precargarMotor(tabla, ajuste);
+  for (let intento = 1; ; intento++) {
+    try {
+      return await enTransaccion(tabla, intento === MAX_INTENTOS);
+    } catch (e) {
+      if (!(e instanceof PreciosIncompletos) || intento === MAX_INTENTOS) throw e;
+      await completarPrecios(tabla, e.faltan);
+    }
+  }
+}
+
+/**
+ * Precarga (#737): ejecuta el motor en seco, en memoria y fuera de cualquier
+ * transacción, sobre los datos actuales, y guarda en `tabla` los precios que
+ * pide (de la caché de la BD, leída de una vez, o del proveedor).
+ */
+export async function precargarMotor(tabla: TablaPrecios, ajuste?: AjustePrecarga): Promise<void> {
+  const datos = await cargarDatos(db, ajuste);
+  await precargarPrecios(tabla, datos.transactions, precios =>
+    calcular(datos, { libro: new LibroLotes(), precios }, new WeakSet()));
+}
+
+/** Pool, `db` o el cliente de una transacción. */
+interface Consultable {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  query(text: string, params?: unknown[]): Promise<QueryResult<any>>;
+}
+
+/** Lo que el motor lee de la BD antes de calcular. */
+interface DatosMotor {
+  transactions: Transaction[];
+  emparejados: Map<string, Emparejamiento>;
+  opciones: OpcionesMotor;
+}
+
+/** Operaciones (ya reordenadas), sus comisiones enlazadas, los traspasos emparejados y los ajustes. */
+async function cargarDatos(q: Consultable, ajuste?: AjustePrecarga): Promise<DatosMotor> {
+  const opciones = await cargarOpciones(q);
+  const txRes = await q.query(
     `SELECT id, operation_type, timestamp, asset, amount, amount_net,
           cost_asset, cost_amount, price_per_unit,
           fee_asset, fee_amount, included_fee_asset, included_fee_amount,
@@ -99,7 +155,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   }));
 
   // Comisiones enlazadas a su orden (#543): gasto de la compra o venta.
-  const enlazadas = await client.query(
+  const enlazadas = await q.query(
     `SELECT linked_tx_id, COALESCE(fee_asset, asset) AS asset, COALESCE(fee_amount, amount) AS amount
      FROM transactions
      WHERE operation_type = 'FEE_EXCHANGE' AND linked_tx_id IS NOT NULL`
@@ -116,13 +172,112 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   // Depósitos que son la llegada de un traspaso ya movido por su salida (#681):
   // no abren lote, o las unidades contarían dos veces. Se tratan al procesar su
   // salida, que es la que mueve los lotes.
-  const emparejados = await cargarDepositosEmparejados(client);
-  const txPorId = new Map(transactions.map(t => [t.id, t]));
-  const llegadaDe = new Map([...emparejados.values()].map(e => [e.salidaId, e]));
+  const emparejados = await cargarDepositosEmparejados(q);
+  ajuste?.(transactions);
 
   // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
   // (ver ordering.ts) con los timestamps ya corregidos.
   reorderTransactions(transactions);
+  return { transactions, emparejados, opciones };
+}
+
+export interface OpcionesEjecucion {
+  /** Precios precargados (#737). Sin tabla, todos faltan. */
+  precios?: TablaPrecios;
+  /** Último intento: lo que falte se valora sin precio en vez de pedir repetir. */
+  ultimo?: boolean;
+  /**
+   * El llamador ya tiene el bloqueo del motor en esta transacción: lo tomó antes
+   * de escribir en transactions (migración 044), así que no se vuelve a pedir.
+   */
+  bloqueado?: boolean;
+}
+
+/**
+ * El cálculo completo sobre un cliente ya dentro de una transacción SQL. Lo usa
+ * `runFifoEngine` (que confirma) y la simulación de «Nueva operación» (#551),
+ * que lo ejecuta y deshace para dar el efecto fiscal exacto sin guardar nada.
+ * Los precios salen solo de `ejecucion.precios` y los lotes viven en memoria
+ * hasta el final (#737): las consultas de una ejecución no dependen del número
+ * de operaciones ni de lotes. Si falta algún precio y no es el último intento,
+ * lanza `PreciosIncompletos` antes de escribir nada.
+ */
+export async function ejecutarMotor(
+  clienteTx: PoolClient, onProgress?: (done: number, total: number) => void, ejecucion: OpcionesEjecucion = {},
+): Promise<FifoRunResult> {
+  // Errores de la propia transacción (#703): cualquiera la deja abortada.
+  const deLaTransaccion = new WeakSet<object>();
+  const client = marcarErrores(clienteTx, deLaTransaccion);
+
+  // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
+  // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
+  // entrelazar sus DELETE/INSERT sobre las mismas filas.
+  if (!ejecucion.bloqueado) await bloquearMotor(client);
+
+  // La marca de pendiente (#712) se lee antes que las operaciones y se quita al
+  // final solo si nadie la ha vuelto a poner (#713): sin bloquear su fila
+  // durante el recálculo, que haría esperar a las escrituras.
+  const marca = await leerMarca(client);
+  const datos = await cargarDatos(client);
+
+  const faltan: Faltante[] = [];
+  const libro = new LibroLotes();
+  const result = await calcular(datos, { libro, precios: fuenteDeTabla(ejecucion.precios ?? new TablaPrecios(), faltan) }, deLaTransaccion, onProgress);
+  if (faltan.length > 0) {
+    if (!ejecucion.ultimo) throw new PreciosIncompletos(faltan);
+    // Último intento: no se valora sin precio en silencio. Queda en los avisos,
+    // la marca de pendiente sigue puesta y quien confirma programa otro recálculo.
+    console.warn(`[FIFO] ${faltan.length} precios no precargados se valoran sin precio en este recálculo`);
+    result.preciosPendientes = faltan.length;
+    result.warnings.push(avisoPreciosPendientes(faltan.length));
+  }
+
+  await client.query('DELETE FROM fifo_shortfalls');
+  await client.query('DELETE FROM fifo_sin_precio');
+  await client.query('DELETE FROM fifo_lot_consumptions');
+  await client.query('DELETE FROM fifo_lots');
+  // Lotes y consumos de toda la ejecución, de una vez (#737).
+  await libro.volcar(client);
+  // Déficits de esta ejecución (#380), en la misma transacción que los lotes.
+  await saveShortfalls(result.shortfalls, client);
+  // Operaciones valoradas sin precio (#706), para el aviso de Fiscal y del PDF,
+  // con el día en la zona de la app, como Fiscal.
+  if (result.operacionesSinPrecio.length > 0) cerrarSinPrecio(result, await getAppTimezone(client));
+  await guardarSinPrecio(result.operacionesSinPrecio, client);
+  // Precio de mercado de los rendimientos que llegaron sin él (#707).
+  await guardarPreciosRendimiento(result, client);
+  if (result.preciosPendientes) await marcarRecalculoPendiente(client);
+  else await quitarMarca(client, marca);
+
+  return result;
+}
+
+/**
+ * El recorrido del motor sobre las operaciones, en memoria: los lotes en
+ * `m.libro` y los precios de `m.precios`. Sin BD ni red, así que la precarga
+ * lo ejecuta en seco para saber qué precios hacen falta.
+ */
+async function calcular(
+  datos: DatosMotor, m: Motor, deLaTransaccion: WeakSet<object>, onProgress?: (done: number, total: number) => void,
+): Promise<FifoRunResult> {
+  const { transactions, emparejados, opciones } = datos;
+  const result: FifoRunResult = {
+    lotsCreated: 0,
+    lotsConsumed: 0,
+    totalGainEur: 0,
+    totalLossEur: 0,
+    totalNoComputableEur: 0,
+    errors: [],
+    warnings: [],
+    pendingWithdrawals: 0,
+    shortfalls: [],
+    comisionesMayores: [],
+    operacionesSinPrecio: [],
+    deficitCosteCero: opciones.deficitCosteCero,
+  };
+
+  const txPorId = new Map(transactions.map(t => [t.id, t]));
+  const llegadaDe = new Map([...emparejados.values()].map(e => [e.salidaId, e]));
 
   // Deuda de margen pendiente por activo+wallet: se actualiza a medida que el engine
   // procesa MARGIN_BORROW y MARGIN_REPAY. Permite distinguir principal (NONE) de
@@ -133,7 +288,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
   const processBorrow = async (tx: Transaction) => {
     const key = `${tx.asset}|${tx.wallet_id}`;
     marginDebt.set(key, (marginDebt.get(key) ?? 0) + tx.amount);
-    await processTransaction(tx, result, marginDebt, client, opciones);
+    await processTransaction(tx, result, marginDebt, m, opciones);
   };
 
   const processedIds = new Set<string>();
@@ -154,8 +309,7 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
         (tx.operation_type === 'BUY' || tx.operation_type === 'BUY_FIAT' || tx.operation_type === 'BUY_CRYPTO') &&
         tx.cost_asset && tx.cost_asset !== 'EUR' && tx.cost_amount
       ) {
-        const openLots = await getOpenLots(tx.cost_asset, tx.wallet_id, client);
-        const available = openLots.reduce((sum, l) => sum + l.quantityRemaining, 0);
+        const available = m.libro.abiertosDe(tx.cost_asset, tx.wallet_id).reduce((sum, l) => sum + l.quantityRemaining, 0);
         if (available < tx.cost_amount) {
           const deadline = tx.timestamp.getTime() + 60_000;
           for (let j = i + 1; j < transactions.length; j++) {
@@ -178,9 +332,9 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
       if (tx.operation_type === 'MARGIN_BORROW') {
         await processBorrow(tx);
       } else if (llegada) {
-        await processTransferEmparejado(tx, llegada, txPorId.get(llegada.depositoId), result, client, opciones);
+        await processTransferEmparejado(tx, llegada, txPorId.get(llegada.depositoId), result, m, opciones);
       } else {
-        await processTransaction(tx, result, marginDebt, client, opciones);
+        await processTransaction(tx, result, marginDebt, m, opciones);
       }
       processedIds.add(tx.id);
     } catch (e) {
@@ -198,17 +352,6 @@ export async function ejecutarMotor(clienteTx: PoolClient, onProgress?: (done: n
     }
   }
   onProgress?.(transactions.length, transactions.length);
-
-  // Déficits de esta ejecución (#380), en la misma transacción que los lotes.
-  await saveShortfalls(result.shortfalls, client);
-  // Operaciones valoradas sin precio (#706), para el aviso de Fiscal y del PDF,
-  // con el día en la zona de la app, como Fiscal.
-  if (result.operacionesSinPrecio.length > 0) cerrarSinPrecio(result, await getAppTimezone(client));
-  await guardarSinPrecio(result.operacionesSinPrecio, client);
-  // Precio de mercado de los rendimientos que llegaron sin él (#707).
-  await guardarPreciosRendimiento(result, client);
-  await quitarMarca(client, marca);
-
   return result;
 }
 
@@ -268,23 +411,32 @@ export class RecalculoFallido extends Error {
  * Aplica `cambio` y recalcula el FIFO en la misma transacción (#703): si el
  * recálculo falla, el cambio tampoco se guarda y los lotes quedan como estaban.
  * Para los borrados, que quitan lotes y consumos antes de recalcular. Con
- * `recalcular` en false se confirma el cambio sin tocar el FIFO.
+ * `recalcular` en false se confirma el cambio sin tocar el FIFO. El cambio
+ * puede ejecutarse más de una vez (#737), siempre en una transacción nueva;
+ * `ajuste` aplica el cambio a las operaciones de la precarga para que sus
+ * precios se pidan antes del primer intento.
  */
 export async function conRecalculo<T>(
   cambio: (client: PoolClient) => Promise<T>,
   recalcular: (valor: T, client: PoolClient) => Promise<boolean> = async () => true,
+  ajuste?: AjustePrecarga,
 ): Promise<{ valor: T; fifo: FifoRunResult | null }> {
-  return db.transaction(async client => {
+  // Precios precargados con los datos de antes del cambio (#737); si el cambio
+  // pide alguno más, se obtiene fuera y se repite todo, cambio incluido.
+  const r = await conPrecios((precios, ultimo) => db.transaction(async client => {
     // Antes del cambio: así no se cruza con un recálculo en curso que borra los mismos lotes.
     await bloquearMotor(client);
     const valor = await cambio(client);
     if (!(await recalcular(valor, client))) return { valor, fifo: null };
     try {
-      return { valor, fifo: await ejecutarMotor(client) };
+      return { valor, fifo: await ejecutarMotor(client, undefined, { precios, ultimo, bloqueado: true }) };
     } catch (e) {
+      if (e instanceof PreciosIncompletos) throw e;
       throw new RecalculoFallido(e);
     }
-  });
+  }), ajuste);
+  repetirSiFaltanPrecios(r.fifo);
+  return r;
 }
 
 /**
@@ -298,7 +450,7 @@ export async function conRecalculo<T>(
  */
 async function processTransferEmparejado(
   tx: Transaction, llegada: Emparejamiento, deposito: Transaction | undefined,
-  result: FifoRunResult, client: PoolClient, opciones: OpcionesMotor,
+  result: FifoRunResult, m: Motor, opciones: OpcionesMotor,
 ): Promise<void> {
   const implicita = llegada.comisionImplicita;
   let salida = tx;
@@ -309,12 +461,12 @@ async function processTransferEmparejado(
     } else {
       // Comisión registrada en otro activo: la implícita se transmite aparte.
       salida = { ...tx, amount: tx.amount - implicita };
-      await processFee({ ...tx, fee_asset: tx.asset, fee_amount: implicita }, result, client);
+      await processFee({ ...tx, fee_asset: tx.asset, fee_amount: implicita }, result, m);
     }
   }
-  const sinMover = await processTransfer(salida, result, client, opciones);
+  const sinMover = await processTransfer(salida, result, m, opciones);
   if (deposito && sinMover > FIFO_DUST_EPSILON) {
-    await processIncome({ ...deposito, amount_net: Math.min(sinMover, deposito.amount_net) }, result, client);
+    await processIncome({ ...deposito, amount_net: Math.min(sinMover, deposito.amount_net) }, result, m);
   }
 }
 
@@ -337,7 +489,7 @@ async function saveShortfalls(shortfalls: readonly FifoShortfall[], client: Pool
 }
 
 /** Ajustes que cambian el cálculo, leídos en la misma transacción que el recálculo. */
-async function cargarOpciones(client: PoolClient): Promise<OpcionesMotor> {
+async function cargarOpciones(client: Consultable): Promise<OpcionesMotor> {
   const criterio = await client.query(`SELECT value FROM app_config WHERE key = $1`, [COMISION_RED_KEY]);
   const prudente = await client.query(`SELECT value FROM app_config WHERE key = $1`, [DEFICIT_COSTE_CERO_KEY]);
   const externa = await client.query(`SELECT id FROM wallets WHERE name = 'Wallets externas' LIMIT 1`);
@@ -350,18 +502,18 @@ async function cargarOpciones(client: PoolClient): Promise<OpcionesMotor> {
   };
 }
 
-async function processTransaction(tx: Transaction, result: FifoRunResult, marginDebt: Map<string, number>, client: PoolClient, opciones: OpcionesMotor): Promise<void> {
+async function processTransaction(tx: Transaction, result: FifoRunResult, marginDebt: Map<string, number>, m: Motor, opciones: OpcionesMotor): Promise<void> {
   switch (tx.operation_type) {
     case 'BUY':
     case 'BUY_FIAT':
     case 'BUY_CRYPTO':
-      await processBuy(tx, result, client);
+      await processBuy(tx, result, m);
       break;
     case 'MARGIN_BORROW':
-      await processIncome(tx, result, client);
+      await processIncome(tx, result, m);
       break;
     case 'MARGIN_REPAY':
-      await processMarginRepay(tx, result, marginDebt, client);
+      await processMarginRepay(tx, result, marginDebt, m);
       break;
     case 'STAKING_REWARD':
     case 'MINING_REWARD':
@@ -369,23 +521,23 @@ async function processTransaction(tx: Transaction, result: FifoRunResult, margin
     case 'LENDING_INTEREST_LOCKED':
     case 'CASHBACK':
     case 'AIRDROP':
-      await processIncome(tx, result, client);
+      await processIncome(tx, result, m);
       break;
     case 'FORK':
-      await processFork(tx, result, client);
+      await processFork(tx, result, m);
       break;
     case 'SELL':
     case 'SELL_FIAT':
     case 'SELL_CRYPTO':
     case 'GIFT_SENT':
-      await processSell(tx, result, client);
+      await processSell(tx, result, m);
       break;
     case 'LOST':
-      await processLost(tx, result, client);
+      await processLost(tx, result, m);
       break;
     case 'TRANSFER_INTERNAL':
     case 'WITHDRAW':
-      await processTransfer(tx, result, client, opciones);
+      await processTransfer(tx, result, m, opciones);
       break;
     case 'STAKING_LOCK':
     case 'STAKING_UNLOCK':
@@ -395,12 +547,12 @@ async function processTransaction(tx: Transaction, result: FifoRunResult, margin
     case 'FEE':
     case 'FEE_NETWORK':
     case 'FEE_EXCHANGE':
-      await processFee(tx, result, client);
+      await processFee(tx, result, m);
       break;
     case 'DEPOSIT_CRYPTO':
       // Abre lote al precio de mercado en la fecha del depósito.
       // No es un evento fiscal de income — el coste de adquisición viene de la wallet origen.
-      await processIncome(tx, result, client);
+      await processIncome(tx, result, m);
       break;
     case 'DEPOSIT_FIAT':
     case 'WITHDRAW_FIAT':   // Retiro a banco — no hay lote que mover

@@ -6,7 +6,8 @@ import type { ResumenImportacion } from './resumenImportacion';
 import { destinosDeRetiros } from './retiradas/destinosDb';
 import { conComision } from './retiradas/comision';
 import { clavesDeLlegadas, type Nueva } from './llegadasEmparejadas';
-import { runFifoEngine, FifoRunResult } from '../fifo/engine';
+import type { FifoRunResult } from '../fifo/engine';
+import { recalcular } from '../fifo/recalculo';
 import { loadAssetMetadata, getHistoricalPriceEur } from '../prices/binance';
 import { setCoinGeckoStatusCallback, prefetchHistoricalPrices as prefetchCoinGeckoHistoricalPrices } from '../prices/coingecko';
 
@@ -329,7 +330,7 @@ export async function runFifoPhase(emit: ProgressEmitter): Promise<FifoRunResult
   emit('fifo', 'Ejecutando motor FIFO...');
   let fifoResult: FifoRunResult;
   try {
-    fifoResult = await runFifoEngine((done, total) => emit('fifo', 'Calculando FIFO', done, total, { soloProgreso: true }));
+    fifoResult = await recalcular((done, total) => emit('fifo', 'Calculando FIFO', done, total, { soloProgreso: true }));
   } catch (err) {
     // El recálculo se deshizo entero (#703): se avisa sin el detalle interno de la BD.
     console.error('[ERROR] FIFO tras importar:', err instanceof Error ? err.stack ?? err.message : err);
