@@ -1,32 +1,45 @@
 import { PoolClient } from 'pg';
 import { type EfectoDeficit, FifoLot, FifoRunResult, FIFO_DUST_EPSILON, FIFO_SHORTFALL_EPSILON } from './constants';
-import { getHistoricalPriceEur } from '../prices/binance';
 import { avisoMotor, EXCESO_COMISION_AVISO_EUR } from './comisionMayor';
+import type { LibroLotes } from './libroLotes';
+import type { FuentePrecios } from './preciosMotor';
 
-// Fechas cuyo tipo no se pudo obtener, para no repetir la petición en cada lote.
-const FAILED_RATE_TTL_MS = 10 * 60_000;
-const failedRateDays = new Map<string, number>(); // YYYY-MM-DD → expira (epoch ms)
+/**
+ * Estado de un recálculo (#737): los lotes en memoria y los precios ya
+ * obtenidos. Los handlers no consultan la BD ni la red: todo pasa por aquí.
+ */
+export interface Motor {
+  libro: LibroLotes;
+  precios: FuentePrecios;
+}
+
+// Fechas cuyo tipo no se pudo obtener ya avisadas, para no repetir el aviso en cada lote.
+const AVISO_TTL_MS = 10 * 60_000;
+const avisados = new Map<string, number>(); // YYYY-MM-DD → expira (epoch ms)
 
 /**
  * Tipo USD por EUR de una fecha, con USDT como referencia del dólar (#174):
  * 1 / (precio de 1 USDT en EUR). Es el mismo precio diario con el que el motor
  * valora en EUR una compra pagada en USDT, así que su coste en USD sale exacto.
+ * Se pide por día (#737): todos los lotes de un mismo día comparten la entrada
+ * de la tabla de precios.
  *
  * Nunca lanza: el coste en USD es un dato secundario y un fallo al obtenerlo
  * (sin conexión, Binance caído o bloqueado) no debe impedir el recálculo FIFO.
  * En ese caso devuelve null y el lote queda sin coste en USD.
  */
-export async function usdPerEurAt(timestamp: Date): Promise<number | null> {
+export async function usdPerEurAt(timestamp: Date, precios: FuentePrecios): Promise<number | null> {
   const day = timestamp.toISOString().slice(0, 10);
-  const failedUntil = failedRateDays.get(day);
-  if (failedUntil !== undefined && failedUntil > Date.now()) return null;
   try {
-    const usdtEur = await getHistoricalPriceEur('USDT', timestamp);
+    const usdtEur = await precios.diario('USDT', new Date(`${day}T00:00:00.000Z`));
     if (usdtEur !== null && usdtEur > 0) return 1 / usdtEur;
   } catch (e) {
-    console.warn(`[FIFO] Sin tipo EUR/USD para ${day}; el lote queda sin coste en USD:`, (e as Error).message);
+    const hasta = avisados.get(day);
+    if (hasta === undefined || hasta < Date.now()) {
+      avisados.set(day, Date.now() + AVISO_TTL_MS);
+      console.warn(`[FIFO] Sin tipo EUR/USD para ${day}; el lote queda sin coste en USD:`, (e as Error).message);
+    }
   }
-  failedRateDays.set(day, Date.now() + FAILED_RATE_TTL_MS);
   return null;
 }
 
@@ -39,17 +52,10 @@ export async function openLot(
   txId: string,
   timestamp: Date,
   walletId: string,
-  client: PoolClient
+  m: Motor,
 ): Promise<void> {
-  const usdPerEur = await usdPerEurAt(timestamp);
-  await client.query(
-    `INSERT INTO fifo_lots (
-      asset, quantity_original, quantity_remaining,
-      cost_basis_eur, price_per_unit_eur, fee_eur,
-      open_transaction_id, opened_at, wallet_id, usd_per_eur
-    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-    [asset, quantity, quantity, costBasisEur, pricePerUnitEur, feeEur, txId, timestamp, walletId, usdPerEur]
-  );
+  const usdPerEur = await usdPerEurAt(timestamp, m.precios);
+  m.libro.abrir({ asset, quantity, costBasisEur, pricePerUnitEur, feeEur, txId, openedAt: timestamp, walletId, usdPerEur });
 }
 
 /**
@@ -96,21 +102,22 @@ export async function consumeLots(
   totalProceedsEur: number,
   timestamp: Date,
   result: FifoRunResult,
-  client: PoolClient,
+  m: Motor,
   sinComputo: SinComputo = 'nada',
 ): Promise<void> {
-  const inWallet = (await getOpenLots(asset, walletId, client)).reduce((sum, l) => sum + l.quantityRemaining, 0);
+  const { libro } = m;
+  const inWallet = libro.abiertosDe(asset, walletId).reduce((sum, l) => sum + l.quantityRemaining, 0);
 
   if (inWallet <= 0) {
     result.errors.push(`Sin lotes abiertos para ${asset} en wallet ${walletId} (tx ${txId})`);
     if (quantityToConsume > FIFO_SHORTFALL_EPSILON) {
-      const efecto = await computarDeficit(client, { txId, asset, walletId, missing: quantityToConsume, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
+      const efecto = computarDeficit(libro, { txId, asset, walletId, missing: quantityToConsume, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
       result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing: quantityToConsume, efecto });
     }
     return;
   }
 
-  const lots = await getOpenLots(asset, null, client);
+  const lots = libro.abiertosDe(asset, null);
   let remaining = Math.min(quantityToConsume, inWallet);
   // Comisión mayor que lo cobrado (#704): lo obtenido sale negativo. La
   // transmisión se acota a 0 y el exceso cuenta como gasto de esta misma
@@ -136,21 +143,11 @@ export async function consumeLots(
     const proceedsConsumed = consumed * proceedsPerUnit;
     const gainLoss = proceedsConsumed - costConsumed - consumed * excesoPerUnit;
 
-    await client.query(
-      `INSERT INTO fifo_lot_consumptions (
-        lot_id, consuming_transaction_id,
-        quantity_consumed, cost_basis_consumed_eur,
-        proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7::fiscal_event_type, $8)`,
-      [
-        lot.id, txId, consumed, costConsumed,
-        proceedsConsumed, gainLoss,
-        tipoFiscal(gainLoss, sinComputo),
-        timestamp,
-      ]
-    );
-
-    await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - costConsumed);
+    libro.consumir({
+      lotId: lot.id, asset, txId, cantidad: consumed, costeEur: costConsumed,
+      obtenidoEur: proceedsConsumed, resultadoEur: gainLoss, tipo: tipoFiscal(gainLoss, sinComputo), consumidoEn: timestamp,
+    });
+    libro.actualizar(lot, lot.quantityRemaining - consumed, lot.costBasisEur - costConsumed);
 
     if (gainLoss >= 0) result.totalGainEur += gainLoss;
     else if (sinComputo !== 'nada') result.totalNoComputableEur += gainLoss;
@@ -172,7 +169,7 @@ export async function consumeLots(
       `Lotes insuficientes para ${asset} en wallet ${walletId} (tx ${txId}): ` +
       `faltan ${missing.toFixed(6)} de ${quantityToConsume.toFixed(6)} solicitados`
     );
-    const efecto = await computarDeficit(client, { txId, asset, walletId, missing, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
+    const efecto = computarDeficit(libro, { txId, asset, walletId, missing, requested: quantityToConsume, totalProceedsEur, timestamp, sinComputo }, result);
     result.shortfalls.push({ txId, asset, walletId, requested: quantityToConsume, missing, efecto });
   }
 
@@ -180,7 +177,7 @@ export async function consumeLots(
   // devolver a las otras lo que se tomó de ellas.
   let unmoved = 0;
   for (const [toWalletId, quantity] of relocations) {
-    unmoved += await moveLots(client, { txId, asset, fromWalletId: walletId, toWalletId, quantity, timestamp });
+    unmoved += moveLots(libro, { txId, asset, fromWalletId: walletId, toWalletId, quantity, timestamp });
   }
   if (unmoved > FIFO_SHORTFALL_EPSILON) {
     result.errors.push(`Reubicación incompleta de ${asset} desde wallet ${walletId} (tx ${txId}): faltan ${unmoved.toFixed(6)}`);
@@ -200,26 +197,15 @@ interface Deficit {
  * cobrado, tampoco una pérdida que no se puede justificar; en ese caso no falta
  * ninguna ganancia y no tiene efecto fiscal.
  */
-async function computarDeficit(client: PoolClient, d: Deficit, result: FifoRunResult): Promise<EfectoDeficit> {
+function computarDeficit(libro: LibroLotes, d: Deficit, result: FifoRunResult): EfectoDeficit {
   if (d.sinComputo === 'todo' || d.totalProceedsEur < 0) return 'ninguno';
   if (!result.deficitCosteCero || d.totalProceedsEur === 0) return 'sin_computar';
   const proceeds = d.totalProceedsEur * (d.missing / d.requested);
-  const lote = await client.query(
-    `INSERT INTO fifo_lots (
-      asset, quantity_original, quantity_remaining,
-      cost_basis_eur, price_per_unit_eur, fee_eur,
-      open_transaction_id, opened_at, wallet_id, is_closed, closed_at, por_deficit
-    ) VALUES ($1, $2, 0, 0, 0, 0, $3, $4, $5, TRUE, NOW(), TRUE) RETURNING id`,
-    [d.asset, d.missing, d.txId, d.timestamp, d.walletId],
-  );
-  await client.query(
-    `INSERT INTO fifo_lot_consumptions (
-      lot_id, consuming_transaction_id,
-      quantity_consumed, cost_basis_consumed_eur,
-      proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
-    ) VALUES ($1, $2, $3, 0, $4, $6, 'GAIN', $5)`,
-    [lote.rows[0].id, d.txId, d.missing, proceeds, d.timestamp, proceeds],
-  );
+  const lote = libro.abrirDeficit(d.asset, d.missing, d.txId, d.timestamp, d.walletId);
+  libro.consumir({
+    lotId: lote.id, asset: d.asset, txId: d.txId, cantidad: d.missing, costeEur: 0,
+    obtenidoEur: proceeds, resultadoEur: proceeds, tipo: 'GAIN', consumidoEn: d.timestamp,
+  });
   result.totalGainEur += proceeds;
   result.lotsConsumed++;
   return 'coste_cero';
@@ -236,12 +222,12 @@ async function computarDeficit(client: PoolClient, d: Deficit, result: FifoRunRe
  * gastos se reparten sobre su cantidad original. Devuelve la cantidad que no se
  * pudo trasladar.
  */
-export async function moveLots(
-  client: PoolClient,
+export function moveLots(
+  libro: LibroLotes,
   move: { txId: string; asset: string; fromWalletId: string; toWalletId: string; quantity: number; timestamp: Date; extraCostEur?: number },
-): Promise<number> {
+): number {
   let quantityToMove = move.quantity;
-  const lots = await getOpenLots(move.asset, move.fromWalletId, client);
+  const lots = libro.abiertosDe(move.asset, move.fromWalletId);
   // Lo que de verdad se mueve: el reparto del coste extra va sobre eso.
   const movable = Math.min(move.quantity, lots.reduce((s, l) => s + l.quantityRemaining, 0));
   const extra = move.extraCostEur ?? 0;
@@ -253,32 +239,24 @@ export async function moveLots(
     const proportion = consumed / lot.quantityRemaining;
     const costMoved = lot.costBasisEur * proportion;
 
-    await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - costMoved);
+    libro.actualizar(lot, lot.quantityRemaining - consumed, lot.costBasisEur - costMoved);
 
     // Registrar como consumo NONE para reconstrucción histórica correcta
-    await client.query(
-      `INSERT INTO fifo_lot_consumptions (
-        lot_id, consuming_transaction_id,
-        quantity_consumed, cost_basis_consumed_eur,
-        proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
-      ) VALUES ($1, $2, $3, $4, $4, 0, 'NONE', $5)`,
-      [lot.id, move.txId, consumed, costMoved, move.timestamp]
-    );
+    libro.consumir({
+      lotId: lot.id, asset: move.asset, txId: move.txId, cantidad: consumed, costeEur: costMoved,
+      obtenidoEur: costMoved, resultadoEur: 0, tipo: 'NONE', consumidoEn: move.timestamp,
+    });
 
     const extraShare = extra > 0 && movable > 0 ? extra * (consumed / movable) : 0;
     // Parte de la comisión de compra que viaja con lo trasladado (#603), ya incluida en costMoved.
     const feeHeredada = lot.quantityOriginal > 0 ? lot.feeEur * consumed / lot.quantityOriginal : 0;
-    await client.query(
-      `INSERT INTO fifo_lots (
-        asset, quantity_original, quantity_remaining,
-        cost_basis_eur, price_per_unit_eur, fee_eur,
-        open_transaction_id, opened_at, wallet_id, usd_per_eur, origin_lot_id
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [move.asset, consumed, consumed, costMoved + extraShare,
-        extraShare > 0 ? (costMoved + extraShare) / consumed : lot.pricePerUnitEur, feeHeredada + extraShare,
-        // Lote de origen (#544): permite seguir las unidades a través de wallets.
-        move.txId, lot.openedAt, move.toWalletId, lot.usdPerEur, lot.id]
-    );
+    libro.abrir({
+      asset: move.asset, quantity: consumed, costBasisEur: costMoved + extraShare,
+      pricePerUnitEur: extraShare > 0 ? (costMoved + extraShare) / consumed : lot.pricePerUnitEur,
+      feeEur: feeHeredada + extraShare, txId: move.txId, openedAt: lot.openedAt, walletId: move.toWalletId,
+      // Lote de origen (#544): permite seguir las unidades a través de wallets.
+      usdPerEur: lot.usdPerEur, originLotId: lot.id,
+    });
 
     quantityToMove -= consumed;
   }
@@ -286,35 +264,26 @@ export async function moveLots(
 }
 
 /**
- * Lotes abiertos de un activo por fecha de adquisición original y, a igualdad,
- * por orden de creación. Con `walletId` null, los de todas las wallets (FIFO
- * global, #476); con una wallet, solo los suyos (traslados y margen).
- */
-/**
  * Retira `quantity` de los lotes más antiguos de una wallet sin efecto fiscal
  * (consumo NONE) y devuelve su coste: la comisión de red sumada al coste del
  * traslado (#532) o el principal de una devolución de margen (#847). `missing`
  * es lo que la wallet no tenía y `lots`, los lotes consumidos.
  */
-export async function consumeWithoutEffect(
-  client: PoolClient, txId: string, asset: string, walletId: string, quantity: number, timestamp: Date,
-): Promise<{ costEur: number; missing: number; lots: number }> {
+export function consumeWithoutEffect(
+  libro: LibroLotes, txId: string, asset: string, walletId: string, quantity: number, timestamp: Date,
+): { costEur: number; missing: number; lots: number } {
   let remaining = quantity;
   let costEur = 0;
   let lots = 0;
-  for (const lot of await getOpenLots(asset, walletId, client)) {
+  for (const lot of libro.abiertosDe(asset, walletId)) {
     if (remaining <= 0) break;
     const consumed = Math.min(lot.quantityRemaining, remaining);
     const cost = lot.costBasisEur * (consumed / lot.quantityRemaining);
-    await client.query(
-      `INSERT INTO fifo_lot_consumptions (
-        lot_id, consuming_transaction_id,
-        quantity_consumed, cost_basis_consumed_eur,
-        proceeds_eur, gain_loss_eur, fiscal_event_type, consumed_at
-      ) VALUES ($1, $2, $3, $4, $4, 0, 'NONE', $5)`,
-      [lot.id, txId, consumed, cost, timestamp]
-    );
-    await updateLot(client, lot.id, lot.quantityRemaining - consumed, lot.costBasisEur - cost);
+    libro.consumir({
+      lotId: lot.id, asset, txId, cantidad: consumed, costeEur: cost,
+      obtenidoEur: cost, resultadoEur: 0, tipo: 'NONE', consumidoEn: timestamp,
+    });
+    libro.actualizar(lot, lot.quantityRemaining - consumed, lot.costBasisEur - cost);
     costEur += cost;
     remaining -= consumed;
     lots++;
@@ -322,6 +291,12 @@ export async function consumeWithoutEffect(
   return { costEur, missing: Math.max(0, remaining), lots };
 }
 
+/**
+ * Lotes abiertos de un activo guardados en la BD, por fecha de adquisición
+ * original y, a igualdad, por orden de creación. Con `walletId` null, los de
+ * todas las wallets. El motor usa los suyos en memoria (`LibroLotes`); esto es
+ * para leer el resultado de un recálculo ya confirmado.
+ */
 export async function getOpenLots(asset: string, walletId: string | null, client: PoolClient): Promise<FifoLot[]> {
   const res = await client.query(
     `SELECT id, asset, quantity_original, quantity_remaining,
@@ -347,17 +322,4 @@ export async function getOpenLots(asset: string, walletId: string | null, client
     openTransactionId: r.open_transaction_id as string,
     usdPerEur: r.usd_per_eur === null ? null : parseFloat(r.usd_per_eur as string),
   }));
-}
-
-export async function updateLot(client: PoolClient, lotId: string, newRemaining: number, newCostBasis: number): Promise<void> {
-  const isClosed = newRemaining <= FIFO_DUST_EPSILON;
-  await client.query(
-    `UPDATE fifo_lots
-     SET quantity_remaining = $1,
-         cost_basis_eur = $2,
-         is_closed = $3,
-         closed_at = CASE WHEN $3 THEN NOW() ELSE NULL END
-     WHERE id = $4`,
-    [Math.max(0, newRemaining), Math.max(0, newCostBasis), isClosed, lotId]
-  );
 }

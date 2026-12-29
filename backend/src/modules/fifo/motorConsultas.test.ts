@@ -1,0 +1,133 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { PoolClient } from 'pg';
+import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
+
+// Consultas y conexiones del motor (#737): durante su transacción no pide
+// precios (ni a la red ni por otras conexiones del pool) y hace las mismas
+// consultas con 30 días de operaciones que con 600: ninguna por lote ni por
+// operación, salvo los guardados por bloques de 500 filas.
+const { precioDia, precioMomento } = vi.hoisted(() => ({
+  precioDia: vi.fn((asset: string) => Promise.resolve(asset === 'USDT' ? 0.9 : 100)),
+  precioMomento: vi.fn((asset: string) => Promise.resolve(asset === 'EUR' ? { precio: 1, fuente: '1m' } : { precio: 110, fuente: '1m' })),
+}));
+vi.mock('../prices/binance', () => ({ getHistoricalPriceEur: precioDia }));
+vi.mock('../prices/momento', () => ({ getPrecioMomentoEur: precioMomento }));
+
+let testDb: TestDatabase;
+let db: typeof import('../../db/client')['db'];
+let pool: typeof import('../../db/client')['pool'];
+let engine: typeof import('./engine');
+let spot: string;
+let staking: string;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  process.env.DATABASE_URL = testDb.connectionString;
+  ({ db, pool } = await import('../../db/client'));
+  engine = await import('./engine');
+  spot = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Spot'`)).rows[0].id;
+  staking = (await db.query(`SELECT id FROM wallets WHERE name = 'Binance Staking'`)).rows[0].id;
+}, 30000);
+
+afterAll(async () => {
+  await pool.end();
+  await testDb.teardown();
+});
+
+/** Recompensas diarias, compras, ventas con comisión, traspasos y permutas: `dias` días. */
+async function historial(dias: number): Promise<void> {
+  await db.query('DELETE FROM fifo_lot_consumptions');
+  await db.query('DELETE FROM fifo_lots');
+  await db.query('DELETE FROM transactions');
+  const filas: unknown[][] = [];
+  const inicio = Date.UTC(2024, 0, 1, 8);
+  for (let d = 0; d < dias; d++) {
+    const t = (h: number) => new Date(inicio + d * 86_400_000 + h * 3_600_000);
+    filas.push(['STAKING_REWARD', t(0), 'ETH', 0.01, null, null, null, null, staking, null]);
+    if (d % 3 === 0) filas.push(['BUY', t(2), 'BTC', 0.1, 'EUR', 100, 'BNB', 0.001, spot, null]);
+    if (d % 3 === 0) filas.push(['BUY', t(1), 'BNB', 1, 'EUR', 50, null, null, spot, null]);
+    if (d % 5 === 4) filas.push(['SELL', t(3), 'BTC', 0.05, 'EUR', 60, 'BTC', 0.0001, spot, null]);
+    if (d % 7 === 6) filas.push(['TRANSFER_INTERNAL', t(4), 'ETH', 0.02, null, null, 'ETH', 0.0001, staking, spot]);
+    if (d % 9 === 8) filas.push(['BUY_CRYPTO', t(5), 'ETH', 0.5, 'BTC', 0.02, null, null, spot, null]);
+  }
+  for (const f of filas) {
+    await db.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, cost_asset, cost_amount, fee_asset, fee_amount, wallet_id, destination_wallet_id, account)
+       VALUES ($1::operation_type, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10, 'Spot')`, f);
+  }
+}
+
+/** Recalcula contando las consultas del motor y lo que se pide fuera de su transacción mientras dura. */
+async function medir(): Promise<{ consultas: number; delPool: number; conexiones: number; precios: number; lotes: number }> {
+  const medida = { consultas: 0, delPool: 0, conexiones: 0, precios: 0, lotes: 0 };
+  await engine.conPrecios((precios, ultimo) => db.transaction(async client => {
+    const query = vi.spyOn(pool, 'query');
+    const connect = vi.spyOn(pool, 'connect');
+    precioDia.mockClear();
+    precioMomento.mockClear();
+    const contado = new Proxy(client, {
+      get(target, prop) {
+        if (prop === 'query') return (...a: unknown[]) => { medida.consultas++; return (target.query as (...x: unknown[]) => unknown)(...a); };
+        const v = Reflect.get(target, prop, target) as unknown;
+        return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+      },
+    }) as PoolClient;
+    try {
+      const r = await engine.ejecutarMotor(contado, undefined, { precios, ultimo });
+      expect(r.errors).toEqual([]);
+      medida.lotes = r.lotsCreated;
+    } finally {
+      medida.delPool = query.mock.calls.length;
+      medida.conexiones = connect.mock.calls.length;
+      medida.precios = precioDia.mock.calls.length + precioMomento.mock.calls.length;
+      query.mockRestore();
+      connect.mockRestore();
+    }
+  }));
+  return medida;
+}
+
+describe('motor FIFO: consultas y conexiones por recálculo (#737)', () => {
+  it('durante la transacción no pide precios ni usa otras conexiones del pool', async () => {
+    await historial(30);
+    const m = await medir();
+    expect(m.lotes).toBeGreaterThan(30);
+    expect(m.precios).toBe(0);
+    expect(m.delPool).toBe(0);
+    expect(m.conexiones).toBe(0);
+  });
+
+  it('las consultas no crecen con las operaciones ni con los lotes (sin SELECT por lote)', async () => {
+    await historial(30);
+    const pocas = await medir();
+    await historial(600);
+    const muchas = await medir();
+    expect(muchas.lotes).toBeGreaterThan(pocas.lotes * 10);
+    // Solo crecen los guardados por bloques de 500 filas (precios de las 600 recompensas): uno más.
+    expect(muchas.consultas - pocas.consultas).toBeLessThanOrEqual(1);
+    expect(muchas.consultas).toBeLessThan(25);
+  });
+
+  it('el mismo precio del día de USDT sirve a todos los lotes de ese día', async () => {
+    await historial(30);
+    precioDia.mockClear();
+    await engine.runFifoEngine();
+    const usdt = precioDia.mock.calls.filter(([a]) => a === 'USDT');
+    const dias = new Set(usdt.map(([, f]) => (f as Date).toISOString().slice(0, 10)));
+    expect(usdt.length).toBe(dias.size);
+  });
+
+  it('una operación nueva dentro de la transacción obtiene su precio fuera y se repite (sin valorarla a 0)', async () => {
+    await historial(3);
+    precioDia.mockClear();
+    const { fifo } = await engine.conRecalculo(async client => {
+      await client.query(
+        `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, account)
+         VALUES ('AIRDROP', '2024-06-01T10:00:00Z', 'SOL', 2, 2, $1, 'Spot')`, [spot]);
+    });
+    expect(fifo?.operacionesSinPrecio).toEqual([]);
+    expect(precioDia).toHaveBeenCalledWith('SOL', new Date('2024-06-01T10:00:00Z'));
+    const lote = await db.query(`SELECT cost_basis_eur::float AS coste FROM fifo_lots WHERE asset = 'SOL'`);
+    expect(lote.rows[0].coste).toBeCloseTo(200, 6);
+  });
+});

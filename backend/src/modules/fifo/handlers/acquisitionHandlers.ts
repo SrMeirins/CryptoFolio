@@ -1,14 +1,12 @@
-import { PoolClient } from 'pg';
-import { getHistoricalPriceEur } from '../../prices/binance';
 import { Transaction, FifoRunResult } from '../constants';
-import { openLot, consumeLots, getOpenLots } from '../lotPrimitives';
+import { openLot, consumeLots, type Motor } from '../lotPrimitives';
 import { valorComisionesEnlazadas } from '../comisionesEnlazadas';
 import { precioOCero } from '../sinPrecio';
 import { anotarPrecioRendimiento, tienePrecioPropio } from '../precioRendimiento';
 import { marcarValoracion, precioTransmision, valorarPermutaEnMomento, type Valoracion } from '../valoracion';
 
 // ── BUY ───────────────────────────────────────────────────────────────────
-export async function processBuy(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
+export async function processBuy(tx: Transaction, result: FifoRunResult, m: Motor): Promise<void> {
   let costBasisEur: number;
   let feeEur = 0;
   // Cómo se valoró la permuta (#599), para marcar el consumo de lo entregado.
@@ -22,7 +20,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
   } else if (tx.cost_asset != null) {
     // Permuta: valor de mercado en el momento, por el lado más líquido (#599).
     valoracion = await valorarPermutaEnMomento(
-      { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, { asset: tx.asset, cantidad: tx.amount }, tx, result);
+      { asset: tx.cost_asset, cantidad: tx.cost_amount ?? 0 }, { asset: tx.asset, cantidad: tx.amount }, tx, result, m.precios);
     costBasisEur = valoracion.valor;
   } else {
     if (tx.price_per_unit != null && tx.price_per_unit > 0) {
@@ -30,7 +28,7 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
     } else if (tx.cost_amount != null && tx.cost_amount > 0) {
       costBasisEur = tx.cost_amount;
     } else {
-      const price = precioOCero(await getHistoricalPriceEur(tx.asset, tx.timestamp), result, tx, tx.asset);
+      const price = precioOCero(await m.precios.diario(tx.asset, tx.timestamp), result, tx, tx.asset);
       costBasisEur = tx.amount_net * price;
     }
   }
@@ -51,10 +49,10 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
       // Fee en activo distinto al comprado (ej: BNB). El valor EUR se añade al
       // cost basis de la compra, y además se consumen los lotes del activo de la fee
       // (es una disposición patrimonial imponible, igual que vender BNB).
-      const fee = await precioTransmision(tx.fee_asset, tx, result);
+      const fee = await precioTransmision(tx.fee_asset, tx, result, m.precios);
       feeEur = tx.fee_amount * fee.precio;
-      await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeEur, tx.timestamp, result, client);
-      await marcarValoracion(client, tx.id, tx.fee_asset, fee.criterio);
+      await consumeLots(tx.id, tx.fee_asset, tx.wallet_id, tx.fee_amount, feeEur, tx.timestamp, result, m);
+      marcarValoracion(m.libro, tx.id, tx.fee_asset, fee.criterio);
       costBasisEur += feeEur;
     }
   }
@@ -64,12 +62,12 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
   if (tx.included_fee_asset && tx.included_fee_amount && tx.included_fee_asset === tx.cost_asset) {
     const precio = tx.included_fee_asset === 'EUR'
       ? 1
-      : precioOCero(await getHistoricalPriceEur(tx.included_fee_asset, tx.timestamp), result, tx, tx.included_fee_asset);
+      : precioOCero(await m.precios.diario(tx.included_fee_asset, tx.timestamp), result, tx, tx.included_fee_asset);
     feeEur += Math.min(tx.included_fee_amount * precio, valorEntregadoEur);
   }
 
   // Comisiones de la orden en otra moneda (#543): también son coste de la compra.
-  const enlazadasEur = await valorComisionesEnlazadas(tx, result);
+  const enlazadasEur = await valorComisionesEnlazadas(tx, result, m.precios);
   feeEur += enlazadasEur;
   costBasisEur += enlazadasEur;
 
@@ -81,14 +79,14 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
     // Permuta cripto→EUR: consumir lotes del activo pagado aunque no abramos lote de EUR
     if (tx.asset === 'EUR' && tx.cost_asset && tx.cost_asset !== 'EUR' && tx.cost_amount) {
       // Venta a EUR: la comisión es gasto de transmisión, se resta de lo obtenido.
-      await consumeLots(tx.id, tx.cost_asset, tx.wallet_id, tx.cost_amount, valorEntregadoEur - feeEur, tx.timestamp, result, client);
-      await marcarValoracion(client, tx.id, tx.cost_asset, 'momento');
+      await consumeLots(tx.id, tx.cost_asset, tx.wallet_id, tx.cost_amount, valorEntregadoEur - feeEur, tx.timestamp, result, m);
+      marcarValoracion(m.libro, tx.id, tx.cost_asset, 'momento');
     }
     return;
   }
 
   const pricePerUnitEur = quantity > 0 ? costBasisEur / quantity : 0;
-  await openLot(tx.asset, quantity, costBasisEur, pricePerUnitEur, feeEur, tx.id, tx.timestamp, tx.wallet_id, client);
+  await openLot(tx.asset, quantity, costBasisEur, pricePerUnitEur, feeEur, tx.id, tx.timestamp, tx.wallet_id, m);
   result.lotsCreated++;
 
   // Permuta: si se pagó con otra cripto, consumir esos lotes
@@ -96,16 +94,11 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
     // Si no existe ningún lote previo para este activo en esta wallet, el saldo viene de antes
     // del inicio de la importación. Creamos un lote sintético al precio de mercado para
     // que el coste de adquisición quede registrado y la cadena FIFO continúe sin ruido.
-    const openLots = await getOpenLots(tx.cost_asset, tx.wallet_id, client);
-    if (openLots.length === 0) {
-      const priorHistory = await client.query(
-        `SELECT 1 FROM fifo_lots WHERE asset = $1 AND wallet_id = $2 AND NOT por_deficit LIMIT 1`,
-        [tx.cost_asset, tx.wallet_id]
-      );
-      if (priorHistory.rows.length === 0) {
+    if (m.libro.abiertosDe(tx.cost_asset, tx.wallet_id).length === 0) {
+      if (!m.libro.tuvoLotes(tx.cost_asset, tx.wallet_id)) {
         // Sin precio (#706), el lote sintético entra a coste 0 y la operación queda anotada.
-        const syntheticPrice = precioOCero(await getHistoricalPriceEur(tx.cost_asset, tx.timestamp), result, tx, tx.cost_asset);
-        await openLot(tx.cost_asset, tx.cost_amount, tx.cost_amount * syntheticPrice, syntheticPrice, 0, tx.id, tx.timestamp, tx.wallet_id, client);
+        const syntheticPrice = precioOCero(await m.precios.diario(tx.cost_asset, tx.timestamp), result, tx, tx.cost_asset);
+        await openLot(tx.cost_asset, tx.cost_amount, tx.cost_amount * syntheticPrice, syntheticPrice, 0, tx.id, tx.timestamp, tx.wallet_id, m);
         // Aviso visible (no bloqueante): este saldo puede ser legítimo (previo al inicio
         // de la importación) o una transferencia interna que falte en los datos — merece
         // revisión manual, no debe resolverse en silencio sin dejar rastro.
@@ -116,13 +109,13 @@ export async function processBuy(tx: Transaction, result: FifoRunResult, client:
         );
       }
     }
-    await consumeLots(tx.id, tx.cost_asset, tx.wallet_id, tx.cost_amount, valorEntregadoEur, tx.timestamp, result, client);
-    if (valoracion) await marcarValoracion(client, tx.id, tx.cost_asset, valoracion.criterio, valoracion);
+    await consumeLots(tx.id, tx.cost_asset, tx.wallet_id, tx.cost_amount, valorEntregadoEur, tx.timestamp, result, m);
+    if (valoracion) marcarValoracion(m.libro, tx.id, tx.cost_asset, valoracion.criterio, valoracion);
   }
 }
 
 // ── INCOME ────────────────────────────────────────────────────────────────
-export async function processIncome(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
+export async function processIncome(tx: Transaction, result: FifoRunResult, m: Motor): Promise<void> {
   if (tx.asset === 'EUR') {
     // Un rendimiento cobrado en EUR vale 1 €/ud. (#707): sin lote, pero con precio para Fiscal.
     anotarPrecioRendimiento(result, tx, 1);
@@ -136,22 +129,22 @@ export async function processIncome(tx: Transaction, result: FifoRunResult, clie
     pricePerUnitEur = tx.price_per_unit as number;
   } else {
     // Sin precio (#706), el lote entra a coste 0 y la operación queda anotada.
-    pricePerUnitEur = precioOCero(await getHistoricalPriceEur(tx.asset, tx.timestamp), result, tx, tx.asset);
+    pricePerUnitEur = precioOCero(await m.precios.diario(tx.asset, tx.timestamp), result, tx, tx.asset);
     // Un rendimiento guarda el precio con el que entra su lote (#707): Fiscal lo lee de la transacción.
     anotarPrecioRendimiento(result, tx, pricePerUnitEur);
   }
 
   const costBasisEur = quantity * pricePerUnitEur;
-  await openLot(tx.asset, quantity, costBasisEur, pricePerUnitEur, 0, tx.id, tx.timestamp, tx.wallet_id, client);
+  await openLot(tx.asset, quantity, costBasisEur, pricePerUnitEur, 0, tx.id, tx.timestamp, tx.wallet_id, m);
   result.lotsCreated++;
 }
 
 // ── FORK ──────────────────────────────────────────────────────────────────
-export async function processFork(tx: Transaction, result: FifoRunResult, client: PoolClient): Promise<void> {
+export async function processFork(tx: Transaction, result: FifoRunResult, m: Motor): Promise<void> {
   if (tx.asset === 'EUR') return;
   const quantity = tx.amount_net;
   if (quantity <= 0) return;
 
-  await openLot(tx.asset, quantity, 0, 0, 0, tx.id, tx.timestamp, tx.wallet_id, client);
+  await openLot(tx.asset, quantity, 0, 0, 0, tx.id, tx.timestamp, tx.wallet_id, m);
   result.lotsCreated++;
 }

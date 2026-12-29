@@ -1,6 +1,7 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { bloquearMotor, ejecutarMotor } from './engine';
+import { bloquearMotor, conPrecios, ejecutarMotor } from './engine';
+import type { TablaPrecios } from './preciosMotor';
 import { agruparDeficits } from './avisoDeficit';
 import type { EfectoDeficit } from './constants';
 
@@ -88,7 +89,16 @@ export function simularEfecto(preparar: Preparar): Promise<EfectoSimulado> {
   return new Promise((resolver, rechazar) => { esperando = { preparar, resolver, rechazar }; });
 }
 
-async function simularAhora(preparar: (client: PoolClient) => Promise<string>): Promise<EfectoSimulado> {
+/**
+ * Con los precios precargados fuera de la transacción (#737): la operación
+ * simulada solo existe dentro de ella, así que sus precios faltan la primera
+ * vez; se obtienen fuera y la simulación se repite.
+ */
+function simularAhora(preparar: Preparar): Promise<EfectoSimulado> {
+  return conPrecios((precios, ultimo) => simularConPrecios(preparar, precios, ultimo));
+}
+
+async function simularConPrecios(preparar: Preparar, precios: TablaPrecios, ultimo: boolean): Promise<EfectoSimulado> {
   try {
     await db.transaction(async client => {
       // Una simulación no debe encolarse detrás de una importación ni retener la conexión: si el motor
@@ -115,7 +125,7 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
         // falla la simulación (con aviso), no la escritura del usuario.
         await bloquearMotor(client);
         const id = await preparar(client);
-        efecto = await leerEfecto(client, id, await ejecutarMotor(client));
+        efecto = await leerEfecto(client, id, await ejecutarMotor(client, undefined, { precios, ultimo }));
       } finally {
         terminada = true;
         clearTimeout(parar);
