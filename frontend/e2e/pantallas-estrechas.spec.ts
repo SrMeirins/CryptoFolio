@@ -34,8 +34,8 @@ for (const width of [390, 768]) {
   })
 }
 
-// En una instalación nueva Ajustes muestra el aviso de primer uso: también debe caber.
-test.describe('Ajustes con el aviso de primer uso a 390 px', () => {
+// En una instalación nueva Importar muestra el consejo de wallets: también debe caber.
+test.describe('Importar con el aviso de primer uso a 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } })
   test('sin scroll horizontal', async ({ page }) => {
     await soloLectura(page)
@@ -45,8 +45,9 @@ test.describe('Ajustes con el aviso de primer uso a 390 px', () => {
       const wallets = (await real.json()) as Array<{ is_system: boolean }>
       await route.fulfill({ response: real, json: wallets.filter(w => w.is_system) })
     })
-    await page.goto('/settings')
-    await expect(page.getByRole('heading', { name: 'Configura tus wallets antes de importar' })).toBeVisible()
+    await page.route('**/api/imports', route => route.fulfill({ json: [] }))
+    await page.goto('/import')
+    await expect(page.getByText('Configura tus wallets antes de importar')).toBeVisible()
     expect(await desborde(page)).toBe(0)
   })
 })

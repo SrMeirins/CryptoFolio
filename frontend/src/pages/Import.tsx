@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { NuevaOperacionButton } from '../components/nuevaOperacion/NuevaOperacionButton'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { OperationWizard } from '../components/OperationWizard'
@@ -29,6 +29,9 @@ import { hayTrabajoEnRevision } from './import/trabajoEnRevision'
 import { useTituloImportacion } from './import/useTituloImportacion'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { failure } from '../utils/queryFailure'
+import { AvisoWallets } from './import/AvisoWallets'
+import { avisoWallets } from './import/avisoWalletsEstado'
+import { useSetupSeen } from '../hooks/useSetupSeen'
 
 /** Exchange con que se leyó el archivo i del lote (o el único). */
 function exchangeDeArchivo(preview: PreviewResult, i: number): 'binance' | 'bitvavo' | null {
@@ -70,6 +73,27 @@ export function ImportPage() {
     queryFn: portfolioApi.getImports,
   })
   const { data: imports = [] } = importsQ
+  // Consejo de wallets (#727): solo en «Subir»; si falla una consulta, no se muestra.
+  const walletsQ = useQuery({ queryKey: ['wallets'], queryFn: portfolioApi.getWallets })
+  const { setupSeen, markSetupSeen } = useSetupSeen()
+  const walletsPropias = walletsQ.isSuccess ? walletsQ.data.filter(w => !w.is_system).length : null
+  // Con importaciones solo avisa si hay retiros sin destino (#724): el mismo filtro del Historial.
+  const hayImportaciones = importsQ.isSuccess && imports.length > 0
+  const retirosQ = useQuery({
+    queryKey: ['transactions', 'retiros-sin-destino'],
+    queryFn: () => portfolioApi.getTransactions({ destination_pending: 'true', limit: '1' }),
+    enabled: hayImportaciones,
+  })
+  const aviso = avisoWallets({
+    walletsPropias,
+    importaciones: importsQ.isSuccess ? imports.length : null,
+    retirosPendientes: retirosQ.isSuccess ? retirosQ.data.total : null,
+    descartado: setupSeen,
+  })
+  // Con wallets propias el consejo ya no vuelve aunque luego se borren.
+  useEffect(() => {
+    if (walletsPropias !== null && walletsPropias > 0 && !setupSeen) markSetupSeen()
+  }, [walletsPropias, setupSeen, markSetupSeen])
 
   // Mientras importa: aviso al salir y progreso en el título de la pestaña (#324).
   // También en la revisión si ya hay decisiones o asignaciones que se perderían (#725).
@@ -371,6 +395,10 @@ export function ImportPage() {
       {/* Importaciones previas y depósitos pendientes (#498). */}
       {falloImport && <QueryError what="tus importaciones y precios pendientes" error={falloImport.error} onRetry={falloImport.retry}
         className="rounded-xl border border-border" />}
+
+      {stage === 'upload' && aviso && (
+        <AvisoWallets variante={aviso} onDismiss={markSetupSeen} />
+      )}
 
       {stage === 'upload' && hasPendingDeposits && (
         <PendingDepositsPanel deposits={pendingDeposits} />

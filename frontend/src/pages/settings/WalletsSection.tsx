@@ -26,7 +26,7 @@ import { cardClasses, buttonClasses, iconButtonClasses, fieldClasses, SectionHea
 import { explorerLink } from '../../utils/externalLink'
 import { failure } from '../../utils/queryFailure'
 
-export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => void }) {
+export function WalletsSection() {
   const queryClient = useQueryClient()
   const [showAdd, setShowAdd]                     = useState(false)
   const [confirmDeleteId, setConfirmDeleteId]     = useState<string | null>(null)
@@ -71,7 +71,6 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
     await portfolioApi.createWallet(data)
     queryClient.invalidateQueries({ queryKey: ['wallets'] })
     setShowAdd(false)
-    onWalletCreated?.()
   }
 
   async function handleSaveWallet(id: string, edit: WalletEdit, previous?: WalletEdit) {
@@ -157,8 +156,8 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
       ) : userWallets.length === 0 && !showAdd ? (
         <EmptyState className="rounded-xl border border-dashed border-border" icon={<WalletIcon size={28} />}
           title="No tienes wallets propias configuradas"
-          description="Solo hacen falta si retiras a wallets frías: así los traspasos no cuentan como ventas."
-          action={<Button size="sm" onClick={() => setShowAdd(true)}>Crear primera wallet</Button>} />
+          description={`Solo hacen falta si retiras a wallets propias: así los traspasos no cuentan como ventas.${systemWallets.length > 0 ? ' Las wallets del sistema, una por cuenta de exchange, se crean solas y no se editan.' : ''}`}
+          action={<Button size="sm" onClick={() => setShowAdd(true)}>Crear wallet propia</Button>} />
       ) : (
         <div className="space-y-3">
           {userWallets.map(wallet => {
@@ -332,7 +331,7 @@ export function WalletsSection({ onWalletCreated }: { onWalletCreated?: () => vo
         <details className="group">
           <summary className="text-xs text-fg-subtle hover:text-fg-muted cursor-pointer list-none flex items-center gap-1.5 py-1">
             <ChevronDown size={11} className="transition-transform group-open:rotate-180" />
-            {systemWallets.length} wallets del sistema
+            {systemWallets.length} {systemWallets.length === 1 ? 'wallet del sistema' : 'wallets del sistema'}
           </summary>
           <div className="mt-2 space-y-2">
             {systemWallets.map(w => (
