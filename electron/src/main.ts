@@ -3,7 +3,9 @@ import path from 'path';
 import { PostgresManager } from './postgres-manager';
 import { BackendManager } from './backend-manager';
 import { SecretsManager } from './secrets-manager';
-import { createSplash, setSplashStatus, closeSplash } from './splash';
+import { loadSecretsWithRecovery, NEW_KEY_CONSEQUENCES } from './secrets-recovery';
+import { databaseExists } from './shared/database-exists';
+import { createSplash, setSplashStatus, closeSplash, setSplashAlwaysOnTop } from './splash';
 import { createWindow } from './window';
 import { registerUpdateIpcHandlers, checkForUpdateOnStartup, schedulePeriodicUpdateCheck, UpdaterDeps } from './updater';
 import { findFreePort } from './shared/find-free-port';
@@ -62,16 +64,53 @@ registerUpdateIpcHandlers(updaterDeps);
 async function startup(): Promise<void> {
   console.log('[app] Iniciando CryptoFolio...');
 
+  // Clave de cifrado de API keys on-chain: se genera una vez y se persiste
+  // (no hay .env editable por el usuario final en la app de escritorio). Se
+  // carga ANTES de arrancar Postgres, que crea el clúster: así se sabe si ya
+  // había una base y no se regenera una clave perdida (#730).
+  const userData = app.getPath('userData');
+  const secretsManager = new SecretsManager(userData, { databaseExists: databaseExists(userData) });
+  let shownDialog = false;
+  await loadSecretsWithRecovery(secretsManager, {
+    offerNewKey: async (filePath) => {
+      shownDialog = true;
+      setSplashAlwaysOnTop(false);
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'CryptoFolio: falta el fichero de claves',
+        message: 'No se encuentra el fichero de claves de la aplicación.',
+        detail:
+          `Ruta esperada: ${filePath}\n\n` +
+          'Lo recomendado es cerrar y restaurar ese fichero desde una copia de seguridad.\n' +
+          'Si no tienes copia, puedes empezar con una clave nueva (se te pedirá confirmación).',
+        buttons: ['Cerrar', 'Empezar con una clave nueva'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
+    confirmNewKey: async () => {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'CryptoFolio: confirmar clave nueva',
+        message: '¿Seguro que quieres empezar con una clave nueva?',
+        detail: NEW_KEY_CONSEQUENCES,
+        buttons: ['Cancelar', 'Sí, empezar con una clave nueva'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
+  });
+  if (shownDialog && !isDev) setSplashAlwaysOnTop(true);
+
   setSplashStatus('Iniciando base de datos...');
   console.log('[app] Arrancando PostgreSQL...');
   postgresManager = new PostgresManager();
   await postgresManager.start();
   console.log('[app] PostgreSQL listo.');
-
-  // Clave de cifrado de API keys on-chain: se genera una vez y se persiste
-  // (no hay .env editable por el usuario final en la app de escritorio).
-  const secretsManager = new SecretsManager(app.getPath('userData'));
-  secretsManager.loadOrCreate();
 
   setSplashStatus('Iniciando servidor...');
   console.log('[app] Arrancando backend...');
@@ -86,7 +125,7 @@ async function startup(): Promise<void> {
     onCrash: async (detail) => {
       await dialog.showMessageBox({
         type: 'error',
-        title: 'Error crítico — CryptoFolio',
+        title: 'CryptoFolio: error crítico',
         message: 'El backend ha fallado inesperadamente.',
         detail,
         buttons: ['Cerrar'],
@@ -127,7 +166,10 @@ app.whenReady().then(async () => {
     schedulePeriodicUpdateCheck(isDev, updaterDeps);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err ?? 'Error desconocido');
-    console.error('[app] Error fatal en startup:', message);
+    // En consola solo el tipo y el nombre del fichero: la ruta de userData va en el diálogo, no en el log.
+    const filePath = (err as { filePath?: unknown } | null)?.filePath;
+    console.error('[app] Error fatal en startup:',
+      typeof filePath === 'string' ? `${(err as Error).name} (${path.basename(filePath)})` : message);
     // Cerrar el splash ANTES del diálogo: el splash tiene alwaysOnTop y lo taparía.
     // El flag evita que window-all-closed dispare app.quit() mientras esperamos al usuario.
     handlingStartupError = true;

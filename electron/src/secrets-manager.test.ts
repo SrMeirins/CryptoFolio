@@ -2,7 +2,8 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { SecretsManager } from './secrets-manager';
+import { SecretsManager, SecretsFileMissingError } from './secrets-manager';
+import { ConfigFileCorruptError } from './shared/config-file';
 
 describe('SecretsManager — bootstrap de WALLET_SYNC_ENCRYPTION_KEY para Electron', () => {
   let tmpDir: string;
@@ -60,5 +61,43 @@ describe('SecretsManager — bootstrap de WALLET_SYNC_ENCRYPTION_KEY para Electr
     } finally {
       fs.rmSync(otherDir, { recursive: true, force: true });
     }
+  });
+
+  it('con la base existente y sin fichero de secretos avisa con la ruta y NO crea una clave nueva', () => {
+    const mgr = new SecretsManager(tmpDir, { databaseExists: true, fs });
+    expect(() => mgr.loadOrCreate()).toThrow(SecretsFileMissingError);
+    expect(() => mgr.loadOrCreate()).toThrow(path.join(tmpDir, 'electron-secrets.json'));
+    expect(fs.existsSync(path.join(tmpDir, 'electron-secrets.json'))).toBe(false);
+  });
+
+  it('con la base existente y el fichero presente reutiliza la clave', () => {
+    const first = new SecretsManager(tmpDir, { fs });
+    first.loadOrCreate();
+    const again = new SecretsManager(tmpDir, { databaseExists: true, fs });
+    again.loadOrCreate();
+    expect(again.walletSyncEncryptionKey).toBe(first.walletSyncEncryptionKey);
+  });
+
+  it('un JSON corrupto produce un error con la ruta y no se sobrescribe', () => {
+    const p = path.join(tmpDir, 'electron-secrets.json');
+    fs.writeFileSync(p, '{"walletSync');
+    expect(() => new SecretsManager(tmpDir, { fs }).loadOrCreate()).toThrow(ConfigFileCorruptError);
+    expect(fs.readFileSync(p, 'utf8')).toBe('{"walletSync');
+  });
+
+  it.each([
+    ['sin la clave', '{}'],
+    ['clave de otra longitud', JSON.stringify({ walletSyncEncryptionKey: Buffer.alloc(16).toString('base64') })],
+    ['clave que no es texto', JSON.stringify({ walletSyncEncryptionKey: 5 })],
+  ])('se trata como dañado: %s', (_n, content) => {
+    fs.writeFileSync(path.join(tmpDir, 'electron-secrets.json'), content);
+    expect(() => new SecretsManager(tmpDir, { fs }).loadOrCreate()).toThrow(ConfigFileCorruptError);
+  });
+
+  it('borra un temporal residual de una escritura interrumpida al cargar', () => {
+    const stale = path.join(tmpDir, '.electron-secrets.json.123.tmp');
+    fs.writeFileSync(stale, 'media');
+    new SecretsManager(tmpDir, { fs }).loadOrCreate();
+    expect(fs.existsSync(stale)).toBe(false);
   });
 });
