@@ -88,6 +88,8 @@ export interface FifoRunResult {
   shortfalls: FifoShortfall[];
   /** Opción prudente (#709) con la que se calculó: la parte sin lote computa con coste 0. */
   deficitCosteCero?: boolean;
+  /** Valoraciones sin precio precargado en el último intento (#737): el recálculo se repite. */
+  preciosPendientes?: number;
   /** Operaciones cuya comisión superó lo cobrado (#704), además del texto en `warnings`. */
   comisionesMayores: ComisionMayor[];
   /** Operaciones valoradas sin precio de mercado (#706), además del texto en `warnings`. */

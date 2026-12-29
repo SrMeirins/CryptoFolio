@@ -10,7 +10,7 @@ import { guardarPreciosRendimiento } from './precioRendimiento';
 import { getAppTimezone } from '../time/appTimezone';
 import { processBuy, processIncome, processFork } from './handlers/acquisitionHandlers';
 import { processSell, processLost, processMarginRepay, processTransfer, processFee } from './handlers/dispositionHandlers';
-import { leerMarca, quitarMarca } from './recalculoPendiente';
+import { leerMarca, marcarRecalculoPendiente, quitarMarca } from './recalculoPendiente';
 import { LibroLotes } from './libroLotes';
 import { TablaPrecios, completarPrecios, fuenteDeTabla, precargarPrecios, type Faltante } from './preciosMotor';
 
@@ -31,8 +31,39 @@ const MAX_INTENTOS = 3;
  *   mostrar el avance en la importación. No altera el cálculo.
  */
 export async function runFifoEngine(onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
-  return conPrecios((precios, ultimo) => db.transaction(client => ejecutarMotor(client, onProgress, { precios, ultimo })));
+  const result = await conPrecios((precios, ultimo) => db.transaction(client => ejecutarMotor(client, onProgress, { precios, ultimo })));
+  repetirSiFaltanPrecios(result);
+  return result;
 }
+
+// Quién repite un recálculo que acabó con precios sin precargar (#737): la cola
+// de recalculo.ts se registra al cargarse (importarla aquí sería circular).
+let repetir: ((contexto: string) => void) | null = null;
+
+/** Lo usa recalculo.ts para que un recálculo con precios pendientes se repita por la cola. */
+export function registrarRepeticion(fn: (contexto: string) => void): void {
+  repetir = fn;
+}
+
+/**
+ * Tras confirmar un recálculo al que, en el último intento, le faltaron precios
+ * (#737): la marca de pendiente sigue puesta y se programa otro.
+ */
+export function repetirSiFaltanPrecios(result: Pick<FifoRunResult, 'preciosPendientes'> | null | undefined): void {
+  if (result?.preciosPendientes) repetir?.('precios pendientes');
+}
+
+/** Aviso del motor (`result.warnings`) cuando faltan precios en el último intento. */
+export function avisoPreciosPendientes(n: number): string {
+  return `Precios pendientes: ${n} valoraciones no tenían el precio precargado y se valoraron sin él; el FIFO se vuelve a calcular`;
+}
+
+/**
+ * Cambio que se hará en la transacción, aplicado de antemano a las operaciones
+ * de la precarga (#737): así los precios de una operación nueva o editada se
+ * piden antes del primer intento y no hay que repetir el motor entero.
+ */
+export type AjustePrecarga = (transactions: Transaction[]) => void;
 
 /**
  * Durante la transacción del motor faltó algún precio (#737): los datos
@@ -52,9 +83,11 @@ export class PreciosIncompletos extends Error {
  * alguno (una operación nueva o editada entre medias), se obtiene fuera y se
  * repite; en el último intento los que falten se valoran sin precio.
  */
-export async function conPrecios<T>(enTransaccion: (precios: TablaPrecios, ultimo: boolean) => Promise<T>): Promise<T> {
+export async function conPrecios<T>(
+  enTransaccion: (precios: TablaPrecios, ultimo: boolean) => Promise<T>, ajuste?: AjustePrecarga,
+): Promise<T> {
   const tabla = new TablaPrecios();
-  await precargarMotor(tabla);
+  await precargarMotor(tabla, ajuste);
   for (let intento = 1; ; intento++) {
     try {
       return await enTransaccion(tabla, intento === MAX_INTENTOS);
@@ -70,8 +103,8 @@ export async function conPrecios<T>(enTransaccion: (precios: TablaPrecios, ultim
  * transacción, sobre los datos actuales, y guarda en `tabla` los precios que
  * pide (de la caché de la BD, leída de una vez, o del proveedor).
  */
-export async function precargarMotor(tabla: TablaPrecios): Promise<void> {
-  const datos = await cargarDatos(db);
+export async function precargarMotor(tabla: TablaPrecios, ajuste?: AjustePrecarga): Promise<void> {
+  const datos = await cargarDatos(db, ajuste);
   await precargarPrecios(tabla, datos.transactions, precios =>
     calcular(datos, { libro: new LibroLotes(), precios }, new WeakSet()));
 }
@@ -90,7 +123,7 @@ interface DatosMotor {
 }
 
 /** Operaciones (ya reordenadas), sus comisiones enlazadas, los traspasos emparejados y los ajustes. */
-async function cargarDatos(q: Consultable): Promise<DatosMotor> {
+async function cargarDatos(q: Consultable, ajuste?: AjustePrecarga): Promise<DatosMotor> {
   const opciones = await cargarOpciones(q);
   const txRes = await q.query(
     `SELECT id, operation_type, timestamp, asset, amount, amount_net,
@@ -140,6 +173,7 @@ async function cargarDatos(q: Consultable): Promise<DatosMotor> {
   // no abren lote, o las unidades contarían dos veces. Se tratan al procesar su
   // salida, que es la que mueve los lotes.
   const emparejados = await cargarDepositosEmparejados(q);
+  ajuste?.(transactions);
 
   // Corrige el quirk de timestamp de MARGIN_BORROW de Binance y reordena
   // (ver ordering.ts) con los timestamps ya corregidos.
@@ -186,7 +220,11 @@ export async function ejecutarMotor(
   const result = await calcular(datos, { libro, precios: fuenteDeTabla(ejecucion.precios ?? new TablaPrecios(), faltan) }, deLaTransaccion, onProgress);
   if (faltan.length > 0) {
     if (!ejecucion.ultimo) throw new PreciosIncompletos(faltan);
+    // Último intento: no se valora sin precio en silencio. Queda en los avisos,
+    // la marca de pendiente sigue puesta y quien confirma programa otro recálculo.
     console.warn(`[FIFO] ${faltan.length} precios no precargados se valoran sin precio en este recálculo`);
+    result.preciosPendientes = faltan.length;
+    result.warnings.push(avisoPreciosPendientes(faltan.length));
   }
 
   await client.query('DELETE FROM fifo_shortfalls');
@@ -203,7 +241,8 @@ export async function ejecutarMotor(
   await guardarSinPrecio(result.operacionesSinPrecio, client);
   // Precio de mercado de los rendimientos que llegaron sin él (#707).
   await guardarPreciosRendimiento(result, client);
-  await quitarMarca(client, marca);
+  if (result.preciosPendientes) await marcarRecalculoPendiente(client);
+  else await quitarMarca(client, marca);
 
   return result;
 }
@@ -368,15 +407,18 @@ export class RecalculoFallido extends Error {
  * recálculo falla, el cambio tampoco se guarda y los lotes quedan como estaban.
  * Para los borrados, que quitan lotes y consumos antes de recalcular. Con
  * `recalcular` en false se confirma el cambio sin tocar el FIFO. El cambio
- * puede ejecutarse más de una vez (#737), siempre en una transacción nueva.
+ * puede ejecutarse más de una vez (#737), siempre en una transacción nueva;
+ * `ajuste` aplica el cambio a las operaciones de la precarga para que sus
+ * precios se pidan antes del primer intento.
  */
 export async function conRecalculo<T>(
   cambio: (client: PoolClient) => Promise<T>,
   recalcular: (valor: T, client: PoolClient) => Promise<boolean> = async () => true,
+  ajuste?: AjustePrecarga,
 ): Promise<{ valor: T; fifo: FifoRunResult | null }> {
   // Precios precargados con los datos de antes del cambio (#737); si el cambio
   // pide alguno más, se obtiene fuera y se repite todo, cambio incluido.
-  return conPrecios((precios, ultimo) => db.transaction(async client => {
+  const r = await conPrecios((precios, ultimo) => db.transaction(async client => {
     // Antes del cambio: así no se cruza con un recálculo en curso que borra los mismos lotes.
     await bloquearMotor(client);
     const valor = await cambio(client);
@@ -387,7 +429,9 @@ export async function conRecalculo<T>(
       if (e instanceof PreciosIncompletos) throw e;
       throw new RecalculoFallido(e);
     }
-  }));
+  }), ajuste);
+  repetirSiFaltanPrecios(r.fifo);
+  return r;
 }
 
 /**

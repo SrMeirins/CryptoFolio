@@ -10,7 +10,7 @@ const { precioDia, precioMomento } = vi.hoisted(() => ({
   precioDia: vi.fn((asset: string, _fecha: Date) => Promise.resolve(asset === 'USDT' ? 0.9 : 100)),
   precioMomento: vi.fn((asset: string, _instante: Date) => Promise.resolve(asset === 'EUR' ? { precio: 1, fuente: '1m' } : { precio: 110, fuente: '1m' })),
 }));
-vi.mock('../prices/binance', () => ({ getHistoricalPriceEur: precioDia }));
+vi.mock('../prices/binance', () => ({ getHistoricalPriceEur: precioDia, loadAssetMetadata: vi.fn(() => Promise.resolve()) }));
 vi.mock('../prices/momento', () => ({ getPrecioMomentoEur: precioMomento }));
 
 let testDb: TestDatabase;
@@ -129,5 +129,67 @@ describe('motor FIFO: consultas y conexiones por recálculo (#737)', () => {
     expect(precioDia).toHaveBeenCalledWith('SOL', new Date('2024-06-01T10:00:00Z'));
     const lote = await db.query(`SELECT cost_basis_eur::float AS coste FROM fifo_lots WHERE asset = 'SOL'`);
     expect(lote.rows[0].coste).toBeCloseTo(200, 6);
+  });
+
+  it('en el último intento no valora sin precio en silencio: aviso, marca puesta y otro recálculo (#737)', async () => {
+    await historial(3);
+    const { TablaPrecios } = await import('./preciosMotor');
+    const marca = await import('./recalculoPendiente');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // Sin tabla de precios: todo falta. Fuera del último intento, pide repetir sin escribir nada.
+    await expect(db.transaction(c => engine.ejecutarMotor(c, undefined, { precios: new TablaPrecios() }))).rejects.toBeInstanceOf(engine.PreciosIncompletos);
+    const r = await db.transaction(c => engine.ejecutarMotor(c, undefined, { precios: new TablaPrecios(), ultimo: true }));
+    expect(r.preciosPendientes).toBeGreaterThan(0);
+    expect(r.warnings).toContain(engine.avisoPreciosPendientes(r.preciosPendientes!));
+    expect(await marca.leerMarca(db)).not.toBeNull();
+    // Al confirmarlo, se programa otro recálculo por la cola, que deja la marca quitada.
+    const cola = await import('./recalculo');
+    engine.repetirSiFaltanPrecios(r);
+    expect(await cola.estadoRecalculo()).toMatchObject({ estado: 'en-curso' });
+    await cola.recalculosTerminados();
+    expect(await cola.estadoRecalculo()).toEqual({ estado: 'ok' });
+  });
+
+  it('completarPrecios con el proveedor fallando guarda el error: la operación falla igual que antes, sin repetir', async () => {
+    const { TablaPrecios, completarPrecios, fuenteDeTabla } = await import('./preciosMotor');
+    const tabla = new TablaPrecios();
+    const instante = new Date('2024-07-01T10:00:00Z');
+    precioDia.mockRejectedValueOnce(new Error('Binance klines HTTP 503'));
+    precioMomento.mockRejectedValueOnce(new Error('Binance klines HTTP 503'));
+    await completarPrecios(tabla, [{ tipo: 'diario', symbol: 'SOL', instante }, { tipo: 'momento', symbol: 'SOL', instante }]);
+    const faltan: unknown[] = [];
+    const fuente = fuenteDeTabla(tabla, faltan as never);
+    await expect(fuente.diario('SOL', instante)).rejects.toThrow('HTTP 503');
+    await expect(fuente.momento('SOL', instante)).rejects.toThrow('HTTP 503');
+    expect(faltan).toEqual([]);
+  });
+
+  it('la vista previa de una operación nueva corre el motor una sola vez si se le pasa a la precarga (#737)', async () => {
+    await historial(30);
+    const { simularEfecto } = await import('./simulacion');
+    const fila = { activo: 'SOL', instante: new Date('2024-08-01T10:00:00Z') };
+    const preparar = async (client: PoolClient) => (await client.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, account)
+       VALUES ('AIRDROP', $1, $2, 2, 2, $3, 'Spot') RETURNING id`, [fila.instante, fila.activo, spot])).rows[0].id as string;
+    const ajuste = (txs: import('./constants').Transaction[]) => {
+      txs.push({ id: 'nueva', operation_type: 'AIRDROP', timestamp: fila.instante, asset: fila.activo, amount: 2, amount_net: 2,
+        cost_asset: null, cost_amount: null, price_per_unit: null, fee_asset: null, fee_amount: null,
+        wallet_id: spot, destination_wallet_id: null, destination_pending: false });
+    };
+    const pasadas = async (conAjuste: boolean) => {
+      const tx = vi.spyOn(db, 'transaction');
+      try {
+        const efecto = await simularEfecto(preparar, conAjuste ? ajuste : undefined);
+        expect(efecto.sinPrecio).toEqual([]);
+        expect(efecto.lotesNuevos).toEqual([expect.objectContaining({ asset: 'SOL', costeBaseEur: 200 })]);
+        return tx.mock.calls.length;
+      } finally {
+        tx.mockRestore();
+      }
+    };
+    // Antes: la primera pasada descubría el precio que faltaba y repetía el motor.
+    expect(await pasadas(false)).toBe(2);
+    fila.instante = new Date('2024-08-02T10:00:00Z');
+    expect(await pasadas(true)).toBe(1);
   });
 });

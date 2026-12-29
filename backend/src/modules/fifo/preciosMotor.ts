@@ -146,13 +146,52 @@ async function leerCacheBd(pares: ParesCache): Promise<CacheBd> {
 }
 
 /**
- * Rellena `tabla` con los precios que pide `ejecutar` (el motor en seco) sobre
- * `transactions`, fuera de cualquier transacción. Reutiliza los ya presentes.
+ * Fuente de la primera pasada en seco: lo que no está en la tabla ni en la
+ * caché de la BD se anota en `pendientes` y vale null, sin pedirlo todavía.
  */
-export async function precargarPrecios(
-  tabla: TablaPrecios, transactions: readonly Transaction[], ejecutar: (fuente: FuentePrecios) => Promise<unknown>,
-): Promise<void> {
-  // Todos los activos que cada operación puede valorar, en su instante, y USDT (tipo USD por EUR).
+function fuenteQueAnota(tabla: TablaPrecios, cache: CacheBd, pendientes: Map<string, Faltante>): FuentePrecios {
+  return {
+    async diario(symbol, instante) {
+      if (symbol === 'EUR') return 1;
+      const e = tabla.diarios.get(clave(symbol, instante));
+      if (e) return leer(e);
+      const real = PRICE_ALIASES[symbol] ?? symbol;
+      const enCache = real === 'EUR' ? 1 : cache.diarios.get(`${real}|${dia(instante)}`);
+      if (enCache !== undefined) return enCache > 0 ? enCache : null;
+      pendientes.set(`d|${clave(symbol, instante)}`, { tipo: 'diario', symbol, instante });
+      return null;
+    },
+    async momento(symbol, instante) {
+      if (symbol === 'EUR') return { precio: 1, fuente: '1m' };
+      const e = tabla.momentos.get(clave(symbol, instante));
+      if (e) return leer(e);
+      const enCache = cache.momentos.get(`${PRICE_ALIASES[symbol] ?? symbol}|${minuto(instante)}`);
+      if (enCache !== undefined) return enCache;
+      pendientes.set(`m|${clave(symbol, instante)}`, { tipo: 'momento', symbol, instante });
+      return null;
+    },
+  };
+}
+
+/** Peticiones simultáneas al proveedor, como la precarga anterior (lotes de 5). */
+export const CONCURRENCIA_PRECIOS = 5;
+
+/** Pide al proveedor, como mucho `CONCURRENCIA_PRECIOS` a la vez, los precios que faltan en la tabla. */
+async function pedirEnParalelo(fuente: FuentePrecios, faltan: readonly Faltante[]): Promise<void> {
+  let siguiente = 0;
+  const trabajador = async () => {
+    while (siguiente < faltan.length) {
+      const f = faltan[siguiente++];
+      // El error queda en la tabla y se relanza en la operación, como antes.
+      if (f.tipo === 'diario') await fuente.diario(f.symbol, f.instante).catch(() => undefined);
+      else await fuente.momento(f.symbol, f.instante).catch(() => undefined);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCIA_PRECIOS, faltan.length) }, trabajador));
+}
+
+/** Pares de la caché de la BD que pueden pedir unas operaciones: sus activos en su instante y USDT del día. */
+function paresDe(transactions: readonly Transaction[]): ParesCache {
   const pares = new ParesCache();
   for (const tx of transactions) {
     for (const a of [tx.asset, tx.cost_asset, tx.fee_asset, tx.included_fee_asset, ...(tx.comisiones_enlazadas ?? []).map(c => c.asset)]) {
@@ -160,17 +199,30 @@ export async function precargarPrecios(
     }
     pares.anadir('USDT', new Date(`${dia(tx.timestamp)}T00:00:00.000Z`));
   }
-  await ejecutar(fuenteQueRellena(tabla, await leerCacheBd(pares)));
+  return pares;
 }
 
-/** Obtiene fuera de la transacción los precios que faltaron en ella. */
+/**
+ * Rellena `tabla` con los precios que pide `ejecutar` (el motor en seco) sobre
+ * `transactions`, fuera de cualquier transacción. Reutiliza los ya presentes.
+ * Una primera pasada solo con la caché de la BD anota lo que falta, que se
+ * pide al proveedor en paralelo (con límite); la segunda pide, uno a uno, lo
+ * poco que la primera no pudo prever (lo que depende de un precio que faltaba).
+ */
+export async function precargarPrecios(
+  tabla: TablaPrecios, transactions: readonly Transaction[], ejecutar: (fuente: FuentePrecios) => Promise<unknown>,
+): Promise<void> {
+  const cache = await leerCacheBd(paresDe(transactions));
+  const pendientes = new Map<string, Faltante>();
+  await ejecutar(fuenteQueAnota(tabla, cache, pendientes));
+  const fuente = fuenteQueRellena(tabla, cache);
+  await pedirEnParalelo(fuente, [...pendientes.values()]);
+  await ejecutar(fuente);
+}
+
+/** Obtiene fuera de la transacción, en paralelo y con límite, los precios que faltaron en ella. */
 export async function completarPrecios(tabla: TablaPrecios, faltan: readonly Faltante[]): Promise<void> {
   const pares = new ParesCache();
   for (const f of faltan) pares.anadir(f.symbol, f.instante);
-  const fuente = fuenteQueRellena(tabla, await leerCacheBd(pares));
-  for (const f of faltan) {
-    // El error queda en la tabla y se relanza en la operación, como antes.
-    if (f.tipo === 'diario') await fuente.diario(f.symbol, f.instante).catch(() => undefined);
-    else await fuente.momento(f.symbol, f.instante).catch(() => undefined);
-  }
+  await pedirEnParalelo(fuenteQueRellena(tabla, await leerCacheBd(pares)), faltan);
 }

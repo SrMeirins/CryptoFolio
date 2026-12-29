@@ -1,3 +1,4 @@
+import type { AjustePrecarga } from '../../fifo/engine';
 import type { PoolClient } from 'pg';
 import { z } from 'zod';
 
@@ -22,6 +23,24 @@ export async function validarDestinosPropios(client: PoolClient, destinos: reado
 /** Id de la wallet «Wallets externas», si existe. */
 export async function walletExterna(client: PoolClient): Promise<string | null> {
   return (await client.query(`SELECT id FROM wallets WHERE name = 'Wallets externas' LIMIT 1`)).rows[0]?.id ?? null;
+}
+
+/**
+ * El mismo destino aplicado a las operaciones de la precarga del motor (#737),
+ * para pedir antes los precios que necesitará el retiro con su nuevo destino.
+ */
+export function ajusteDestino(id: string, dest: string, externa: string | null): AjustePrecarga {
+  return transactions => {
+    const t = transactions.find(x => x.id === id);
+    if (!t) return;
+    t.destination_pending = false;
+    if (dest === '__gift__' || dest === '__lost__') {
+      t.operation_type = dest === '__gift__' ? 'GIFT_SENT' : 'LOST';
+      t.destination_wallet_id = null;
+    } else {
+      t.destination_wallet_id = dest === '__external__' ? externa : dest;
+    }
+  };
 }
 
 /** Escribe el destino de un retiro: regalo o pérdida cambian el tipo; el resto lo deja como retiro con ese destino. */

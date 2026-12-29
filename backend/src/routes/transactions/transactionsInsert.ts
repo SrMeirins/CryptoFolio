@@ -1,3 +1,5 @@
+import type { AjustePrecarga } from '../../modules/fifo/engine';
+import type { Transaction } from '../../modules/fifo/constants';
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
 import {
@@ -233,4 +235,34 @@ export async function escribirOperacion(client: PoolClient, op: OperacionPrepara
   if (editId === null) return { id: await insertarFilaManual(client, op.fila), idCatalogoEscrito };
   const found = await updateTrackingOriginal(client, editId, () => actualizarFilaManual(client, editId, op.fila));
   return { id: found ? editId : null, idCatalogoEscrito };
+}
+
+/**
+ * La fila aplicada a las operaciones de la precarga del motor (#737): nueva, o
+ * en lugar de la que se edita. Así sus precios se piden antes de simular.
+ */
+export function ajustePrecargaDeFila(fila: FilaManual, editId: string | null): AjustePrecarga {
+  return transactions => {
+    const original = editId === null ? undefined : transactions.find(t => t.id === editId);
+    const tx: Transaction = {
+      ...(original ?? { included_fee_asset: null, included_fee_amount: null }),
+      id: editId ?? 'vista-previa',
+      operation_type: fila.operationType,
+      timestamp: fila.timestamp,
+      asset: fila.asset,
+      amount: fila.amount,
+      amount_net: fila.amountNet,
+      cost_asset: fila.costAsset,
+      cost_amount: fila.costAmount,
+      price_per_unit: fila.pricePerUnit,
+      fee_asset: fila.feeAsset,
+      fee_amount: fila.feeAmount,
+      wallet_id: fila.walletId,
+      destination_wallet_id: fila.destinationWalletId,
+      destination_pending: original?.destination_pending ?? false,
+      perdida_justificada: fila.perdidaJustificada ?? original?.perdida_justificada ?? false,
+    };
+    if (original) transactions.splice(transactions.indexOf(original), 1, tx);
+    else transactions.push(tx);
+  };
 }

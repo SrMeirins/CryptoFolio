@@ -1,6 +1,6 @@
 import { db } from '../../db/client';
 import { loadAssetMetadata } from '../prices/binance';
-import { runFifoEngine, type FifoRunResult } from './engine';
+import { registrarRepeticion, runFifoEngine, type FifoRunResult } from './engine';
 import { leerMarca } from './recalculoPendiente';
 import { textoComisionMayor } from './comisionMayor';
 import { textoSinPrecio } from './sinPrecio';
@@ -213,6 +213,9 @@ export function programarRecalculo(contexto: string): Promise<void> {
 
 // La misma promesa para todas las escrituras de una tanda.
 const envueltas = new WeakMap<Promise<FifoRunResult>, Promise<void>>();
+
+// Un recálculo al que le faltaron precios en su último intento se repite por esta cola (#737).
+registrarRepeticion(contexto => { void programarRecalculo(contexto); });
 
 /**
  * Al arrancar (#713): si el servidor se paró con un recálculo pendiente, lo

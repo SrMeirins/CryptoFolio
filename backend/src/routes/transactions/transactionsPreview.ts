@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import { lookupHistoricalPriceEur } from '../../modules/prices/binance';
 import { ZERO_COST_OPS, transactionFieldsSchema, transactionIdSchema, resolveFinalAssetAmount, sendZodError } from './transactionsShared';
-import { prepararOperacion, escribirOperacion, simbolosDesconocidos, validarAltaManual } from './transactionsInsert';
+import { prepararOperacion, escribirOperacion, simbolosDesconocidos, validarAltaManual, ajustePrecargaDeFila } from './transactionsInsert';
 import { simularEfecto, SimulacionSustituida, type EfectoSimulado } from '../../modules/fifo/simulacion';
 import { ActivoEnConflicto } from '../../modules/prices/catalogoCoinGecko';
 import { textoComisionMayor } from '../../modules/fifo/comisionMayor';
@@ -21,7 +21,7 @@ type VistaPrevia = z.infer<typeof vistaPreviaSchema>;
  * INSERT o UPDATE) y deshecho después. Sin efecto, el motivo.
  */
 async function simularOperacion(datos: VistaPrevia): Promise<{ efecto: EfectoSimulado } | { motivo: string }> {
-  // El motor consulta precios por su cuenta (fuera de la transacción que se deshace): con un
+  // El motor pide los precios antes de la transacción que se deshace (#737): con un
   // símbolo que la app no conoce los guardaría. Sin simular, se calcula al guardar.
   const simbolos = [datos.asset, datos.costAsset, datos.feeAsset].filter((a): a is string => !!a);
   if ((await simbolosDesconocidos(simbolos)).length > 0) {
@@ -36,7 +36,7 @@ async function simularOperacion(datos: VistaPrevia): Promise<{ efecto: EfectoSim
         const { id } = await escribirOperacion(client, op, editId);
         if (id === null) throw new Error('La operación que se edita no existe');
         return id;
-      }),
+      }, ajustePrecargaDeFila(op.fila, editId)),
     };
   } catch (err) {
     if (err instanceof ActivoEnConflicto) return { motivo: err.message };

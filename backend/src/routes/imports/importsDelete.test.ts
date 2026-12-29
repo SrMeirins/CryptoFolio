@@ -16,6 +16,8 @@ afterAll(() => { vi.unstubAllEnvs(); });
 const runFifoEngine = vi.fn(async () => undefined);
 vi.mock('../../modules/fifo/engine', () => ({
   runFifoEngine,
+  // La cola de recálculos se registra para repetir los que acaban con precios pendientes (#737).
+  registrarRepeticion: vi.fn(),
   RecalculoFallido: class RecalculoFallido extends Error {},
   conRecalculo: async <T>(cambio: (c: import('pg').PoolClient) => Promise<T>, recalcular: (v: T, c: import('pg').PoolClient) => Promise<boolean>) => {
     // Import tardío: db/client lee DATABASE_URL al cargarse.
