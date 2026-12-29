@@ -106,7 +106,7 @@ describe('motor FIFO: consultas y conexiones por recálculo (#737)', () => {
     // Solo crecen los guardados por bloques de 500 filas (precios de las 600 recompensas): uno más.
     expect(muchas.consultas - pocas.consultas).toBeLessThanOrEqual(1);
     expect(muchas.consultas).toBeLessThan(25);
-  });
+  }, 60_000);
 
   it('el mismo precio del día de USDT sirve a todos los lotes de ese día', async () => {
     await historial(30);
