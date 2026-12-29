@@ -5,8 +5,10 @@ export const signedMoney = (n: number, currency: Currency) => `${n > 0 ? '+' : '
 export const signedPct = (n: number) => formatPercent(n, 2, true)
 export const toneOf = (n: number) => (n > 0 ? 'text-positive' : n < 0 ? 'text-negative' : 'text-fg-muted')
 
+// Un solo formateador (#740): crear uno por llamada cuesta ~0,1 ms y se llama por celda.
+const FECHA_LARGA = new Intl.DateTimeFormat('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 export function longDate(date: string): string {
-  return new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return FECHA_LARGA.format(new Date(`${date}T12:00:00Z`))
 }
 
 const compacto = new Map<Currency, Intl.NumberFormat>()

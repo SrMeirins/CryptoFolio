@@ -30,7 +30,11 @@ export const usePricesStore = create<PricesStore>((set) => ({
   feedPairs: null,
   binanceConnected: null,
   setPrices: (prices) => set({ prices, lastUpdate: new Date() }),
-  mergePrices: (updates) => set((s) => ({ prices: { ...s.prices, ...updates }, lastUpdate: new Date() })),
+  // Si ningún precio cambia se conserva el mismo objeto (#740): quien lee el mapa entero no se repinta.
+  mergePrices: (updates) => set((s) => {
+    const cambia = Object.keys(updates).some(a => s.prices[a] !== updates[a])
+    return { prices: cambia ? { ...s.prices, ...updates } : s.prices, lastUpdate: new Date() }
+  }),
   mergeOpen24: (updates) => set((s) => ({ open24: { ...s.open24, ...updates } })),
   setConnected: (connected) => set(connected ? { connected } : { connected, feedAgeMs: null, statusAt: null, feedPairs: null, binanceConnected: null }),
   setFeedStatus: ({ feedAgeMs, statusAt, pairs = null, binanceConnected = null }) => set({ feedAgeMs, statusAt, feedPairs: pairs, binanceConnected }),
