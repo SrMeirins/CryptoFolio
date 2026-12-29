@@ -1,20 +1,15 @@
 import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
-import crypto from 'crypto';
 import { execSync } from 'child_process';
 import { Client } from 'pg';
 import { pollUntil } from './shared/poll-until';
 import { findFreePort } from './shared/find-free-port';
 import { POSTGRES_PORT_BASE } from './shared/ports';
-import { ConfigFileCorruptError, readJsonFile, writeJsonFileAtomic } from './shared/config-file';
+import { loadOrCreateDbConfig, type DbConfig } from './shared/db-config';
+import { clusterExists } from './shared/database-exists';
 
 const CONFIG_FILE = 'electron-db.json';
-
-interface DbConfig {
-  password: string;
-  port: number;
-}
 
 export class PostgresManager {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -35,27 +30,12 @@ export class PostgresManager {
     return `postgresql://${this.user}:${this.config.password}@127.0.0.1:${this.config.port}/${this.database}`;
   }
 
-  // La contraseña se reutiliza entre arranques (estable, no hay motivo para
-  // rotarla sola). El puerto, en cambio, se re-verifica en CADA arranque —
-  // nunca se confía en el persistido a ciegas: si algo más (Docker, otra
-  // app, otro Postgres local...) lo ha ocupado desde la última vez, se
-  // elige otro automáticamente en vez de fallar al arrancar.
-  private async loadOrCreateConfig(): Promise<DbConfig> {
-    let password: string;
-    if (fs.existsSync(this.configPath)) {
-      const existing = readJsonFile<Partial<DbConfig>>(this.configPath);
-      if (typeof existing.password !== 'string' || existing.password === '') {
-        throw new ConfigFileCorruptError(this.configPath, 'falta password');
-      }
-      password = existing.password;
-    } else {
-      password = crypto.randomBytes(24).toString('hex');
-    }
-
-    const port = await findFreePort(POSTGRES_PORT_BASE);
-    const config: DbConfig = { password, port };
-    writeJsonFileAtomic(this.configPath, config);
-    return config;
+  private loadOrCreateConfig(): Promise<DbConfig> {
+    return loadOrCreateDbConfig(
+      this.configPath,
+      clusterExists(path.dirname(this.configPath)),
+      () => findFreePort(POSTGRES_PORT_BASE),
+    );
   }
 
   // Comprueba si un proceso con ese PID sigue vivo.

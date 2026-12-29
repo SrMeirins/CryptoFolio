@@ -1,10 +1,11 @@
 import { app, BrowserWindow, dialog, Menu } from 'electron';
 import path from 'path';
-import fs from 'fs';
 import { PostgresManager } from './postgres-manager';
 import { BackendManager } from './backend-manager';
 import { SecretsManager } from './secrets-manager';
-import { createSplash, setSplashStatus, closeSplash } from './splash';
+import { loadSecretsWithRecovery, NEW_KEY_CONSEQUENCES } from './secrets-recovery';
+import { databaseExists } from './shared/database-exists';
+import { createSplash, setSplashStatus, closeSplash, setSplashAlwaysOnTop } from './splash';
 import { createWindow } from './window';
 import { registerUpdateIpcHandlers, checkForUpdateOnStartup, schedulePeriodicUpdateCheck, UpdaterDeps } from './updater';
 import { findFreePort } from './shared/find-free-port';
@@ -68,10 +69,42 @@ async function startup(): Promise<void> {
   // carga ANTES de arrancar Postgres, que crea el clúster: así se sabe si ya
   // había una base y no se regenera una clave perdida (#730).
   const userData = app.getPath('userData');
-  const secretsManager = new SecretsManager(userData, {
-    databaseExists: fs.existsSync(path.join(userData, 'pgdata', 'PG_VERSION')),
+  const secretsManager = new SecretsManager(userData, { databaseExists: databaseExists(userData) });
+  let shownDialog = false;
+  await loadSecretsWithRecovery(secretsManager, {
+    offerNewKey: async (filePath) => {
+      shownDialog = true;
+      setSplashAlwaysOnTop(false);
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Falta el fichero de claves — CryptoFolio',
+        message: 'No se encuentra el fichero de claves de la aplicación.',
+        detail:
+          `Ruta esperada: ${filePath}\n\n` +
+          'Lo recomendado es cerrar y restaurar ese fichero desde una copia de seguridad.\n' +
+          'Si no tienes copia, puedes empezar con una clave nueva (se te pedirá confirmación).',
+        buttons: ['Cerrar', 'Empezar con una clave nueva'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
+    confirmNewKey: async () => {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Confirmar clave nueva — CryptoFolio',
+        message: '¿Seguro que quieres empezar con una clave nueva?',
+        detail: NEW_KEY_CONSEQUENCES,
+        buttons: ['Cancelar', 'Sí, empezar con una clave nueva'],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return response === 1;
+    },
   });
-  secretsManager.loadOrCreate();
+  if (shownDialog && !isDev) setSplashAlwaysOnTop(true);
 
   setSplashStatus('Iniciando base de datos...');
   console.log('[app] Arrancando PostgreSQL...');
@@ -133,7 +166,10 @@ app.whenReady().then(async () => {
     schedulePeriodicUpdateCheck(isDev, updaterDeps);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err ?? 'Error desconocido');
-    console.error('[app] Error fatal en startup:', message);
+    // En consola solo el tipo y el nombre del fichero: la ruta de userData va en el diálogo, no en el log.
+    const filePath = (err as { filePath?: unknown } | null)?.filePath;
+    console.error('[app] Error fatal en startup:',
+      typeof filePath === 'string' ? `${(err as Error).name} (${path.basename(filePath)})` : message);
     // Cerrar el splash ANTES del diálogo: el splash tiene alwaysOnTop y lo taparía.
     // El flag evita que window-all-closed dispare app.quit() mientras esperamos al usuario.
     handlingStartupError = true;

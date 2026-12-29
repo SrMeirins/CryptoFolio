@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { ConfigFileCorruptError, readJsonFile, writeJsonFileAtomic, type ConfigFs } from './shared/config-file';
+import { ConfigFileCorruptError, cleanStaleTempFiles, readJsonFile, writeJsonFileAtomic, type ConfigFs } from './shared/config-file';
 
 const CONFIG_FILE = 'electron-secrets.json';
 
@@ -20,7 +20,7 @@ interface SecretsConfig {
 export class SecretsFileMissingError extends Error {
   constructor(readonly filePath: string) {
     super(
-      `Falta el fichero de claves (${filePath}), pero ya existe una base de datos.\n` +
+      `Falta el fichero de claves (${filePath}), pero ya existen datos de la aplicación.\n` +
       'CryptoFolio no ha creado una clave nueva: con ella no podría descifrar las claves de ' +
       'servicio guardadas ni las copias cifradas con la clave anterior.\n' +
       'Qué hacer: cierra la aplicación, restaura electron-secrets.json desde una copia de ' +
@@ -34,6 +34,11 @@ export interface SecretsManagerOptions {
   /** ¿Existe ya una base de datos de la app? Si sí, no se regenera una clave perdida. */
   databaseExists?: boolean;
   fs?: ConfigFs & { existsSync(p: string): boolean };
+}
+
+/** La clave debe decodificar a 32 bytes (AES-256), igual que `loadMasterKey()` del backend. */
+function isValidKey(b64: unknown): b64 is string {
+  return typeof b64 === 'string' && Buffer.from(b64, 'base64').length === 32;
 }
 
 /**
@@ -61,15 +66,24 @@ export class SecretsManager {
 
   /** Carga la config existente o genera una nueva la primera vez. Idempotente. */
   loadOrCreate(): void {
+    cleanStaleTempFiles(this.configPath, this.fsImpl);
     if (this.fsImpl.existsSync(this.configPath)) {
       const cfg = readJsonFile<Partial<SecretsConfig>>(this.configPath, this.fsImpl);
-      if (typeof cfg.walletSyncEncryptionKey !== 'string' || cfg.walletSyncEncryptionKey === '') {
-        throw new ConfigFileCorruptError(this.configPath, 'falta walletSyncEncryptionKey');
+      if (!isValidKey(cfg.walletSyncEncryptionKey)) {
+        throw new ConfigFileCorruptError(this.configPath, 'walletSyncEncryptionKey ausente o no válida (debe ser de 32 bytes en base64)');
       }
       this.config = { walletSyncEncryptionKey: cfg.walletSyncEncryptionKey };
       return;
     }
     if (this.databaseExists) throw new SecretsFileMissingError(this.configPath);
+    this.createNewKey();
+  }
+
+  /**
+   * Genera y persiste una clave nueva. Solo se llama en el primer arranque o tras la
+   * confirmación explícita del usuario (las claves y copias de la anterior dejan de leerse).
+   */
+  createNewKey(): void {
     this.config = {
       // 32 bytes reales en base64 — mismo formato que loadMasterKey() espera
       // decodificar (`Buffer.from(b64, 'base64').length === 32`).
