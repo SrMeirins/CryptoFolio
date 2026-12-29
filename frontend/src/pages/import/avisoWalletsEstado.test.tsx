@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { avisoWallets } from './avisoWallets'
+import { avisoWallets } from './avisoWalletsEstado'
 import { AvisoWallets } from './AvisoWallets'
 
 const base = { walletsPropias: 0, importaciones: 0, retirosPendientes: 0, descartado: false }

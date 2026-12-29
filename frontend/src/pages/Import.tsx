@@ -30,7 +30,7 @@ import { useTituloImportacion } from './import/useTituloImportacion'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { failure } from '../utils/queryFailure'
 import { AvisoWallets } from './import/AvisoWallets'
-import { avisoWallets } from './import/avisoWallets'
+import { avisoWallets } from './import/avisoWalletsEstado'
 import { useSetupSeen } from '../hooks/useSetupSeen'
 
 /** Exchange con que se leyó el archivo i del lote (o el único). */

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { HardDrive, X } from 'lucide-react'
 import { cardClasses, iconButtonClasses } from '../../components/ui'
-import type { AvisoWallets as Variante } from './avisoWallets'
+import type { AvisoWallets as Variante } from './avisoWalletsEstado'
 
 const TEXTOS: Record<Variante, { titulo: string; cuerpo: string }> = {
   inicial: {
