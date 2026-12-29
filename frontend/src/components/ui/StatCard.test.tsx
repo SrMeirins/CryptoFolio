@@ -96,3 +96,17 @@ describe('StatCard (#410)', () => {
     expect(render()).not.toContain('data-slot=')
   })
 })
+
+describe('StatCard en pantallas estrechas (#750)', () => {
+  it('la cifra no se trunca nunca: salta de línea si no cabe', () => {
+    const html = render({ value: 1234567.89 })
+    expect(html).not.toMatch(/mono tabular-nums[^"]*\btruncate\b/)
+    expect(html).toContain('[overflow-wrap:anywhere]')
+  })
+
+  it('el rótulo solo se recorta desde sm; en móvil se lee entero', () => {
+    const html = render({ title: 'P&amp;L no realizado' })
+    expect(html).toContain('sm:truncate')
+    expect(html).not.toMatch(/(^|\s)truncate(\s|")/)
+  })
+})

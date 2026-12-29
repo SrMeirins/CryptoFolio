@@ -43,7 +43,7 @@ export function FichaResto({ ficha, currency, seleccionando, seleccionada, desha
           <span className="size-1.5 rounded-full shrink-0" style={{ backgroundColor: ficha.walletColor }} aria-hidden="true" />
           <span className="truncate" style={{ color: ink(ficha.walletColor) }}>{ficha.walletName}</span>
         </span>
-        <span className="mt-1.5 block mono tabular-nums text-xs text-fg-muted truncate">{formatAmount(ficha.quantity)}</span>
+        <span className="mt-1.5 block mono tabular-nums text-xs text-fg-muted [overflow-wrap:anywhere]">{formatAmount(ficha.quantity)}</span>
         <span className="mt-0.5 flex items-center justify-between gap-2 text-xs">
           <span className={`mono tabular-nums ${ficha.value > 1e-9 ? 'text-fg' : 'text-fg-subtle'}`}>{valor}</span>
           {ficha.ageDays !== null && <span className="text-[11px] text-fg-subtle whitespace-nowrap">{edadCorta(ficha.ageDays)}</span>}
