@@ -1,5 +1,5 @@
 import { db } from '../../db/client';
-import { loadAssetMetadata, prefetchHistoricalPrices } from '../prices/binance';
+import { loadAssetMetadata } from '../prices/binance';
 import { runFifoEngine, type FifoRunResult } from './engine';
 import { leerMarca } from './recalculoPendiente';
 import { textoComisionMayor } from './comisionMayor';
@@ -8,42 +8,25 @@ import { agruparDeficits, textoDeficitOperacion } from './avisoDeficit';
 
 // Recálculo del FIFO con su avance visible para toda la aplicación (#712). Lo usan
 // /fifo/run, /fifo/run/stream, la restauración de copias y, en segundo plano y
-// agrupado, las escrituras manuales (#713).
+// agrupado, las escrituras manuales (#713). Todos comparten una sola cola (#737):
+// como mucho un recálculo en marcha y otro pendiente, al que se suman las
+// peticiones que llegan mientras el primero corre.
 
 export type EstadoRecalculo =
   | { estado: 'ok' }
   | { estado: 'en-curso'; fase: 'precios' | 'fifo'; done: number; total: number }
   | { estado: 'fallido' };
 
-let enMarcha = 0;
+// Cambios en curso de `cambiarYRecalcular`: cuentan como recálculo en curso.
+let cambiando = 0;
 let avance: { fase: 'precios' | 'fifo'; done: number; total: number } = { fase: 'precios', done: 0, total: 0 };
 
 /** «ok» salvo que los datos se hayan sustituido y aún no haya lotes que les correspondan. */
 export async function estadoRecalculo(): Promise<EstadoRecalculo> {
   // Antes de consultar: si termina entre medias, la marca ya no está y sale «ok».
-  const activo = enMarcha > 0;
+  const enCurso = activo();
   if ((await leerMarca(db)) === null) return { estado: 'ok' };
-  return activo ? { estado: 'en-curso', ...avance } : { estado: 'fallido' };
-}
-
-// Precios históricos que necesita el motor, precargados antes de ejecutarlo
-// (respeta el límite de peticiones automáticamente).
-async function prefetchRequiredPrices(): Promise<void> {
-  await loadAssetMetadata();
-  const txRes = await db.query(
-    `SELECT DISTINCT cost_asset AS symbol, DATE(timestamp) AS date
-     FROM transactions
-     WHERE cost_asset IS NOT NULL
-       AND cost_asset NOT IN ('EUR')
-       AND operation_type IN ('BUY', 'SELL')
-     UNION
-     SELECT DISTINCT fee_asset AS symbol, DATE(timestamp) AS date
-     FROM transactions
-     WHERE fee_asset IS NOT NULL
-       AND fee_asset NOT IN ('EUR')
-     ORDER BY date`
-  );
-  await prefetchHistoricalPrices(txRes.rows.map((r: { symbol: string; date: string }) => ({ symbol: r.symbol, date: new Date(r.date) })));
+  return enCurso ? { estado: 'en-curso', ...avance } : { estado: 'fallido' };
 }
 
 // Avisos de cada operación en el último recálculo confirmado (#704, #706, #709): la
@@ -66,21 +49,24 @@ export function avisosDeOperacion(txId: string): string[] {
   return avisosPorOperacion.get(txId) ?? [];
 }
 
-/** Precarga los precios y ejecuta el motor, anotando la fase y el avance. */
-export async function recalcular(onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
-  if (enMarcha === 0) avance = { fase: 'precios', done: 0, total: 0 };
-  enMarcha++;
-  try {
-    await prefetchRequiredPrices();
-    const result = await runFifoEngine((done, total) => {
-      avance = { fase: 'fifo', done, total };
-      onProgress?.(done, total);
-    });
-    anotarAvisos(result);
-    return result;
-  } finally {
-    enMarcha--;
-  }
+/** Ejecuta el motor (que precarga sus precios), anotando la fase y el avance. */
+async function ejecutar(oyentes: ReadonlySet<(done: number, total: number) => void>): Promise<FifoRunResult> {
+  await loadAssetMetadata();
+  const result = await runFifoEngine((done, total) => {
+    avance = { fase: 'fifo', done, total };
+    for (const o of oyentes) o(done, total);
+  });
+  anotarAvisos(result);
+  return result;
+}
+
+/**
+ * Recalcula y devuelve el resultado. Si ya hay uno pendiente, se suma a él; si
+ * hay uno en marcha, espera al siguiente, que verá los cambios confirmados
+ * hasta que empiece (#737).
+ */
+export function recalcular(onProgress?: (done: number, total: number) => void): Promise<FifoRunResult> {
+  return encolar({ onProgress, ventana: false });
 }
 
 // El registro no lleva datos de la cartera: ni el objeto de error (pg añade la
@@ -104,9 +90,6 @@ function registrarFallo(contexto: string, err: unknown): void {
   console.error(`[ERROR] Recálculo FIFO ${contexto}: ${describirError(err)}`);
 }
 
-function recalcularEnSegundoPlano(contexto: string): void {
-  recalcular().then(result => registrarErrores(contexto, result), (err: unknown) => registrarFallo(contexto, err));
-}
 
 /**
  * Aplica un cambio que deja la marca de pendiente y lanza el recálculo sin
@@ -115,14 +98,14 @@ function recalcularEnSegundoPlano(contexto: string): void {
  * no se recalcula.
  */
 export async function cambiarYRecalcular<T>(contexto: string, cambio: () => Promise<T>): Promise<T> {
-  if (enMarcha === 0) avance = { fase: 'precios', done: 0, total: 0 };
-  enMarcha++;
+  if (!activo()) avance = { fase: 'precios', done: 0, total: 0 };
+  cambiando++;
   try {
     const valor = await cambio();
-    if (valor !== false) recalcularEnSegundoPlano(contexto);
+    if (valor !== false) void encolar({ contexto, ventana: false }).catch(() => undefined);
     return valor;
   } finally {
-    enMarcha--;
+    cambiando--;
   }
 }
 
@@ -137,29 +120,78 @@ export async function cambiarYRecalcular<T>(contexto: string, cambio: () => Prom
 /** Espera desde la primera escritura de una tanda hasta recalcular. */
 export const VENTANA_AGRUPAR_MS = 300;
 
-interface Tanda { contextos: Set<string>; hecha: Promise<void>; terminar: () => void }
+interface Tanda {
+  /** Escrituras programadas: su fallo se registra con este contexto. */
+  contextos: Set<string>;
+  oyentes: Set<(done: number, total: number) => void>;
+  hecha: Promise<FifoRunResult>;
+  resolver: (r: FifoRunResult) => void;
+  rechazar: (e: unknown) => void;
+  /** Ya espera la ventana de agrupar. */
+  armada: boolean;
+  /** Alguien espera su resultado (`recalcular`): no espera la ventana. */
+  directa: boolean;
+}
 
-// Tanda esperando la ventana o a que acabe la que corre; como mucho una.
+// Tanda pendiente (esperando la ventana o a que acabe la que corre) y la que corre.
 let siguiente: Tanda | null = null;
 let corriendo: Promise<void> | null = null;
+let temporizador: ReturnType<typeof setTimeout> | null = null;
 
-function armar(): void {
-  setTimeout(lanzar, VENTANA_AGRUPAR_MS);
+const activo = () => cambiando > 0 || siguiente !== null || corriendo !== null;
+
+function encolar(p: { contexto?: string; onProgress?: (done: number, total: number) => void; ventana: boolean }): Promise<FifoRunResult> {
+  if (!siguiente) {
+    if (!activo()) avance = { fase: 'precios', done: 0, total: 0 };
+    let resolver!: (r: FifoRunResult) => void;
+    let rechazar!: (e: unknown) => void;
+    const hecha = new Promise<FifoRunResult>((res, rej) => { resolver = res; rechazar = rej; });
+    // Sin nadie que la espere (solo escrituras programadas), un fallo no debe quedar sin capturar.
+    hecha.catch(() => undefined);
+    siguiente = { contextos: new Set(), oyentes: new Set(), hecha, resolver, rechazar, armada: false, directa: false };
+  }
+  const tanda = siguiente;
+  if (p.contexto) tanda.contextos.add(p.contexto);
+  if (p.onProgress) tanda.oyentes.add(p.onProgress);
+  if (!p.ventana) tanda.directa = true;
+  if (!corriendo) {
+    if (!p.ventana) {
+      // Una petición directa no espera la ventana de agrupar.
+      if (temporizador) clearTimeout(temporizador);
+      temporizador = null;
+      lanzar();
+    } else {
+      armar(tanda);
+    }
+  }
+  return tanda.hecha;
+}
+
+function armar(tanda: Tanda): void {
+  if (tanda.armada) return;
+  tanda.armada = true;
+  temporizador = setTimeout(lanzar, VENTANA_AGRUPAR_MS);
 }
 
 function lanzar(): void {
+  temporizador = null;
   const tanda = siguiente as Tanda;
   siguiente = null;
   const contexto = [...tanda.contextos].join(', ');
   // Cada tanda empieza su avance desde cero, aunque la anterior acabe de terminar.
   avance = { fase: 'precios', done: 0, total: 0 };
-  corriendo = recalcular()
-    .then(result => registrarErrores(contexto, result), (err: unknown) => registrarFallo(contexto, err))
+  corriendo = ejecutar(tanda.oyentes)
+    .then(result => {
+      if (contexto) registrarErrores(contexto, result);
+      tanda.resolver(result);
+    }, (err: unknown) => {
+      if (contexto) registrarFallo(contexto, err);
+      tanda.rechazar(err);
+    })
     .finally(() => {
-      enMarcha--;
       corriendo = null;
-      tanda.terminar();
-      if (siguiente) armar();
+      if (siguiente?.directa) lanzar();
+      else if (siguiente) armar(siguiente);
     });
 }
 
@@ -170,17 +202,17 @@ function lanzar(): void {
  * incluye esta escritura; un fallo queda en el registro y en el estado.
  */
 export function programarRecalculo(contexto: string): Promise<void> {
-  if (!siguiente) {
-    if (enMarcha === 0) avance = { fase: 'precios', done: 0, total: 0 };
-    enMarcha++;
-    let terminar!: () => void;
-    const hecha = new Promise<void>(r => { terminar = r; });
-    siguiente = { contextos: new Set(), hecha, terminar };
-    if (!corriendo) armar();
+  const hecha = encolar({ contexto, ventana: true });
+  let envuelta = envueltas.get(hecha);
+  if (!envuelta) {
+    envuelta = hecha.then(() => undefined, () => undefined);
+    envueltas.set(hecha, envuelta);
   }
-  siguiente.contextos.add(contexto);
-  return siguiente.hecha;
+  return envuelta;
 }
+
+// La misma promesa para todas las escrituras de una tanda.
+const envueltas = new WeakMap<Promise<FifoRunResult>, Promise<void>>();
 
 /**
  * Al arrancar (#713): si el servidor se paró con un recálculo pendiente, lo
@@ -192,5 +224,5 @@ export async function reanudarRecalculoPendiente(): Promise<void> {
 
 /** Se cumple cuando no queda ningún recálculo programado ni en marcha. */
 export async function recalculosTerminados(): Promise<void> {
-  while (siguiente || corriendo) await (siguiente?.hecha ?? corriendo);
+  while (siguiente || corriendo) await (siguiente?.hecha.catch(() => undefined) ?? corriendo);
 }

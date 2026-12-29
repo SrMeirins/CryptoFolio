@@ -3,10 +3,10 @@ import { Pool } from 'pg';
 import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 
 // Estado del recálculo pendiente tras restaurar (#712), con datos sintéticos.
+// La carga de los pares de precios abre la fase «precios»: sirve para detener o hacer fallar el recálculo.
 const { prefetchMock } = vi.hoisted(() => ({ prefetchMock: vi.fn(() => Promise.resolve()) }));
 vi.mock('../prices/binance', () => ({
-  loadAssetMetadata: vi.fn(() => Promise.resolve()),
-  prefetchHistoricalPrices: prefetchMock,
+  loadAssetMetadata: prefetchMock,
   getHistoricalPriceEur: vi.fn(() => Promise.resolve(100)),
 }));
 
@@ -137,6 +137,47 @@ describe('recálculo pendiente (#712)', () => {
         await Promise.all([primera, b]);
         await mod.recalculosTerminados();
         expect(run).toHaveBeenCalledTimes(2);
+      } finally {
+        run.mockRestore();
+      }
+    });
+
+    it('dos recálculos solicitados a la vez se coalescen en uno pendiente (#737)', async () => {
+      const engine = await import('./engine');
+      const run = vi.spyOn(engine, 'runFifoEngine');
+      let soltar!: () => void;
+      prefetchMock.mockImplementationOnce(() => new Promise<void>(r => { soltar = r; }));
+      try {
+        const enMarcha = mod.recalcular();
+        await vi.waitFor(() => expect(soltar).toBeDefined());
+        // Dos peticiones directas y una escritura mientras corre: un único recálculo posterior.
+        const a = mod.recalcular();
+        const b = mod.recalcular();
+        const escritura = mod.programarRecalculo('escritura');
+        expect(a).toBe(b);
+        expect(a).not.toBe(enMarcha);
+        soltar();
+        const [r0, ra, rb] = await Promise.all([enMarcha, a, b, escritura]);
+        expect(ra).toBe(rb);
+        expect(r0).not.toBe(ra);
+        await mod.recalculosTerminados();
+        expect(run).toHaveBeenCalledTimes(2);
+      } finally {
+        run.mockRestore();
+      }
+    });
+
+    it('una petición directa no espera la ventana de agrupar de una escritura pendiente (#737)', async () => {
+      const engine = await import('./engine');
+      const run = vi.spyOn(engine, 'runFifoEngine');
+      try {
+        const escritura = mod.programarRecalculo('escritura');
+        const directa = mod.recalcular();
+        expect(run).toHaveBeenCalledTimes(0);
+        await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1), { timeout: mod.VENTANA_AGRUPAR_MS / 2 });
+        await Promise.all([escritura, directa]);
+        await mod.recalculosTerminados();
+        expect(run).toHaveBeenCalledTimes(1);
       } finally {
         run.mockRestore();
       }

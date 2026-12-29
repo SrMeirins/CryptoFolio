@@ -315,45 +315,6 @@ async function cachePrice(symbol: string, price: number, dateStr: string, source
   );
 }
 
-// ── Precarga paralela ──────────────────────────────────────────────────────
-export async function prefetchHistoricalPrices(
-  required: Array<{ symbol: string; date: Date }>
-): Promise<void> {
-  if (required.length === 0) return;
-
-  const unique = new Map<string, Date>();
-  for (const { symbol, date } of required) {
-    if (symbol === 'EUR') continue;
-    const key = `${symbol}|${date.toISOString().slice(0, 10)}`;
-    if (!unique.has(key)) unique.set(key, date);
-  }
-
-  const toFetch: Array<{ symbol: string; date: Date }> = [];
-  for (const [key, date] of unique) {
-    const symbol = key.split('|')[0];
-    const cached = await db.query(
-      'SELECT id FROM price_cache WHERE asset = $1 AND price_date = $2',
-      [symbol, date.toISOString().slice(0, 10)]
-    );
-    if (cached.rows.length === 0) toFetch.push({ symbol, date });
-  }
-
-  if (toFetch.length === 0) return;
-
-  // Binance klines: peso 2, límite ~1200/min → máx ~600 llamadas/min (~10/seg).
-  // Batches de 5 con 600ms entre lotes = ~8 llamadas/seg, con margen de seguridad.
-  const CONCURRENCY = 5;
-  const BATCH_DELAY_MS = 600;
-
-  for (let i = 0; i < toFetch.length; i += CONCURRENCY) {
-    const batch = toFetch.slice(i, i + CONCURRENCY);
-    await Promise.allSettled(
-      batch.map(({ symbol, date }) => getHistoricalPriceEur(symbol, date).catch(() => {}))
-    );
-    if (i + CONCURRENCY < toFetch.length) await sleep(BATCH_DELAY_MS);
-  }
-}
-
 export async function loadAssetMetadata(): Promise<void> {
   await loadPairCache();
 }
