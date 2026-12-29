@@ -3,12 +3,12 @@ import request from 'supertest';
 import { createTestDatabase, TestDatabase } from '../test/setup-test-db';
 
 // GET /api/v1/pnl/daily (#165): validación de parámetros y respuesta.
-const { getDailyPnlMock, getIntradayPnlMock, getDayDetailMock } = vi.hoisted(() => ({
-  getDailyPnlMock: vi.fn(), getIntradayPnlMock: vi.fn(), getDayDetailMock: vi.fn(),
+const { getDailyPnlMock, getIntradayPnlMock, getDayDetailMock, getDaysDetailMock } = vi.hoisted(() => ({
+  getDailyPnlMock: vi.fn(), getIntradayPnlMock: vi.fn(), getDayDetailMock: vi.fn(), getDaysDetailMock: vi.fn(),
 }));
 vi.mock('../modules/pnl/pnlService', () => ({ getDailyPnl: getDailyPnlMock }));
 vi.mock('../modules/pnl/intraday', () => ({ getIntradayPnl: getIntradayPnlMock }));
-vi.mock('../modules/pnl/dayDetail', () => ({ getDayDetail: getDayDetailMock }));
+vi.mock('../modules/pnl/dayDetail', () => ({ getDayDetail: getDayDetailMock, getDaysDetail: getDaysDetailMock }));
 
 let testDb: TestDatabase;
 let app: import('express').Express;
@@ -45,8 +45,33 @@ describe('GET /api/v1/pnl/daily', () => {
     getDailyPnlMock.mockResolvedValueOnce(body);
     const res = await request(app).get('/api/v1/pnl/daily?from=2026-01-01&to=2026-01-31');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(body);
+    expect(res.body).toEqual({ ...body, serie: expect.any(String) });
     expect(getDailyPnlMock).toHaveBeenCalledWith({ from: '2026-01-01', to: '2026-01-31', currency: 'EUR' });
+  });
+
+  it('refresco incremental (#739): con la serie vigente solo los días desde since; con otra, la serie completa', async () => {
+    const days = ['2026-01-01', '2026-01-02', '2026-01-03'].map(date => ({ date }));
+    const body = { from: '2026-01-01', to: '2026-01-03', days, totalPnl: 1 };
+    getDailyPnlMock.mockResolvedValue(body);
+    const completa = await request(app).get('/api/v1/pnl/daily');
+    expect(completa.body.days).toHaveLength(3);
+    expect(completa.body.parcial).toBeUndefined();
+    const serie: string = completa.body.serie;
+    expect(serie).toMatch(/lotes:.*transacciones:.*#Europe\/Madrid$/);
+    const parcial = await request(app).get('/api/v1/pnl/daily').query({ since: '2026-01-02', serie });
+    expect(parcial.body).toMatchObject({ parcial: true, serie, totalPnl: 1 });
+    expect(parcial.body.days.map((d: { date: string }) => d.date)).toEqual(['2026-01-02', '2026-01-03']);
+    const otra = await request(app).get('/api/v1/pnl/daily').query({ since: '2026-01-02', serie: 'otra' });
+    expect(otra.body.days).toHaveLength(3);
+    expect(otra.body.parcial).toBeUndefined();
+    // Con un rango explícito no hay parcial: since se ignora.
+    const rango = await request(app).get('/api/v1/pnl/daily').query({ from: '2026-01-01', since: '2026-01-02', serie });
+    expect(rango.body.days).toHaveLength(3);
+    getDailyPnlMock.mockReset();
+  });
+
+  it('since con formato inválido es 400', async () => {
+    expect((await request(app).get('/api/v1/pnl/daily?since=ayer')).status).toBe(400);
   });
 
   it('un error interno devuelve un mensaje genérico', async () => {
@@ -134,6 +159,50 @@ describe('GET /api/v1/pnl/day (#216)', () => {
   it('un error interno devuelve un mensaje genérico', async () => {
     getDayDetailMock.mockRejectedValueOnce(new Error('detalle interno sensible'));
     const res = await request(app).get('/api/v1/pnl/day?date=2026-01-01');
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('sensible');
+  });
+});
+
+describe('GET /api/v1/pnl/days (#739)', () => {
+  beforeAll(async () => {
+    testDb = await createTestDatabase();
+    process.env.DATABASE_URL = testDb.connectionString;
+    app = (await import('../app')).default;
+  });
+  afterAll(async () => { if (testDb) await testDb.teardown(); });
+
+  it.each([
+    ['sin fechas', ''],
+    ['fecha con formato inválido', '?dates=01-01-2026'],
+    ['una fecha inexistente en la lista', '?dates=2026-01-01,2026-02-30'],
+    ['fecha futura', '?dates=2999-01-01'],
+    ['más de 31 fechas', `?dates=${Array.from({ length: 32 }, (_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`).join(',')}`],
+    ['primera y última a más de 62 días', '?dates=2026-01-01,2026-04-01'],
+    ['moneda no soportada', '?dates=2026-01-01&currency=GBP'],
+    ['parámetro desconocido', '?dates=2026-01-01&from=2026-01-01'],
+  ])('400 con %s, sin calcular', async (_caso, query) => {
+    getDaysDetailMock.mockClear();
+    const res = await request(app).get(`/api/v1/pnl/days${query}`);
+    expect(res.status).toBe(400);
+    expect(getDaysDetailMock).not.toHaveBeenCalled();
+  });
+
+  it('devuelve el detalle de todos los días en una consulta, y 200 con lista vacía sin actividad', async () => {
+    getDaysDetailMock.mockResolvedValueOnce([{ date: '2026-01-02' }]);
+    const res = await request(app).get('/api/v1/pnl/days?dates=2026-01-02,2026-01-01&currency=USD');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ currency: 'USD', days: [{ date: '2026-01-02' }] });
+    expect(getDaysDetailMock).toHaveBeenCalledWith(['2026-01-02', '2026-01-01'], 'USD');
+    getDaysDetailMock.mockResolvedValueOnce([]);
+    const vacio = await request(app).get('/api/v1/pnl/days?dates=2026-01-01');
+    expect(vacio.status).toBe(200);
+    expect(vacio.body).toEqual({ currency: 'EUR', days: [] });
+  });
+
+  it('un error interno devuelve un mensaje genérico', async () => {
+    getDaysDetailMock.mockRejectedValueOnce(new Error('detalle interno sensible'));
+    const res = await request(app).get('/api/v1/pnl/days?dates=2026-01-01');
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('sensible');
   });

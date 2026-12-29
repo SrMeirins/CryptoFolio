@@ -70,6 +70,10 @@ export interface DailyPnlResponse {
   dietzPct: number
   peakCapitalPct: number
   days: DailyPnlDay[]
+  /** Versión de los datos de los que sale la serie (#739): el refresco incremental solo vale con la misma. */
+  serie?: string
+  /** Respuesta incremental: `days` empieza en `since`; el resto de campos son los de la serie completa. */
+  parcial?: boolean
   // Base del día en curso para recalcularlo con los precios en vivo (#213); null si hoy no está en el rango
   // o si el cierre de ayer aún no está completo (#334).
   today: LiveDayBase | null
@@ -1152,15 +1156,19 @@ export const portfolioApi = {
     api.post<{ id: string }>('/imports/cobertura/revisiones', data),
   deshacerRevisionCobertura: (id: string) => api.delete<{ ok: boolean }>(`/imports/cobertura/revisiones/${encodeURIComponent(id)}`),
   // P&L diario por día local (Europe/Madrid), #165/#166. Sin `from`: desde la primera actividad.
-  getDailyPnl: (from?: string, to?: string, currency: Currency = 'EUR') => {
+  getDailyPnl: (from?: string, to?: string, currency: Currency = 'EUR', incremental?: { since: string; serie: string }) => {
     const params = new URLSearchParams({ currency })
     if (from) params.set('from', from)
     if (to) params.set('to', to)
+    if (incremental) { params.set('since', incremental.since); params.set('serie', incremental.serie) }
     const query = params.toString()
     return api.get<DailyPnlResponse>(`/v1/pnl/daily${query ? `?${query}` : ''}`)
   },
   // Detalle de un día del calendario de P&L (#216).
   getDayDetail: (date: string, currency: Currency = 'EUR') => api.get<DayDetailResponse>(`/v1/pnl/day?${new URLSearchParams({ date, currency })}`),
+  // Detalle de varios días en una consulta (#739); los días sin actividad no vienen.
+  getDaysDetail: (dates: readonly string[], currency: Currency = 'EUR') =>
+    api.get<{ currency: Currency; days: DayDetailResponse[] }>(`/v1/pnl/days?${new URLSearchParams({ dates: dates.join(','), currency })}`),
   // Evolución de las últimas 24 h cada 15 min (#215).
   getIntradayPnl: (currency: Currency = 'EUR') => api.get<IntradayPnlResponse>(`/v1/pnl/intraday?${new URLSearchParams({ currency })}`),
   getPreparacionHistoricos: () => api.get<PreparacionHistoricos>('/v1/pnl/preparacion'),

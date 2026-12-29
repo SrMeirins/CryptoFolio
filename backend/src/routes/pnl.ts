@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { estadoPreparacion, getDailyPnl } from '../modules/pnl/pnlService';
 import { getIntradayPnl } from '../modules/pnl/intraday';
-import { getDayDetail } from '../modules/pnl/dayDetail';
+import { versionDatosPnl } from '../modules/pnl/positions';
+import { getDayDetail, getDaysDetail } from '../modules/pnl/dayDetail';
 import { localDateOf } from '../modules/prices/closePrices';
 import { db } from '../db/client';
 import { getAppTimezone } from '../modules/time/appTimezone';
@@ -24,6 +25,10 @@ const querySchema = z.strictObject({
   from: daySchema.optional(),
   to: daySchema.optional(),
   currency: currencySchema,
+  // Refresco incremental (#739): solo los días desde `since`, siempre que `serie`
+  // siga siendo la de los datos actuales (solo con la serie completa, sin from ni to).
+  since: daySchema.optional(),
+  serie: z.string().max(200).optional(),
 });
 
 /**
@@ -51,7 +56,15 @@ router.get('/daily', async (req: Request, res: Response) => {
     return;
   }
   try {
-    res.json(await getDailyPnl(parsed.data));
+    const { since, serie: serieCliente, ...consulta } = parsed.data;
+    // La serie (versión de los datos y zona) se lee antes de calcular: si algo
+    // cambia durante el cálculo, la siguiente petición verá otra y pedirá todo.
+    const serie = `${await versionDatosPnl()}#${await getAppTimezone(db)}`;
+    const resultado = await getDailyPnl(consulta);
+    const parcial = since !== undefined && !consulta.from && !consulta.to && serieCliente === serie && !serie.startsWith('#');
+    res.json(parcial
+      ? { ...resultado, serie, parcial: true, days: resultado.days.filter(d => d.date >= since) }
+      : { ...resultado, serie });
   } catch (e) {
     sendInternalError(res, e, 'GET /api/v1/pnl/daily');
   }
@@ -104,6 +117,33 @@ router.get('/day', async (req: Request, res: Response) => {
     res.json(detail);
   } catch (e) {
     sendInternalError(res, e, 'GET /api/v1/pnl/day');
+  }
+});
+
+// Máximo de días por consulta por lote y separación máxima entre el primero y el último.
+const MAX_DIAS_LOTE = 31;
+const MAX_RANGO_LOTE = 62;
+const daysQuerySchema = z.strictObject({
+  dates: z.string().transform(v => v.split(',')).pipe(z.array(daySchema).min(1).max(MAX_DIAS_LOTE)),
+  currency: currencySchema,
+});
+
+// GET /api/v1/pnl/days?dates=YYYY-MM-DD,YYYY-MM-DD&currency=EUR|USD (#739)
+// Detalle de varios días en una sola consulta (el resumen de 7 días del Dashboard).
+// Los días sin actividad no aparecen: sin operaciones responde 200 con lista vacía.
+router.get('/days', async (req: Request, res: Response) => {
+  const parsed = daysQuerySchema.safeParse(req.query);
+  const today = localDateOf(await getAppTimezone(db), Date.now());
+  const ordenadas = parsed.success ? [...parsed.data.dates].sort() : [];
+  const rango = ordenadas.length ? (Date.parse(`${ordenadas[ordenadas.length - 1]}T00:00:00Z`) - Date.parse(`${ordenadas[0]}T00:00:00Z`)) / 86_400_000 : 0;
+  if (!parsed.success || ordenadas[ordenadas.length - 1] > today || rango > MAX_RANGO_LOTE) {
+    res.status(400).json({ error: `Parámetros inválidos: dates con hasta ${MAX_DIAS_LOTE} fechas YYYY-MM-DD separadas por comas, no futuras y a menos de ${MAX_RANGO_LOTE} días entre la primera y la última; currency=EUR|USD` });
+    return;
+  }
+  try {
+    res.json({ currency: parsed.data.currency, days: await getDaysDetail(parsed.data.dates, parsed.data.currency) });
+  } catch (e) {
+    sendInternalError(res, e, 'GET /api/v1/pnl/days');
   }
 });
 

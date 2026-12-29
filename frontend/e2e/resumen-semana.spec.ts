@@ -90,3 +90,68 @@ test('a 390 px el resumen no desborda', async ({ page }) => {
   await expect(page.getByTestId('resumen-semana')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false)
 })
+
+// #739: el resumen ya no pide un detalle por día (siete `pnl/day`) ni repite la serie.
+test('abrir el Dashboard pide una sola vez la serie diaria y los siete días en una petición', async ({ page }) => {
+  const dia: string[] = []
+  const serie: string[] = []
+  const lote: string[] = []
+  page.on('request', req => {
+    const url = new URL(req.url())
+    if (url.pathname.endsWith('/pnl/day')) dia.push(req.url())
+    else if (url.pathname.endsWith('/pnl/days')) lote.push(req.url())
+    // La otra moneda se precarga a propósito para cambiar al instante: no cuenta.
+    else if (url.pathname.endsWith('/pnl/daily') && !url.searchParams.has('from') && url.searchParams.get('currency') === 'EUR') serie.push(req.url())
+  })
+  await page.goto('/')
+  await expect(celda(page, /P&L de la semana/).locator('.mono').first()).toHaveText(/\d/, { timeout: 20_000 })
+  await expect(celda(page, /Mejor y peor/)).toBeVisible()
+  await expect(celda(page, /Mejor y peor/).locator('.skeleton')).toHaveCount(0, { timeout: 20_000 })
+  expect(dia).toEqual([])
+  expect(lote).toHaveLength(1)
+  expect(new URL(lote[0]).searchParams.get('dates')?.split(',')).toHaveLength(7)
+  // Una sola petición de la serie completa (en la moneda en pantalla), la de todos los paneles que la comparten.
+  expect(serie).toHaveLength(1)
+})
+
+test('con la base vacía no hay detalle de días ni errores 404 en consola', async ({ page }) => {
+  const errores: string[] = []
+  page.on('console', m => { if (m.type() === 'error') errores.push(m.text()) })
+  const pedidos: string[] = []
+  page.on('request', req => { if (/\/pnl\/days?(\?|$)/.test(new URL(req.url()).pathname + new URL(req.url()).search)) pedidos.push(req.url()) })
+  await page.route('**/api/v1/pnl/daily*', route => route.fulfill({ json: {
+    currency: 'EUR', from: '2026-01-01', to: '2026-01-01', timezone: 'Europe/Madrid', refreshing: false, totalPnl: 0, twrPct: 0,
+    dietzPct: 0, peakCapitalPct: 0, days: [], today: null, progreso: { listos: 0, total: 0 }, sinPrecio: [], serie: 'vacia',
+  } }))
+  await page.goto('/')
+  await expect(celda(page, /P&L de la semana/).locator('.mono').first()).toHaveText(/0/, { timeout: 20_000 })
+  await expect(celda(page, /Mejor y peor/)).toContainText('Ninguno en verde')
+  expect(pedidos).toEqual([])
+  expect(errores.filter(e => /404/.test(e))).toEqual([])
+})
+
+test('el refresco de 60 s pide solo los días nuevos y la serie sigue entera', async ({ page }) => {
+  await page.clock.install()
+  const respuestas: Array<{ url: string; bytes: number; dias: number; parcial: boolean }> = []
+  page.on('response', async res => {
+    const url = new URL(res.url())
+    if (!url.pathname.endsWith('/pnl/daily') || url.searchParams.has('from') || url.searchParams.get('currency') !== 'EUR') return
+    const cuerpo = await res.json() as { days: unknown[]; parcial?: boolean }
+    respuestas.push({ url: res.url(), bytes: JSON.stringify(cuerpo).length, dias: cuerpo.days.length, parcial: cuerpo.parcial === true })
+  })
+  await page.goto('/')
+  await expect(celda(page, /P&L de la semana/).locator('.mono').first()).toHaveText(/\d/, { timeout: 20_000 })
+  const cifra = (await celda(page, /P&L de la semana/).locator('.mono').first().innerText()).trim()
+  expect(respuestas).toHaveLength(1)
+  expect(respuestas[0].parcial).toBe(false)
+  await page.clock.fastForward(61_000)
+  await expect.poll(() => respuestas.length, { timeout: 15_000 }).toBeGreaterThan(1)
+  const refresco = respuestas[1]
+  expect(new URL(refresco.url).searchParams.get('since')).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  expect(refresco.parcial).toBe(true)
+  expect(refresco.dias).toBeLessThanOrEqual(3)
+  expect(refresco.bytes).toBeLessThan(respuestas[0].bytes / 20)
+  // Tras mezclar, el resumen sigue mostrando la cifra de la semana.
+  await expect(celda(page, /P&L de la semana/).locator('.mono').first()).toHaveText(/\d/)
+  expect(cifra).toMatch(/\d/)
+})
