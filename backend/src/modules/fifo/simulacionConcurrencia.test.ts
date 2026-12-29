@@ -66,28 +66,34 @@ describe('simulación y escrituras reales: orden de bloqueos (#738)', () => {
     }
   });
 
-  it('el recálculo no espera la fila de versión de una escritura abierta al guardar precios de rendimientos', async () => {
+  it('guardar los precios de rendimientos no espera la fila de versión y deja la marca desactivada', async () => {
     const { bloquearMotor } = await import('./engine');
+    const { anotarPrecioRendimiento, guardarPreciosRendimiento } = await import('./precioRendimiento');
     const usuario: PoolClient = await pool.connect();
     const motor: PoolClient = await pool.connect();
     try {
-      const id = (await pool.query(
+      const fila = { id: '', operation_type: 'STAKING_REWARD', asset: 'SOL', timestamp: new Date('2025-03-01T10:00:00Z'), price_per_unit: null };
+      fila.id = (await pool.query(
         `INSERT INTO transactions (wallet_id, operation_type, timestamp, asset, amount, amount_net)
-         VALUES ($1, 'STAKING_REWARD', '2025-03-01T10:00:00Z', 'SOL', 1, 1) RETURNING id`, [wallet])).rows[0].id;
+         VALUES ($1, 'STAKING_REWARD', $2, 'SOL', 1, 1) RETURNING id`, [wallet, fila.timestamp])).rows[0].id;
+      // Otra operación igual que el usuario no retiene (se crea antes de que retenga la versión).
+      const otra = { ...fila, id: (await pool.query(
+        `INSERT INTO transactions (wallet_id, operation_type, timestamp, asset, amount, amount_net)
+         VALUES ($1, 'STAKING_REWARD', $2, 'SOL', 2, 2) RETURNING id`, [wallet, fila.timestamp])).rows[0].id };
       await usuario.query('BEGIN');
-      await usuario.query(`UPDATE transactions SET notes = 'x' WHERE asset = 'ETH'`); // retiene la fila de versión
+      await usuario.query(`UPDATE transactions SET notes = 'x' WHERE id = $1`, [fila.id]); // retiene la fila de versión y la operación
       await motor.query('BEGIN');
       await bloquearMotor(motor);
       await motor.query(`SET LOCAL lock_timeout = '500ms'`);
-      // Como guardarPreciosRendimiento: sin tocar la versión, no espera a `usuario`.
-      await motor.query(`SELECT set_config('cryptofolio.sin_version', 'on', true)`);
-      await motor.query(`UPDATE transactions SET price_per_unit = 7 WHERE id = $1`, [id]);
-      await motor.query('COMMIT');
-      expect((await pool.query(`SELECT price_per_unit::float AS p FROM transactions WHERE id = $1`, [id])).rows[0].p).toBe(7);
-      // Sin la variable, el mismo UPDATE sí espera esa fila (y vence el lock_timeout).
-      await motor.query('BEGIN');
+      const resultado = {} as Parameters<typeof guardarPreciosRendimiento>[0];
+      anotarPrecioRendimiento(resultado, otra, 7);
+      // Guardar el precio no espera a `usuario` (no marca la versión)...
+      expect(await guardarPreciosRendimiento(resultado, motor)).toBe(1);
+      // ...y la marca queda desactivada: una escritura posterior de la misma transacción sí marca
+      // la versión, así que espera esa fila y vence el lock_timeout.
+      expect((await motor.query(`SELECT current_setting('cryptofolio.sin_version', true) AS v`)).rows[0].v).toBe('off');
       await motor.query(`SET LOCAL lock_timeout = '300ms'`);
-      await expect(motor.query(`UPDATE transactions SET price_per_unit = 8 WHERE id = $1`, [id])).rejects.toThrow(/lock timeout/);
+      await expect(motor.query(`UPDATE transactions SET notes = 'y' WHERE id = $1`, [otra.id])).rejects.toThrow(/lock timeout/);
     } finally {
       await motor.query('ROLLBACK').catch(() => undefined);
       await usuario.query('ROLLBACK').catch(() => undefined);

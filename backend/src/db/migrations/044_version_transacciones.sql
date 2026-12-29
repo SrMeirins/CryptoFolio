@@ -1,9 +1,10 @@
 -- 044 — Versión de las transacciones (#738, auditoría RENDIMIENTO-02). Una fila
--- por conjunto de datos con un valor opaco que cambia en cada escritura: sirve
+-- por conjunto de datos con un valor opaco que cambia en cada escritura (salvo
+-- los precios de rendimientos que escribe el motor FIFO, ver más abajo): sirve
 -- para saber si una caché de servidor (los emparejamientos de traspasos del
 -- Historial, #738; los eventos de posición del P&L, #739) sigue vigente sin
 -- recorrer los datos. Dos disparadores por sentencia (uno para INSERT, UPDATE y
--- DELETE, otro para TRUNCATE) cubren cualquier escritura, venga de una ruta, de
+-- DELETE, otro para TRUNCATE) cubren cualquier escritura (con esa excepción), venga de una ruta, de
 -- una importación o de una restauración, sin depender de que cada una avise.
 -- El valor es un UUID nuevo en cada cambio (no un contador): una restauración
 -- que devolviera la tabla a un valor anterior no podría repetir uno ya visto.
@@ -21,7 +22,9 @@
 -- simulación de «Nueva operación» sigue esa regla. El motor FIFO, que escribe
 -- el precio de los rendimientos en transactions (guardarPreciosRendimiento),
 -- desactiva la marca con la variable de transacción cryptofolio.sin_version
--- (no afecta a los emparejamientos) y así no compite por la fila con las
+-- (no afecta a los emparejamientos, pero esa versión NO cubre price_per_unit de
+-- rendimientos escrito por el motor: una caché que lo use debe invalidarse al
+-- recalcular) y así no compite por la fila con las
 -- escrituras de los usuarios.
 -- Reversión: migrations/down/044_version_transacciones.sql
 CREATE TABLE IF NOT EXISTS versiones_datos (

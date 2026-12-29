@@ -274,7 +274,9 @@ export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<st
 
 // Caché de servidor de los emparejamientos (#738, compartida con #739): se
 // valida con la versión de las transacciones (migración 044), que cambia en
-// cualquier escritura, así que no hace falta avisar desde cada ruta. La versión
+// cualquier escritura, así que no hace falta avisar desde cada ruta. Única
+// excepción: los precios de rendimientos que escribe el motor FIFO
+// (price_per_unit) no la cambian, y los emparejamientos no dependen de ellos. La versión
 // se lee ANTES que los datos: si una escritura se confirma entre las dos
 // lecturas, la entrada queda con la versión vieja y la siguiente petición
 // recarga (nunca se sirve algo más viejo que su versión).

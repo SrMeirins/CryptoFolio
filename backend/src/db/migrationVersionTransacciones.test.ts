@@ -59,7 +59,30 @@ describe('migración 044: versión de las transacciones (#738)', () => {
     expect(await disparadores()).toHaveLength(2);
   });
 
+  it('tras reaplicar la 044, la marca sin_version evita cambiar la versión y sin ella sí (la 044 y schema.sql no divergen)', async () => {
+    await pool.query(up);
+    const w = (await pool.query(`SELECT id FROM wallets LIMIT 1`)).rows[0].id;
+    const id = (await pool.query(
+      `INSERT INTO transactions (wallet_id, operation_type, timestamp, asset, amount, amount_net) VALUES ($1, 'BUY', NOW(), 'BTC', 1, 1) RETURNING id`, [w])).rows[0].id;
+    const cliente = await pool.connect();
+    try {
+      await cliente.query('BEGIN');
+      const leer = async () => (await cliente.query(`SELECT version FROM versiones_datos WHERE nombre = 'transacciones'`)).rows[0].version as string;
+      const v0 = await leer();
+      await cliente.query(`SELECT set_config('cryptofolio.sin_version', 'on', true)`);
+      await cliente.query(`UPDATE transactions SET price_per_unit = 3 WHERE id = $1`, [id]);
+      expect(await leer()).toBe(v0);
+      await cliente.query(`SELECT set_config('cryptofolio.sin_version', 'off', true)`);
+      await cliente.query(`UPDATE transactions SET price_per_unit = 4 WHERE id = $1`, [id]);
+      expect(await leer()).not.toBe(v0);
+      await cliente.query('ROLLBACK');
+    } finally {
+      cliente.release();
+    }
+  });
+
   it('la reversión quita tabla, función y disparadores sin tocar las transacciones, y se puede volver a subir', async () => {
+    const antes = (await pool.query(`SELECT count(*)::int AS n FROM transactions`)).rows[0].n;
     await pool.query(down);
     expect(await existe()).toBe(false);
     expect(await disparadores()).toEqual([]);
@@ -69,6 +92,6 @@ describe('migración 044: versión de las transacciones (#738)', () => {
     await pool.query(up);
     expect(await existe()).toBe(true);
     expect(await disparadores()).toHaveLength(2);
-    expect((await pool.query(`SELECT count(*)::int AS n FROM transactions`)).rows[0].n).toBe(1);
+    expect((await pool.query(`SELECT count(*)::int AS n FROM transactions`)).rows[0].n).toBe(antes + 1);
   });
 });
