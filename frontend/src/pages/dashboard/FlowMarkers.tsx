@@ -79,7 +79,9 @@ export function FlowMarkerLayer({ xAxisMap, yAxisMap, offset, width = 0, buckets
     const marcadores = Array.from(e.currentTarget.closest('g.flow-markers')?.querySelectorAll<SVGCircleElement>('circle[data-marcador]') ?? [])
     const destino = marcadores[Math.max(0, Math.min(marcadores.length - 1, calc(marcadores.indexOf(e.currentTarget))))]
     if (!destino) return
+    // Consumida: si subiera al contenedor del gráfico, las flechas y Inicio moverían el zoom y se perdería el foco.
     e.preventDefault()
+    e.stopPropagation()
     destino.focus()
   }
   return (
@@ -108,7 +110,7 @@ export function FlowMarkerLayer({ xAxisMap, yAxisMap, offset, width = 0, buckets
               {b.withdrawals >= 0.01 && <circle cx={cx} cy={both ? cy + 4 : cy} r={r} fill={colors.down} stroke={colors.bg} strokeWidth={2} />}
             </>}
             <circle
-              cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" role="img" data-marcador={b.start}
+              cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" role="button" data-marcador={b.start}
               tabIndex={b.start === paradaValida ? 0 : -1} onKeyDown={mover}
               aria-label={describe(b, intraday, currency)}
               className="cursor-pointer focus:outline-hidden"

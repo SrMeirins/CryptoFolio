@@ -238,7 +238,7 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
       </div>
       <div ref={containerRef} {...handlers} tabIndex={0} role="group" aria-label={label} data-testid="grafico-precio"
         aria-keyshortcuts="+ - ArrowLeft ArrowRight Home Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
-        onKeyDown={e => { if (!teclado.onKeyDown(e)) handlers.onKeyDown(e) }} onBlur={teclado.salir}
+        onKeyDown={e => { if (!teclado.onKeyDown(e)) handlers.onKeyDown(e) }} onFocus={teclado.alEnfocar} onBlur={teclado.alPerderFoco}
         className={`h-64 rounded-lg select-none touch-none outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${arrastrando ? 'cursor-grabbing' : 'cursor-crosshair'}`}>
         <PuntoActivoAnuncio texto={puntoTeclado ? `${fmtDayYear(puntoTeclado.t)}: ${formatPrice(puntoTeclado.price, currency)}` : null} />
         <TablaGrafico caption={`Precio de ${asset}, ${textoTramo.toLowerCase()}`} columnas={['Precio']} columnaEtiqueta="Día"
@@ -310,7 +310,7 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
       </div>
       <NavegadorPrecio points={overview} extent={extent} v={v} onChange={setVentana} color={c.brand} etiqueta={fmtDayYear} />
       <Leyenda markers={markers} hasAvg={hasAvg} live={liveVisible} marcas={marcas} />
-      <p className="text-[11px] text-fg-subtle">Rueda para acercar o alejar, arrastra para desplazarte y doble clic para volver a la vista inicial.</p>
+      <p className="text-[11px] text-fg-subtle">Rueda para acercar o alejar, arrastra para desplazarte y doble clic para volver a la vista inicial. Con el gráfico enfocado, Alt y las flechas leen el precio de cada día.</p>
     </div>
   )
 }

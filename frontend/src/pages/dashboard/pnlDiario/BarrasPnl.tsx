@@ -9,7 +9,7 @@ import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { useTransientFlag } from '../../../hooks/useTransientFlag'
 import { signedMoney } from '../calendar/format'
 import { usePuntoTeclado } from '../../../hooks/usePuntoTeclado'
-import { PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
+import { PistaTeclado, PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
 
 // Gráfico del periodo del panel P&L diario (#511): una barra por día, semana o
 // mes (verde si gana, roja si pierde) y la línea del acumulado con su propio
@@ -73,10 +73,11 @@ export function BarrasPnl({ barras, agrupacion, currency, oculto, animationKey, 
   const textoBarra = (b: BarraPnl) => `${tituloBarra(b, agrupacion)}${b.enCurso ? ', en curso' : ''}: P&L ${signedMoney(b.pnl, currency)}, acumulado ${signedMoney(b.acumulado, currency)}`
   return (
     <div role="group" tabIndex={0} data-testid="barras-pnl-periodo"
-      className="h-[220px] rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+      className="relative h-[220px] rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
       aria-label={`P&L por ${nombreAgrupacion(agrupacion)}: ${barras.length} barras; acumulado del periodo ${ultimo ? signedMoney(ultimo.acumulado, currency) : formatMoney(0, currency)}. Alt con las flechas recorre las barras.`}
       aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
-      onKeyDown={e => { teclado.onKeyDown(e) }} onBlur={teclado.salir}>
+      onKeyDown={e => { teclado.onKeyDown(e) }} onFocus={teclado.alEnfocar} onBlur={teclado.alPerderFoco}>
+      <PistaTeclado visible={teclado.enfocado} />
       <PuntoActivoAnuncio texto={activa ? textoBarra(activa) : null} />
       <TablaGrafico caption={`P&L por ${nombreAgrupacion(agrupacion)}`} columnas={['P&L', 'Acumulado']}
         filas={barras.map(b => ({ id: b.key, etiqueta: `${tituloBarra(b, agrupacion)}${b.enCurso ? ', en curso' : ''}`, celdas: [signedMoney(b.pnl, currency), signedMoney(b.acumulado, currency)] }))} />

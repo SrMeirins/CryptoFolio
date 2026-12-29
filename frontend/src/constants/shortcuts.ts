@@ -15,6 +15,9 @@ export const ATAJOS_GENERALES: GrupoAtajos = {
     [['Control + Intro'], 'En Nueva operación, revisar y guardar desde los detalles'],
     [['Esc'], 'Cerrar un diálogo, un panel o un menú'],
     [['Tab'], 'Ir al siguiente control; con Mayúsculas, al anterior'],
+    [['Alt + Flecha izquierda', 'Alt + Flecha derecha'], 'En un gráfico enfocado (evolución, precio de un activo, P&L por periodo), leer el punto anterior o siguiente'],
+    [['Alt + Inicio', 'Alt + Fin'], 'En un gráfico enfocado, ir al primer o último punto'],
+    [['Flecha izquierda', 'Flecha derecha'], 'Entre los marcadores de depósitos y retiradas del gráfico de evolución (una sola parada de Tab)'],
   ],
 }
 

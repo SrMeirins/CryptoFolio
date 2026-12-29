@@ -18,8 +18,8 @@ import { EvolutionTooltip } from '../EvolutionTooltip'
 import { LiveDot } from '../LiveDot'
 import { FlowMarkerLayer, FlowMarkerTooltip, type ActiveMarker } from '../FlowMarkers'
 import { CruzExchange, EtiquetaUltimo } from './CruzExchange'
-import { usePuntoTeclado, type TeclaPunto } from '../../../hooks/usePuntoTeclado'
-import { PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
+import { usePuntoTeclado, type ControlPunto } from '../../../hooks/usePuntoTeclado'
+import { PistaTeclado, PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
 
 // Gráfico de evolución (#509), común a las pestañas P&L (en % o en euros) y
 // Valor: curva con degradado del color del resultado, cruz de exchange con
@@ -45,7 +45,7 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
   /** En Valor, la línea del capital aportado (se puede ocultar desde la leyenda). */
   conAportado?: boolean
   /** La tarjeta le pasa aquí el manejador de Alt+flechas (#749): el foco está en su contenedor. */
-  tecladoRef?: MutableRefObject<{ onKeyDown: (e: TeclaPunto) => boolean; salir: () => void } | null>
+  tecladoRef?: MutableRefObject<ControlPunto | null>
 }) {
   const c = useChartColors()
   const reduceMotion = useReducedMotion()
@@ -94,9 +94,9 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
   const teclado = usePuntoTeclado(filas.length)
   useEffect(() => {
     if (!tecladoRef) return
-    tecladoRef.current = { onKeyDown: teclado.onKeyDown, salir: teclado.salir }
+    tecladoRef.current = { onKeyDown: teclado.onKeyDown, alEnfocar: teclado.alEnfocar, alPerderFoco: teclado.alPerderFoco }
     return () => { tecladoRef.current = null }
-  }, [tecladoRef, teclado.onKeyDown, teclado.salir])
+  }, [tecladoRef, teclado.onKeyDown, teclado.alEnfocar, teclado.alPerderFoco])
   // El ratón manda mientras pasa por encima; si no, el punto elegido con el teclado.
   const punto = hover !== null ? filas[hover] : teclado.indice !== null ? filas[teclado.indice] : null
   const textoPunto = (f: Fila) => {
@@ -107,6 +107,7 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
 
   return (
     <>
+      <PistaTeclado visible={teclado.enfocado} />
       <PuntoActivoAnuncio texto={teclado.indice !== null && filas[teclado.indice] ? textoPunto(filas[teclado.indice]) : null} />
       <TablaGrafico caption={`Evolución ${modo === 'value' ? 'del valor' : 'del P&L'}`} columnaEtiqueta={intraday ? 'Hora' : 'Día'}
         columnas={[modo === 'value' ? 'Valor' : modo === 'pct' ? 'Rentabilidad' : 'P&L', ...(modo === 'value' && conAportado ? ['Aportado'] : []), ...(referencia ? [referencia] : [])]}
@@ -175,7 +176,7 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
           <Customized component={<EtiquetaUltimo x={last?.x ?? null} y={last?.serie ?? null} texto={last?.serie != null ? fmt(last.serie) : ''} color={color} />} />
           <Customized component={
             <CruzExchange x={punto?.serie != null ? punto.x : null} y={punto?.serie ?? null}
-              textoY={punto?.serie != null ? fmt(punto.serie) : ''} textoX={punto ? formatPointDateShort(punto.x, intraday) : ''}
+              textoY={punto?.serie != null ? fmt(punto.serie) : ''} textoX={punto && hover !== null ? formatPointDateShort(punto.x, intraday) : ''}
               colores={{ linea: c.cursor, fondo: c.gridStrong, texto: c.tooltipLabel }} />
           } />
         </AreaChart>

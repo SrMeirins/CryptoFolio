@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type FocusEvent } from 'react'
 
 // Punto activo de un gráfico con el teclado (#749). Las flechas solas y +/-
 // ya mueven el zoom, así que el recorrido punto a punto va con Alt:
@@ -12,6 +12,13 @@ export interface TeclaPunto {
   metaKey?: boolean
   shiftKey?: boolean
   preventDefault: () => void
+}
+
+/** Lo que el contenedor del gráfico necesita del hook cuando este vive en un hijo (#749). */
+export interface ControlPunto {
+  onKeyDown: (e: TeclaPunto) => boolean
+  alEnfocar: () => void
+  alPerderFoco: (e: Pick<FocusEvent<HTMLElement>, 'currentTarget' | 'relatedTarget'>) => void
 }
 
 export function usePuntoTeclado(total: number) {
@@ -35,5 +42,14 @@ export function usePuntoTeclado(total: number) {
   }, [bruto, total])
 
   const salir = useCallback(() => setBruto(null), [])
-  return { indice, onKeyDown, salir }
+  // El gráfico «tiene el foco» mientras este esté en él o en un hijo (los marcadores de
+  // aportaciones lo son): el paso de uno a otro no borra el punto activo (#749).
+  const [enfocado, setEnfocado] = useState(false)
+  const alEnfocar = useCallback(() => setEnfocado(true), [])
+  const alPerderFoco = useCallback((e: Pick<FocusEvent<HTMLElement>, 'currentTarget' | 'relatedTarget'>) => {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+    setBruto(null)
+    setEnfocado(false)
+  }, [])
+  return { indice, onKeyDown, salir, enfocado, alEnfocar, alPerderFoco }
 }

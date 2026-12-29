@@ -82,4 +82,50 @@ test.describe('gráficos con teclado (#749)', () => {
     const filas = page.getByTestId('grafico-evolucion').locator('[data-testid="tabla-grafico"] tbody tr')
     await expect.poll(() => filas.count()).toBeGreaterThan(100)
   })
+
+  test('con el gráfico acercado, flechas e Inicio sobre un marcador no mueven el zoom ni sueltan el foco', async ({ page }) => {
+    const g = page.getByTestId('grafico-evolucion')
+    await g.focus()
+    await page.keyboard.press('+')
+    await expect(page).toHaveURL(/evolucion=/)
+    const url = page.url()
+    const ejeX = () => g.locator('.recharts-xAxis').first().textContent()
+    const eje = await ejeX()
+    await page.keyboard.press('Tab')
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('button')
+    for (const tecla of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'Home', 'End']) {
+      await page.keyboard.press(tecla)
+      expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-marcador'))).toBe(true)
+    }
+    await page.keyboard.press('Home')
+    expect(page.url()).toBe(url)
+    expect(await ejeX()).toBe(eje)
+  })
+
+  test('recuento de paradas de Tab: los marcadores aportan una sola', async ({ page }) => {
+    const marcadores = page.locator('[data-testid="grafico-evolucion"] circle[data-marcador]')
+    await expect.poll(() => marcadores.count()).toBeGreaterThanOrEqual(30)
+    const total = await marcadores.count()
+    // Tab real desde el principio de la página hasta volver a empezar (o 400 pulsaciones).
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    const vistos = new Set<string>()
+    let paradasMarcador = 0
+    for (let i = 0; i < 400; i++) {
+      await page.keyboard.press('Tab')
+      const info = await page.evaluate(() => {
+        const a = document.activeElement
+        if (!a || a === document.body) return null
+        const ruta: string[] = []
+        for (let e: Element | null = a; e && e !== document.body; e = e.parentElement) ruta.push(`${e.tagName}${Array.from(e.parentElement?.children ?? []).indexOf(e)}`)
+        return { id: ruta.join('/'), marcador: a.hasAttribute('data-marcador') }
+      })
+      if (!info || vistos.has(info.id)) break
+      vistos.add(info.id)
+      if (info.marcador) paradasMarcador++
+    }
+    expect(paradasMarcador).toBe(1)
+    // Antes cada marcador era una parada: con N marcadores el Dashboard tendría N - 1 más.
+    console.log(`Paradas de Tab del Dashboard: ${vistos.size} (con ${total} marcadores, antes ${vistos.size + total - 1})`)
+    expect(vistos.size).toBeGreaterThan(5)
+  })
 })

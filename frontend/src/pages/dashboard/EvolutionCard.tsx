@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import type { TeclaPunto } from '../../hooks/usePuntoTeclado'
+import type { ControlPunto } from '../../hooks/usePuntoTeclado'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Expand, ImageDown, LineChart, Maximize2, Shrink, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { EvolutionSummary } from './EvolutionSummary'
@@ -111,7 +111,7 @@ function EvolutionCardVista() {
     ? { ventana: ventanaIntradia, set: setVentanaIntradia }
     : ventanaUrl)
   const { v, containerRef, handlers, tramo, arrastrando } = zoom
-  const tecladoPunto = useRef<{ onKeyDown: (e: TeclaPunto) => boolean; salir: () => void } | null>(null)
+  const tecladoPunto = useRef<ControlPunto | null>(null)
   const vf = v?.from ?? 0
   const vt = v?.to ?? 0
   const visibles = useMemo(() => (vt > vf ? rebasarVentana(full, vf, vt) : []), [full, vf, vt])
@@ -308,7 +308,7 @@ function EvolutionCardVista() {
           alto={pantalla.activa ? 'h-[calc(100vh-24rem)] min-h-[320px]' : 'h-[320px]'}
           errorText={tab === 'pnl' ? 'No se pudo cargar la rentabilidad.' : 'No se pudo cargar el valor de la cartera.'}>
           <div ref={containerRef} {...handlers} tabIndex={0} role="group" data-testid="grafico-evolucion"
-            onKeyDown={e => { if (!tecladoPunto.current?.onKeyDown(e)) handlers.onKeyDown(e) }} onBlur={() => tecladoPunto.current?.salir()}
+            onKeyDown={e => { if (!tecladoPunto.current?.onKeyDown(e)) handlers.onKeyDown(e) }} onFocus={() => tecladoPunto.current?.alEnfocar()} onBlur={e => tecladoPunto.current?.alPerderFoco(e)}
             onKeyDownCapture={e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && pantalla.disponible) { e.preventDefault(); pantalla.alternar() } }}
             aria-label={`Evolución ${tab === 'pnl' ? 'del P&L' : 'del valor'}: ${subtitulo}. Usa más y menos para acercar o alejar, las flechas para desplazarte, Retroceso para deshacer y Escape para ver todo. Alt con las flechas lee el valor de cada punto.`}
             aria-keyshortcuts="+ - ArrowLeft ArrowRight Backspace Escape F Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
