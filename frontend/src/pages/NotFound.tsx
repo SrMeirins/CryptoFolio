@@ -7,8 +7,6 @@ import { rutaParecida } from '../utils/rutaParecida'
 // no dejan el contenido en blanco. La ruta pedida se muestra como texto
 // literal (React la escapa), nunca como HTML.
 
-const TITULO = 'Página no encontrada'
-
 /** Ruta legible (%20, %3C…); si no se puede decodificar, tal cual. React la pinta como texto. */
 function legible(ruta: string): string {
   try { return decodeURIComponent(ruta) } catch { return ruta }
@@ -22,13 +20,8 @@ export function NotFound() {
   // Sin historial previo en la pestaña, «Volver atrás» no llevaría a ningún sitio.
   const puedeVolver = typeof window !== 'undefined' && window.history.length > 1
 
-  useEffect(() => {
-    const anterior = document.title
-    document.title = `${TITULO} · CryptoFolio`
-    // El lector de pantalla anuncia la página al llegar a ella.
-    headingRef.current?.focus()
-    return () => { document.title = anterior }
-  }, [])
+  // Carga directa en una URL inexistente: el título lo pone useTituloPagina, el foco, aquí (al navegar lo mueve el hook).
+  useEffect(() => { headingRef.current?.focus() }, [])
 
   return (
     <section aria-labelledby="no-encontrada" className="flex flex-col items-center text-center gap-3 px-6 py-16 max-w-xl mx-auto">

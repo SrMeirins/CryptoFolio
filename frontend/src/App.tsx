@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type MouseEvent } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { Sidebar } from './components/Sidebar'
 import { Dashboard } from './pages/Dashboard'
@@ -23,11 +23,13 @@ import { useApplyTheme } from './hooks/useTheme'
 import { usePrivacyStore } from './store/privacyStore'
 import { useTimezoneStore } from './store/timezoneStore'
 import { useTimezoneSync } from './hooks/useTimezoneSync'
+import { useTituloPagina } from './hooks/useTituloPagina'
 import { useStartupPreferences } from './hooks/useStartupPreferences'
 
 function RoutedContent() {
   // Privacidad al abrir y página de inicio (#446); necesita el router.
-  useStartupPreferences()
+  const esperarInicio = useStartupPreferences()
+  useTituloPagina(esperarInicio)
   const { pathname } = useLocation()
   // Modo privacidad (#254): al cambiarlo se vuelven a pintar las páginas, que
   // formatean los importes con el estado nuevo. Los componentes memoizados
@@ -53,6 +55,13 @@ function RoutedContent() {
   )
 }
 
+// Enlace «Saltar al contenido» (#748, WCAG 2.4.1): lleva el foco a main sin
+// tocar la URL (el router no usa hash).
+function saltarAlContenido(e: MouseEvent<HTMLAnchorElement>) {
+  e.preventDefault()
+  document.getElementById('contenido')?.focus()
+}
+
 export default function App() {
   useLivePrices()
   useApplyTheme()
@@ -62,8 +71,12 @@ export default function App() {
   // ya eran el comportamiento activado en v6; en v7 son el único
   // comportamiento y la prop future ya no existe en BrowserRouter.
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <ToastProvider>
+      <a href="#contenido" onClick={saltarAlContenido}
+        className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:top-2 focus:left-2 focus:px-3 focus:py-1.5 focus:rounded-lg focus:bg-background-card focus:text-fg focus:text-sm focus:ring-2 focus:ring-brand">
+        Saltar al contenido
+      </a>
       <div className="flex h-screen overflow-hidden">
         <Sidebar />
         {/* min-w-0: el contenido nunca empuja la página a lo ancho (#499) */}
@@ -71,7 +84,7 @@ export default function App() {
           <UpdateBanner />
           <RecalculoBanner />
           <TopBar />
-          <main className="flex-1 overflow-y-auto min-w-0">
+          <main id="contenido" tabIndex={-1} className="flex-1 overflow-y-auto min-w-0 focus:outline-hidden">
             <RoutedContent />
           </main>
         </div>

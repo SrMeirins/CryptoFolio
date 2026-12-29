@@ -6,20 +6,27 @@ import { estadoProgreso, tituloPestana } from './progreso'
 // La notificación solo se muestra si el permiso ya está concedido y la pestaña
 // está en segundo plano: nunca se pide permiso sin que el usuario lo inicie.
 export function useTituloImportacion(log: readonly ProgressEvent[], activo: boolean): void {
-  const original = useRef(document.title)
+  const original = useRef('')
+  // Último título puesto por este hook: al limpiar solo se restaura si sigue siendo el nuestro.
+  const puesto = useRef('')
   const avisado = useRef(false)
 
   useEffect(() => {
     if (!activo) return
+    // Se lee aquí, no al montar: el título de la ruta lo pone useTituloPagina (#748).
+    original.current = document.title
     const tituloBase = original.current
     avisado.current = false
-    return () => { document.title = tituloBase }
+    // Al desmontar Import por un cambio de ruta, useTituloPagina ya puso el título
+    // de la pantalla nueva (efecto de layout, antes de esta limpieza): no se pisa (#748).
+    return () => { if (document.title === puesto.current) document.title = tituloBase }
   }, [activo])
 
   useEffect(() => {
     if (!activo) return
     const estado = estadoProgreso(log, Date.now())
-    document.title = tituloPestana(estado)
+    puesto.current = tituloPestana(estado)
+    document.title = puesto.current
     const terminado = estado.fase === 'done' || estado.fase === 'error'
     if (terminado && !avisado.current && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       avisado.current = true
