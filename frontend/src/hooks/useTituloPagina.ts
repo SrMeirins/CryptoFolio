@@ -23,19 +23,25 @@ export function tituloDeRuta(pathname: string): string {
   return `${TITULOS[ruta] ?? 'Página no encontrada'} · ${MARCA}`
 }
 
+let redireccionInicial = false
+/** La próxima navegación es la redirección de arranque a la página de inicio: no mueve el foco. */
+export function marcarRedireccionInicial(): void { redireccionInicial = true }
+
 /** Pone el título por ruta y, al cambiar de ruta (no al cargar), lleva el foco al h1 de la pantalla (o a main). */
-export function useTituloPagina(): void {
+export function useTituloPagina(esperar = false): void {
   const { pathname } = useLocation()
   const anterior = useRef(pathname)
 
   // Efecto de layout para que el título ya esté puesto cuando los efectos de página lo lean.
   useLayoutEffect(() => {
-    document.title = tituloDeRuta(pathname)
-  }, [pathname])
+    // `esperar`: «/» pendiente de la redirección de arranque; se deja «CryptoFolio».
+    if (!esperar) document.title = tituloDeRuta(pathname)
+  }, [pathname, esperar])
 
   useEffect(() => {
     if (anterior.current === pathname) return
     anterior.current = pathname
+    if (redireccionInicial) { redireccionInicial = false; return }
     const main = document.getElementById('contenido')
     const destino = main?.querySelector<HTMLElement>('h1') ?? main
     destino?.focus({ preventScroll: true })

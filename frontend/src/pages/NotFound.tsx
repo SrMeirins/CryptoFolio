@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { buttonClasses } from '../components/ui'
 import { rutaParecida } from '../utils/rutaParecida'
@@ -14,14 +15,18 @@ function legible(ruta: string): string {
 export function NotFound() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
+  const headingRef = useRef<HTMLHeadingElement>(null)
   const sugerencia = rutaParecida(pathname)
   // Sin historial previo en la pestaña, «Volver atrás» no llevaría a ningún sitio.
   const puedeVolver = typeof window !== 'undefined' && window.history.length > 1
 
+  // Carga directa en una URL inexistente: el título lo pone useTituloPagina, el foco, aquí (al navegar lo mueve el hook).
+  useEffect(() => { headingRef.current?.focus() }, [])
+
   return (
     <section aria-labelledby="no-encontrada" className="flex flex-col items-center text-center gap-3 px-6 py-16 max-w-xl mx-auto">
       <p aria-hidden="true" className="text-5xl font-extrabold tracking-tight text-brand-ink">404</p>
-      <h1 id="no-encontrada" tabIndex={-1} className="text-lg font-semibold text-fg focus:outline-hidden">
+      <h1 id="no-encontrada" ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-fg focus:outline-hidden">
         Esta página no existe
       </h1>
       <p className="text-sm text-fg-muted break-all">

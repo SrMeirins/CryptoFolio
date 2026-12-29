@@ -28,8 +28,8 @@ import { useStartupPreferences } from './hooks/useStartupPreferences'
 
 function RoutedContent() {
   // Privacidad al abrir y página de inicio (#446); necesita el router.
-  useStartupPreferences()
-  useTituloPagina()
+  const esperarInicio = useStartupPreferences()
+  useTituloPagina(esperarInicio)
   const { pathname } = useLocation()
   // Modo privacidad (#254): al cambiarlo se vuelven a pintar las páginas, que
   // formatean los importes con el estado nuevo. Los componentes memoizados
@@ -71,7 +71,7 @@ export default function App() {
   // ya eran el comportamiento activado en v6; en v7 son el único
   // comportamiento y la prop future ya no existe en BrowserRouter.
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <ToastProvider>
       <a href="#contenido" onClick={saltarAlContenido}
         className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:top-2 focus:left-2 focus:px-3 focus:py-1.5 focus:rounded-lg focus:bg-background-card focus:text-fg focus:text-sm focus:ring-2 focus:ring-brand">
