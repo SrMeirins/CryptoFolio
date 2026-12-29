@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { estadoPreparacion, getDailyPnl } from '../modules/pnl/pnlService';
 import { getIntradayPnl } from '../modules/pnl/intraday';
+import { MIN_BASE_ABS, MIN_BASE_SHARE } from '../modules/pnl/dailyPnl';
 import { versionDatosPnl } from '../modules/pnl/positions';
 import { getDayDetail, getDaysDetail } from '../modules/pnl/dayDetail';
 import { localDateOf } from '../modules/prices/closePrices';
@@ -19,7 +20,9 @@ const isRealDay = (d: string) => {
   const parsed = new Date(`${d}T00:00:00.000Z`);
   return !isNaN(parsed.getTime()) && parsed.toISOString().startsWith(d);
 };
-const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDay);
+// Primera fecha admitida: anterior a cualquier cartera posible; evita años absurdos que acababan en 500.
+const MIN_DAY = '2009-01-01';
+const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealDay).refine(d => d >= MIN_DAY);
 
 const querySchema = z.strictObject({
   from: daySchema.optional(),
@@ -49,18 +52,23 @@ export function rangeError(q: { from?: string; to?: string }, today: string): st
 // P&L diario por día local (zona de la aplicación, #389) y rentabilidad acumulada (TWR).
 // Sin `from`: desde la primera actividad; sin `to`: hasta hoy (en vivo).
 router.get('/daily', async (req: Request, res: Response) => {
-  const parsed = querySchema.safeParse(req.query);
-  const today = localDateOf(await getAppTimezone(db), Date.now());
-  if (!parsed.success || rangeError(parsed.data, today)) {
-    res.status(400).json({ error: 'Parámetros inválidos: from/to en formato YYYY-MM-DD, from ≤ to, sin fechas futuras y rango máximo de ~10 años' });
-    return;
-  }
   try {
+    const parsed = querySchema.safeParse(req.query);
+    const today = localDateOf(await getAppTimezone(db), Date.now());
+    if (!parsed.success || rangeError(parsed.data, today)) {
+      res.status(400).json({ error: 'Parámetros inválidos: from/to en formato YYYY-MM-DD desde 2009, from ≤ to, sin fechas futuras y rango máximo de ~10 años' });
+      return;
+    }
     const { since, serie: serieCliente, ...consulta } = parsed.data;
-    // La serie (versión de los datos y zona) se lee antes de calcular: si algo
-    // cambia durante el cálculo, la siguiente petición verá otra y pedirá todo.
-    const serie = `${await versionDatosPnl()}#${await getAppTimezone(db)}`;
+    // Versión de los datos y zona: se leen antes de calcular, así que si algo
+    // cambia durante el cálculo la siguiente petición verá otra y pedirá todo.
+    const base = `${await versionDatosPnl()}#${await getAppTimezone(db)}`;
     const resultado = await getDailyPnl(consulta);
+    // Umbral de capital ínfimo (#353): depende del pico de toda la serie y fija
+    // qué días tienen %. Si cambia, los días anteriores a since pueden cambiar:
+    // forma parte de la serie y entonces se devuelve entera.
+    const pico = resultado.days.reduce((m, d) => Math.max(m, d.value ?? 0), 0);
+    const serie = `${base}#${Math.max(MIN_BASE_ABS, pico * MIN_BASE_SHARE).toFixed(2)}`;
     const parcial = since !== undefined && !consulta.from && !consulta.to && serieCliente === serie && !serie.startsWith('#');
     res.json(parcial
       ? { ...resultado, serie, parcial: true, days: resultado.days.filter(d => d.date >= since) }
@@ -102,13 +110,13 @@ const dayQuerySchema = z.strictObject({ date: daySchema, currency: currencySchem
 // GET /api/v1/pnl/day?date=YYYY-MM-DD&currency=EUR|USD
 // Detalle de un día del calendario: cifras y reparto del P&L por activo (#216).
 router.get('/day', async (req: Request, res: Response) => {
-  const parsed = dayQuerySchema.safeParse(req.query);
-  // Sin fechas futuras en la zona de la aplicación (#389).
-  if (!parsed.success || parsed.data.date > localDateOf(await getAppTimezone(db), Date.now())) {
-    res.status(400).json({ error: 'Parámetros inválidos: date en formato YYYY-MM-DD, no futura; currency=EUR|USD' });
-    return;
-  }
   try {
+    const parsed = dayQuerySchema.safeParse(req.query);
+    // Sin fechas futuras en la zona de la aplicación (#389).
+    if (!parsed.success || parsed.data.date > localDateOf(await getAppTimezone(db), Date.now())) {
+      res.status(400).json({ error: 'Parámetros inválidos: date en formato YYYY-MM-DD desde 2009, no futura; currency=EUR|USD' });
+      return;
+    }
     const detail = await getDayDetail(parsed.data.date, parsed.data.currency);
     if (!detail) {
       res.status(404).json({ error: 'Sin actividad ese día' });
@@ -124,7 +132,7 @@ router.get('/day', async (req: Request, res: Response) => {
 const MAX_DIAS_LOTE = 31;
 const MAX_RANGO_LOTE = 62;
 const daysQuerySchema = z.strictObject({
-  dates: z.string().transform(v => v.split(',')).pipe(z.array(daySchema).min(1).max(MAX_DIAS_LOTE)),
+  dates: z.string().transform(v => [...new Set(v.split(','))]).pipe(z.array(daySchema).min(1).max(MAX_DIAS_LOTE)),
   currency: currencySchema,
 });
 
@@ -132,15 +140,15 @@ const daysQuerySchema = z.strictObject({
 // Detalle de varios días en una sola consulta (el resumen de 7 días del Dashboard).
 // Los días sin actividad no aparecen: sin operaciones responde 200 con lista vacía.
 router.get('/days', async (req: Request, res: Response) => {
-  const parsed = daysQuerySchema.safeParse(req.query);
-  const today = localDateOf(await getAppTimezone(db), Date.now());
-  const ordenadas = parsed.success ? [...parsed.data.dates].sort() : [];
-  const rango = ordenadas.length ? (Date.parse(`${ordenadas[ordenadas.length - 1]}T00:00:00Z`) - Date.parse(`${ordenadas[0]}T00:00:00Z`)) / 86_400_000 : 0;
-  if (!parsed.success || ordenadas[ordenadas.length - 1] > today || rango > MAX_RANGO_LOTE) {
-    res.status(400).json({ error: `Parámetros inválidos: dates con hasta ${MAX_DIAS_LOTE} fechas YYYY-MM-DD separadas por comas, no futuras y a menos de ${MAX_RANGO_LOTE} días entre la primera y la última; currency=EUR|USD` });
-    return;
-  }
   try {
+    const parsed = daysQuerySchema.safeParse(req.query);
+    const today = localDateOf(await getAppTimezone(db), Date.now());
+    const ordenadas = parsed.success ? [...parsed.data.dates].sort() : [];
+    const rango = ordenadas.length ? (Date.parse(`${ordenadas[ordenadas.length - 1]}T00:00:00Z`) - Date.parse(`${ordenadas[0]}T00:00:00Z`)) / 86_400_000 : 0;
+    if (!parsed.success || ordenadas[ordenadas.length - 1] > today || rango > MAX_RANGO_LOTE) {
+      res.status(400).json({ error: `Parámetros inválidos: dates con hasta ${MAX_DIAS_LOTE} fechas distintas YYYY-MM-DD desde 2009 separadas por comas, no futuras y a menos de ${MAX_RANGO_LOTE} días entre la primera y la última; currency=EUR|USD` });
+      return;
+    }
     res.json({ currency: parsed.data.currency, days: await getDaysDetail(parsed.data.dates, parsed.data.currency) });
   } catch (e) {
     sendInternalError(res, e, 'GET /api/v1/pnl/days');

@@ -74,6 +74,16 @@ describe('getDayDetail', () => {
     expect(closesMock).toHaveBeenCalledTimes(1);
   });
 
+  it('omite los días anteriores a la primera operación aunque la serie devuelva uno con valor 0 (#739)', async () => {
+    eventsMock.mockResolvedValue([{ asset: 'BTC', at: Date.UTC(2026, 9, 1), delta: 2 }]);
+    closesMock.mockResolvedValue(new Map());
+    liveMock.mockReturnValue(new Map());
+    dailyMock.mockResolvedValue({ days: [{ ...day, date: '2026-09-20', value: 0, pnl: 0 }] });
+    expect(await getDaysDetail(['2026-09-19', '2026-09-20'], 'EUR', NOW)).toEqual([]);
+    dailyMock.mockResolvedValue({ days: [{ ...day, date: '2026-09-30', value: 0, pnl: 0 }, day] });
+    expect((await getDaysDetail(['2026-09-30', '2026-10-10'], 'EUR', NOW)).map(d => d.date)).toEqual(['2026-10-10']);
+  });
+
   it('sin fechas o sin actividad en ninguna devuelve una lista vacía', async () => {
     dailyMock.mockResolvedValue({ days: [] });
     expect(await getDaysDetail([], 'EUR', NOW)).toEqual([]);

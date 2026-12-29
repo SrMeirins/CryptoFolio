@@ -74,7 +74,8 @@ export async function getDayDetail(date: string, currency: DisplayCurrency = 'EU
  * día. Cada día sale igual que con `getDayDetail`; los días sin actividad se
  * omiten (la respuesta puede ser vacía). Salvo en carteras ínfimas, donde el %
  * del día depende del umbral del rango (minBaseFor), las cifras coinciden.
- * Ordenado por fecha.
+ * Los días anteriores a la primera operación tampoco aparecen (la serie diaria
+ * devuelve uno con valor 0 cuando todo el rango es anterior). Ordenado por fecha.
  */
 export async function getDaysDetail(dates: readonly string[], currency: DisplayCurrency = 'EUR', now = Date.now()): Promise<DayDetail[]> {
   const sorted = [...new Set(dates)].sort();
@@ -85,7 +86,8 @@ export async function getDaysDetail(dates: readonly string[], currency: DisplayC
   const today = localDateOf(tz, now);
   const [daily, events] = await Promise.all([getDailyPnl({ from: first, to: last, currency }), loadPositionEvents()]);
   const byDate = new Map(daily.days.map(d => [d.date, d]));
-  const present = sorted.filter(d => byDate.has(d));
+  const primeraActividad = events.length > 0 ? localDateOf(tz, events.reduce((min, e) => Math.min(min, e.at), Infinity)) : null;
+  const present = sorted.filter(d => byDate.has(d) && primeraActividad !== null && d >= primeraActividad);
   if (present.length === 0) return [];
 
   const prevDays = present.map(previousDay);

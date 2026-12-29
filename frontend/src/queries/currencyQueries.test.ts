@@ -19,10 +19,23 @@ const serie = (dias: DailyPnlDay[], extra: Partial<DailyPnlResponse> = {}): Dail
 })
 
 describe('desdeRefresco', () => {
-  it('pide desde ayer, o desde el primer día con cierres incompletos si es anterior', () => {
-    expect(desdeRefresco(serie([dia('2026-06-08'), dia('2026-06-09')]), '2026-06-10')).toBe('2026-06-09')
+  it('pide desde ayer cuando la serie está al día', () => {
+    expect(desdeRefresco(serie([dia('2026-06-08'), dia('2026-06-09'), dia('2026-06-10', { live: true })]), '2026-06-10')).toBe('2026-06-09')
+  })
+
+  it('si la serie previa termina antes de ayer (pestaña oculta o equipo suspendido), vuelve a su último día y a cualquier día en vivo', () => {
+    expect(desdeRefresco(serie([dia('2026-06-01'), dia('2026-06-02', { live: true })]), '2026-06-10')).toBe('2026-06-02')
+    expect(desdeRefresco(serie([dia('2026-06-05', { live: true }), dia('2026-06-06'), dia('2026-06-09')]), '2026-06-10')).toBe('2026-06-05')
+  })
+
+  it('retrocede hasta el primer día incompleto reciente, pero no más allá de la ventana', () => {
     expect(desdeRefresco(serie([dia('2026-06-01', { complete: false }), dia('2026-06-09')]), '2026-06-10')).toBe('2026-06-01')
-    expect(desdeRefresco(serie([dia('2026-06-10', { complete: false, live: true })]), '2026-06-10')).toBe('2026-06-09')
+    const antiguo = serie([dia('2025-01-01', { complete: false }), dia('2026-06-09'), dia('2026-06-10', { live: true })])
+    expect(desdeRefresco(antiguo, '2026-06-10')).toBe('2026-06-09')
+  })
+
+  it('mientras el servidor descarga cierres pide la serie entera', () => {
+    expect(desdeRefresco(serie([dia('2026-06-09')], { refreshing: true }), '2026-06-10')).toBeNull()
   })
 })
 
@@ -67,6 +80,15 @@ describe('dailyPnlQuery', () => {
     await qc.fetchQuery({ ...dailyPnlQuery('EUR'), staleTime: 0 })
     getDailyPnl.mockResolvedValueOnce(serie([dia('2026-06-09')], { serie: 'v2' }))
     expect((await qc.fetchQuery({ ...dailyPnlQuery('EUR'), staleTime: 0 })).days).toHaveLength(1)
+  })
+
+  it('con la serie en descarga pide la serie entera, sin since', async () => {
+    getDailyPnl.mockReset()
+    const qc = new QueryClient()
+    getDailyPnl.mockResolvedValue(serie([dia('2026-06-09')], { refreshing: true }))
+    await qc.fetchQuery({ ...dailyPnlQuery('EUR'), staleTime: 0 })
+    await qc.fetchQuery({ ...dailyPnlQuery('EUR'), staleTime: 0 })
+    expect(getDailyPnl).toHaveBeenNthCalledWith(2, undefined, undefined, 'EUR')
   })
 
   it('con un rango explícito (mes) siempre pide ese rango, sin incremental', async () => {

@@ -28,11 +28,32 @@ export function mezclarSerie(previa: DailyPnlResponse | undefined, nueva: DailyP
   return { ...nueva, parcial: undefined, days: [...previa.days.filter(d => d.date < since), ...nueva.days] }
 }
 
-/** Primer día a pedir en un refresco: ayer, o antes si algún día sigue sin cierres completos. */
-export function desdeRefresco(previa: DailyPnlResponse, hoy: string): string {
+/** Días hacia atrás en que un día incompleto sigue pidiéndose en el refresco. */
+export const VENTANA_INCOMPLETOS = 31
+
+/**
+ * Primer día a pedir en un refresco, o null si hay que pedir la serie entera.
+ * Es el más antiguo de: ayer, el último día de la serie previa y cualquier día
+ * en vivo de ella (si la pestaña estuvo oculta o el equipo suspendido más de un
+ * día, el último día guardado tiene cifras intradía que hay que cerrar), y el
+ * primer día incompleto de los últimos VENTANA_INCOMPLETOS días. Mientras el
+ * servidor descarga cierres (`refreshing`) los días antiguos cambian, así que
+ * se pide todo, como antes. Un día incompleto más antiguo que la ventana, sin
+ * descarga en curso, no se vuelve a pedir: así no se reenvía casi toda la serie
+ * en cada minuto por un día que no tiene cotización.
+ */
+export function desdeRefresco(previa: DailyPnlResponse, hoy: string): string | null {
+  if (previa.refreshing) return null
   const ayer = new Date(Date.parse(`${hoy}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
-  const incompleto = previa.days.find(d => !d.complete && !d.live)
-  return incompleto && incompleto.date < ayer ? incompleto.date : ayer
+  const limite = new Date(Date.parse(`${hoy}T00:00:00Z`) - VENTANA_INCOMPLETOS * 86_400_000).toISOString().slice(0, 10)
+  const candidatos = [ayer]
+  const ultimo = previa.days[previa.days.length - 1]
+  if (ultimo) candidatos.push(ultimo.date)
+  for (const d of previa.days) {
+    if (d.live) candidatos.push(d.date)
+    else if (!d.complete && d.date >= limite) candidatos.push(d.date)
+  }
+  return candidatos.reduce((m, d) => (d < m ? d : m))
 }
 
 export const dailyPnlQuery = (currency: Currency, from?: string, to?: string) => {
@@ -46,6 +67,7 @@ export const dailyPnlQuery = (currency: Currency, from?: string, to?: string) =>
       const previa = from === undefined && to === undefined ? client.getQueryData<DailyPnlResponse>(queryKey) : undefined
       if (!previa?.serie || previa.days.length === 0) return portfolioApi.getDailyPnl(from, to, currency)
       const since = desdeRefresco(previa, localToday())
+      if (since === null) return portfolioApi.getDailyPnl(from, to, currency)
       const nueva = await portfolioApi.getDailyPnl(from, to, currency, { since, serie: previa.serie })
       return mezclarSerie(previa, nueva, since)
     },
