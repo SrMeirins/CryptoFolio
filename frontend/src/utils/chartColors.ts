@@ -1,6 +1,13 @@
 // Colores de los gráficos leídos del tema activo (#197): recharts necesita los
 // valores concretos (no clases), así que se leen de las variables CSS --cf-chart-*.
 
+// Contraste (#747): los textos de los ejes (axis, axisMuted) cumplen 4,5:1 sobre la
+// tarjeta (lo vigila themeContrast.test.ts). Las líneas de la rejilla (grid,
+// gridStrong, incluida la referencia del cero) son decorativas (WCAG 1.4.11 no
+// las exige): la escala la dan las etiquetas de los ejes y el valor exacto, el
+// tooltip y las tablas, así que se mantienen tenues a propósito. La línea del cero
+// (EvolucionMensual) no es la única referencia de signo: lo da el color de la barra
+// (ganancia o pérdida), la etiqueta «0» del eje y el tooltip.
 export const CHART_COLOR_VARS = {
   up: '--cf-chart-up',
   down: '--cf-chart-down',

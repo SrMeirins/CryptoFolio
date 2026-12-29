@@ -14,6 +14,8 @@ import { Tooltip } from './ui'
 const REFRESH_TIMEOUT_MS = 8_000
 const DONE_MS = 1_200
 
+// Bordes decorativos (#747): la píldora lleva texto que la identifica («En vivo»,
+// «Sin conexión»…), así que su contorno no necesita 3:1 (WCAG 1.4.11).
 const TONE = {
   live: 'border-positive/30 bg-positive/8 hover:bg-positive/12',
   stale: 'border-warning/35 bg-warning/8 hover:bg-warning/12',

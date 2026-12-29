@@ -33,7 +33,7 @@ export function BarraContraida({ id, onExpandir, className = '' }: { id: PanelId
 export function BotonContraer({ id, onContraer, flotante = true }: { id: PanelId; onContraer: () => void; flotante?: boolean }) {
   return (
     <button type="button" onClick={onContraer} aria-expanded={true} aria-label={`Minimizar ${PANEL_INFO[id].titulo}`}
-      className={`inline-flex items-center gap-1 rounded-full border border-border bg-background-card px-2 h-6 text-[11px] font-medium text-fg-muted shadow-sm transition-opacity hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/60 ${flotante
+      className={`inline-flex items-center gap-1 rounded-full border border-border-control bg-background-card px-2 h-6 text-[11px] font-medium text-fg-muted shadow-sm transition-opacity hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${flotante
         ? 'absolute -top-3 right-4 z-20 opacity-0 group-hover/panel:opacity-100 group-focus-within/panel:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100'
         : ''}`}>
       <ChevronUp size={13} aria-hidden="true" />Minimizar

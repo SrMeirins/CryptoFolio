@@ -121,7 +121,7 @@ export function PreferencesCard({ index = 0 }: { index?: number }) {
         <Row label="Umbral de saldos residuales" htmlFor="pref-polvo"
           hint="Las posiciones que valen menos se agrupan aparte en Portfolio y no cuentan en los mejores y peores.">
           <div className="space-y-1 text-right">
-            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${dustError ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${dustError ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
               <input id="pref-polvo" type="text" inputMode="decimal" value={dustDraft ?? formatNumber(dust, 2)}
                 aria-invalid={!!dustError} aria-describedby={dustError ? 'pref-polvo-error' : undefined}
                 onChange={e => { setDustDraft(e.target.value); setDustError(null) }}
@@ -140,7 +140,7 @@ export function PreferencesCard({ index = 0 }: { index?: number }) {
         <Row label="Aviso de concentración" htmlFor="pref-concentracion"
           hint="Portfolio avisa en «Mayor posición» si un activo pesa más que este porcentaje de la cartera.">
           <div className="space-y-1 text-right">
-            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${concError ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${concError ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
               <input id="pref-concentracion" type="text" inputMode="numeric" value={concDraft ?? String(concentracion)} maxLength={3}
                 aria-invalid={!!concError} aria-describedby={concError ? 'pref-concentracion-error' : undefined}
                 onChange={e => { setConcDraft(e.target.value); setConcError(null) }}
@@ -159,7 +159,7 @@ export function PreferencesCard({ index = 0 }: { index?: number }) {
         <Row label="Wallets en «Otras»" htmlFor="pref-otras"
           hint="En Portfolio, las wallets que pesan menos que este porcentaje se juntan en una tarjeta «Otras». Con 0, ninguna.">
           <div className="space-y-1 text-right">
-            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${otrasError ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+            <div className={`inline-flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${otrasError ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
               <input id="pref-otras" type="text" inputMode="numeric" value={otrasDraft ?? String(otras)} maxLength={2}
                 aria-invalid={!!otrasError} aria-describedby={otrasError ? 'pref-otras-error' : undefined}
                 onChange={e => { setOtrasDraft(e.target.value); setOtrasError(null) }}

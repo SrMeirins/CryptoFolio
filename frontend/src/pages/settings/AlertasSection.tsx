@@ -38,7 +38,7 @@ function AlertaCartera({ alerta }: { alerta: Alerta | undefined }) {
           <label htmlFor={`${id}-umbral`} className="block text-[11px] text-fg-subtle mb-1">Avisar con un cambio mayor que (%)</label>
           <input id={`${id}-umbral`} inputMode="decimal" value={umbral} onChange={e => setUmbral(e.target.value)} aria-invalid={invalido}
             aria-describedby={invalido ? `${id}-error` : undefined}
-            className="w-28 rounded-lg border border-border bg-background-card px-2.5 py-1.5 text-sm mono text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-invalid:border-negative" />
+            className="w-28 rounded-lg border border-border-control bg-background-card px-2.5 py-1.5 text-sm mono text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-invalid:border-negative" />
         </div>
         <Button type="submit" size="sm" loading={crear.isPending || editar.isPending} disabled={invalido}>{alerta ? 'Guardar' : 'Activar alerta de cartera'}</Button>
       </form>

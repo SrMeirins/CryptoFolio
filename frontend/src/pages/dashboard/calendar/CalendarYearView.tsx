@@ -12,6 +12,8 @@ import { signedMoney, signedPct } from './format'
 // una mini tira de barras de sus días; el mejor y el peor mes señalados con
 // icono y texto; el mes en curso, en vivo. Al pulsar un mes se abre en la
 // vista mensual.
+//
+// Bordes decorativos (#747): cada tesela lleva el nombre del mes y su importe, así que su contorno no necesita 3:1.
 
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 const inkOf = (n: number) => (n > 0 ? 'text-positive-ink' : n < 0 ? 'text-negative-ink' : 'text-fg-muted')

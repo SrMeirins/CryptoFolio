@@ -121,7 +121,7 @@ export function YearCards({ years, activeYear, overview, declarados, onSelect }:
               aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => onSelect(year)}
               style={{ width: anchoTarjeta || undefined }}
               className={`shrink-0 snap-start text-left rounded-xl border p-3.5 space-y-2 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${
-                anchoTarjeta ? '' : 'w-52'} ${active ? 'border-brand/50 bg-brand/8 ring-1 ring-brand/30' : 'border-border bg-background-card hover:border-fg-subtle/60'}`}>
+                anchoTarjeta ? '' : 'w-52'} ${active ? 'border-brand/50 bg-brand/8 ring-1 ring-brand/30' : 'border-border-control bg-background-card hover:border-fg-subtle'}`}>
               <span className="flex items-baseline justify-between gap-2">
                 <span className={`text-base font-semibold mono ${active ? 'text-fg' : 'text-fg-muted'}`}>{year}</span>
                 <span className={`text-[11px] font-semibold ${TONO_ESTADO[estado]}`}>{ESTADO_EJERCICIO_LABEL[estado]}</span>

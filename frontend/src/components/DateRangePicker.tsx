@@ -182,7 +182,7 @@ export function DateRangePicker({ from, to, onChange, placeholder = 'Rango de fe
       <div className={`flex items-center rounded-lg text-xs border transition-all ${
         hasRange
           ? 'bg-brand/10 border-brand/40 text-brand-ink'
-          : 'bg-background-tertiary border-border text-fg-muted hover:border-fg-subtle hover:text-fg'
+          : 'bg-background-tertiary border-border-control text-fg-muted hover:border-fg-subtle hover:text-fg'
       }`}>
         <button
           ref={botonRef}

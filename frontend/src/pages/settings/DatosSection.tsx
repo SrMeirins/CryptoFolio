@@ -190,7 +190,7 @@ export function DatosSection() {
               </label>
               <input value={resetInput} onChange={e => setResetInput(e.target.value)}
                 placeholder={CONFIRM_WORD}
-                className={fieldClasses('md', false, 'py-2.5 mono border-negative/30 focus:border-negative')} />
+                className={fieldClasses('md', false, 'py-2.5 mono border-negative')} />
             </div>
             <div className="flex items-center gap-2 justify-end">
               <button type="button" onClick={() => { setShowResetConfirm(false); setResetInput('') }}

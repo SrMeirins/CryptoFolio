@@ -83,7 +83,7 @@ export function DustSection({ rows, value, open, onToggle, index, onOpen, sugere
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap text-xs text-fg-muted">
               <label htmlFor="restos-umbral">Restos de menos de</label>
-              <span className={`inline-flex items-center rounded-lg border bg-background-tertiary overflow-hidden ${umbralError ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+              <span className={`inline-flex items-center rounded-lg border bg-background-tertiary overflow-hidden ${umbralError ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
                 <input id="restos-umbral" inputMode="decimal" autoComplete="off" value={umbralRaw ?? formatNumeroLocal(umbral, 2, 2)}
                   aria-invalid={!!umbralError} aria-describedby={umbralError ? 'restos-umbral-error' : 'restos-umbral-ayuda'}
                   onChange={e => { setUmbralRaw(e.target.value); setUmbralError(null) }}

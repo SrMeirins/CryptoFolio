@@ -75,6 +75,31 @@ describe('botón de acción morado (#551)', () => {
   }
 })
 
+// Bordes de control y ejes de gráfico (#747): WCAG 1.4.11 pide 3:1 para el borde
+// de un campo; el texto de los ejes, 4,5:1.
+describe('bordes de control y ejes de gráfico (#747)', () => {
+  for (const [theme, vars] of Object.entries(THEMES)) {
+    for (const bg of ['bg-card', 'bg-tertiary']) {
+      it(`tema ${theme}: border-control sobre ${bg} ≥ 3:1`, () => {
+        expect(contrastRatio(vars['border-control'], vars[bg])).toBeGreaterThanOrEqual(3)
+      })
+    }
+    for (const bg of ['bg-card', 'bg-tertiary']) {
+      it(`tema ${theme}: negative (borde de campo con error) sobre ${bg} ≥ 3:1`, () => {
+        expect(contrastRatio(vars['negative'], vars[bg])).toBeGreaterThanOrEqual(3)
+      })
+      it(`tema ${theme}: brand (borde y anillo de foco) sobre ${bg} ≥ 3:1`, () => {
+        expect(contrastRatio(vars['brand'], vars[bg])).toBeGreaterThanOrEqual(3)
+      })
+    }
+    for (const eje of ['chart-axis', 'chart-axis-muted']) {
+      it(`tema ${theme}: ${eje} sobre bg-card ≥ 4,5:1`, () => {
+        expect(contrastRatio(vars[eje], vars['bg-card'])).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
+})
+
 describe('contrastRatio', () => {
   it('blanco sobre negro es 21:1 y un color consigo mismo 1:1', () => {
     expect(contrastRatio('#ffffff', '#000000')).toBeCloseTo(21, 5)
