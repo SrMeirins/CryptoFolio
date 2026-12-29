@@ -35,7 +35,7 @@ const SEARCH_FROM = 10
 
 function Box({ state }: { state: 'all' | 'some' | 'none' }) {
   return (
-    <span aria-hidden="true" className={`size-4 shrink-0 rounded border grid place-items-center ${state === 'none' ? 'border-border' : 'border-brand bg-brand text-on-brand'}`}>
+    <span aria-hidden="true" className={`size-4 shrink-0 rounded border grid place-items-center ${state === 'none' ? 'border-border-control' : 'border-brand bg-brand text-on-brand'}`}>
       {state === 'all' && <Check size={11} strokeWidth={3} />}
       {state === 'some' && <Minus size={11} strokeWidth={3} />}
     </span>

@@ -23,6 +23,7 @@
   --cf-bg-tertiary: #222536;
   --cf-bg-card: #1e2130;
   --cf-border: #2a2d3e;
+  --cf-border-control: #6f7889;
   --cf-fg: #f3f4f6;
   --cf-fg-muted: #9ca3af;
   --cf-fg-subtle: #8b93a1;
@@ -70,8 +71,8 @@
   --cf-chart-warn: #f59e0b;
   --cf-chart-neutral: #6b7280;
   --cf-chart-neutral-soft: #4b5563;
-  --cf-chart-axis: #4b5563;
-  --cf-chart-axis-muted: #6b7280;
+  --cf-chart-axis: #8b93a1;
+  --cf-chart-axis-muted: #848d9d;
   --cf-chart-grid: rgba(255, 255, 255, 0.04);
   --cf-chart-grid-strong: #2a2d3e;
   --cf-chart-cursor: rgba(255, 255, 255, 0.15);
@@ -93,6 +94,7 @@
   --cf-bg-tertiary: #eef0f3;
   --cf-bg-card: #ffffff;
   --cf-border: #e2e5ea;
+  --cf-border-control: #7a8291;
   --cf-fg: #1e2329;
   --cf-fg-muted: #474d57;
   --cf-fg-subtle: #5e6673;
@@ -156,6 +158,7 @@
   --color-background-tertiary: var(--cf-bg-tertiary);
   --color-background-card: var(--cf-bg-card);
   --color-border: var(--cf-border);
+  --color-border-control: var(--cf-border-control);
 
   --color-fg: var(--cf-fg);
   --color-fg-muted: var(--cf-fg-muted);

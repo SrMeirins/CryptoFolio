@@ -45,7 +45,7 @@ const ICON_TONES: Record<IconButtonTone, string> = {
 const ICON_SIZES: Record<IconButtonSize, string> = {
   sm: 'p-1',
   md: 'p-1.5',
-  barra: "relative size-8 border border-border max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:after:content-['']",
+  barra: "relative size-8 border border-border-control max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:after:content-['']",
 }
 export function iconButtonClasses(size: IconButtonSize = 'md', active = false, extra = '', tone: IconButtonTone = 'neutral'): string {
   return twMerge([
@@ -127,7 +127,7 @@ export function fieldClasses(size: FieldSize = 'md', invalid = false, extra = ''
     size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm',
     invalid
       ? 'border-negative/60 focus:border-negative focus-visible:ring-negative/25'
-      : 'border-border hover:border-fg-subtle/50 focus:border-brand focus-visible:ring-brand/25',
+      : 'border-border-control hover:border-fg-subtle focus:border-brand focus-visible:ring-brand/25',
     extra,
   ].join(' '))
 }
