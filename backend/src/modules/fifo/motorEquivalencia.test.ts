@@ -12,10 +12,12 @@ import { historialSintetico, insertar, volcado } from '../../test/motorSintetico
 // Tolerancia: los importes se comparan redondeados a 9 decimales. El motor
 // anterior releía cada lote de la BD (NUMERIC(38,18), que redondea a 18
 // decimales en cada escritura) y el actual opera en double hasta el volcado.
-// Un double tiene unas 15-16 cifras significativas: con importes de hasta 1e5 €
-// y decenas de operaciones encadenadas por lote, la diferencia acumulada llega
-// a 1e-10 y a 12 decimales saldrían falsas diferencias. 9 decimales es un
-// nanoeuro, muy por debajo de cualquier céntimo que vea quien usa la app.
+// Un double tiene unas 15-16 cifras significativas, así que con importes de
+// cientos de euros la duodécima decimal ya es ruido: comprobado con las
+// variantes de motorEquivalenciaVariantes.test.ts, a 12 decimales salen
+// diferencias en la última cifra (un coste de 308,490514838752 frente a
+// ...751). 9 decimales deja margen y es un nanoeuro, muy por debajo de
+// cualquier céntimo que vea quien usa la app.
 
 /** Precio del día determinista por activo y día; algunos días sin precio. */
 function precioDia(asset: string, fecha: Date): number | null {
