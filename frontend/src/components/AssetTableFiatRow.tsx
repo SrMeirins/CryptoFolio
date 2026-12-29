@@ -6,8 +6,9 @@ import { useCurrency } from '../hooks/useDisplayCurrency'
 import { tableRowClasses } from './ui'
 import { CryptoIcon } from './CryptoIcon'
 import { WeightCell } from './AssetTableCells'
+import { igualesEstructural, memoPrivacidad } from '../utils/memoPrivacidad'
 
-export function FiatRowComponent({ row, columns, showQty = true, totalPortfolioValue, compact = false, rowKey }: {
+function FiatRow({ row, columns, showQty = true, totalPortfolioValue, compact = false, rowKey }: {
   row: FiatRow; columns: readonly ColumnDef[]; showQty?: boolean; totalPortfolioValue: number; compact?: boolean; rowKey?: string
 }) {
   const currency = useCurrency()
@@ -52,3 +53,5 @@ export function FiatRowComponent({ row, columns, showQty = true, totalPortfolioV
     </tr>
   )
 }
+
+export const FiatRowComponent = memoPrivacidad(FiatRow, igualesEstructural)

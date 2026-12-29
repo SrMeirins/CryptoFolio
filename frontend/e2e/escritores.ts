@@ -8,6 +8,10 @@
 // - cambia estado compartido que otros specs leen: configuración
 //   (`PUT /api/settings/config`), vistas guardadas, alertas o metas.
 //
+// También entra el spec que mide tiempos de pintado (#740, `dashboard-privacidad-rendimiento`):
+// no escribe, pero con otros workers de Chromium en paralelo la mediana sube más de
+// un 30 % y mide la carga de la máquina, no la app.
+//
 // `playwright.config.ts` los ejecuta en proyectos propios, después de todos los
 // demás y encadenados de uno en uno, de modo que mientras uno escribe nadie más
 // escribe ni lee. Un spec nuevo que haga algo de lo anterior debe añadirse aquí;
@@ -15,6 +19,7 @@
 export const ESCRITORES = [
   'alertas',
   'dashboard-diseno',
+  'dashboard-privacidad-rendimiento',
   'fiscal-lotes-insuficientes',
   'fiscal-no-computable',
   'fiscal-traspaso-interno',

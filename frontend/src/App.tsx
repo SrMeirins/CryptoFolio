@@ -30,7 +30,8 @@ function RoutedContent() {
   useStartupPreferences()
   const { pathname } = useLocation()
   // Modo privacidad (#254): al cambiarlo se vuelven a pintar las páginas, que
-  // formatean los importes con el estado nuevo.
+  // formatean los importes con el estado nuevo. Los componentes memoizados
+  // (#740) se suscriben por su cuenta (memoPrivacidad).
   usePrivacyStore(s => s.hidden)
   // Zona horaria (#390): al cambiarla se vuelve a montar la página, que
   // formatea fechas y horas con la zona nueva sin recargar.

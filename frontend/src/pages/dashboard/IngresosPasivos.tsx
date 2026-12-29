@@ -16,6 +16,7 @@ import { localToday } from '../../utils/pnlChart'
 import { colorTipo, TIPOS, type ClaveTipo } from '../../utils/rendimientos'
 import { desgloseIngresos, inicioDoceMeses, serieDoceMeses, totalesIngresos, ultimosDoceMeses, type MesSerie } from '../../utils/ingresosPasivos'
 import { FISCAL_STALE_TIME } from '../fiscal/constants'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Ingresos pasivos (#518), bajo Actividad reciente: staking, intereses,
 // minería, airdrops y cashback en € al recibirlos, con los mismos datos que
@@ -29,7 +30,7 @@ import { FISCAL_STALE_TIME } from '../fiscal/constants'
 const OPERACIONES = 'STAKING_REWARD,LENDING_INTEREST,LENDING_INTEREST_LOCKED,MINING_REWARD,AIRDROP,CASHBACK'
 const cobros = (n: number, sinPrecio = 0) => `${n} ${n === 1 ? 'cobro' : 'cobros'}${sinPrecio > 0 ? ` (${sinPrecio} sin precio)` : ''}`
 
-export function IngresosPasivos() {
+function IngresosPasivosVista() {
   const c = useChartColors()
   const reduceMotion = useReducedMotion()
   const today = localToday()
@@ -210,3 +211,7 @@ export function IngresosPasivos() {
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const IngresosPasivos = memoPrivacidad(IngresosPasivosVista)

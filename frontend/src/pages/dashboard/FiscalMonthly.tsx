@@ -13,6 +13,8 @@ import { useReducedMotion } from '../../hooks/useReducedMotion'
 // gráfico (accesible con teclado), abre Operaciones de Fiscal de ese mes.
 
 const signed = formatEurSigned
+// Un solo formateador (#740): se usa por mes en cada render.
+const MES_LARGO = new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' })
 
 export function FiscalMonthly({ meses, year, enlaceMes }: {
   meses: MesData[]
@@ -26,7 +28,7 @@ export function FiscalMonthly({ meses, year, enlaceMes }: {
   const ticksAcum = useMemo(() => niceTicks(Math.min(0, ...meses.map(m => m.acumulado)), Math.max(0, ...meses.map(m => m.acumulado)), 3, true), [meses])
   if (meses.length === 0) return null
   const last = meses[meses.length - 1]
-  const nombreMes = (m: MesData) => new Intl.DateTimeFormat('es-ES', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(year, m.mes - 1, 1)))
+  const nombreMes = (m: MesData) => MES_LARGO.format(new Date(Date.UTC(year, m.mes - 1, 1)))
   return (
     <div className="flex flex-col flex-1 min-h-36" data-testid="fiscal-mensual">
       <div className="flex items-baseline justify-between mb-1 gap-3 flex-wrap">

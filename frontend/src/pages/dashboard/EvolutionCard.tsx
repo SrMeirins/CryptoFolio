@@ -35,6 +35,7 @@ import { samplePoints } from '../../utils/assetPriceChart'
 import { serializarRango, textoRango, type RangoPreset, type RangoValor } from '../../utils/rangoGrafico'
 import { evolutionSubtitle } from '../../utils/panelSubtitles'
 import { formatPercent } from '../../utils/format'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Bloque de evolución del Dashboard (#166): pestaña P&L (rentabilidad
 // acumulada, por defecto) y pestaña Valor (valor de la cartera). Ambas
@@ -59,7 +60,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'value', label: 'Valor' },
 ]
 
-export function EvolutionCard() {
+function EvolutionCardVista() {
   const c = useChartColors()
   const [tab, setTab] = useState<Tab>('pnl')
   const [rango, setRango] = useRangoUrl('evolucion', PRESETS, DEFECTO)
@@ -328,3 +329,7 @@ export function EvolutionCard() {
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const EvolutionCard = memoPrivacidad(EvolutionCardVista)

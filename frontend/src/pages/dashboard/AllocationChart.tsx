@@ -15,6 +15,7 @@ import { AnilloDistribucion } from './distribucion/AnilloDistribucion'
 import { Diversificacion } from './distribucion/Diversificacion'
 import { FilaDistribucion } from './distribucion/FilaDistribucion'
 import { COLUMNAS } from './distribucion/columnas'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Distribución de la cartera (#235): anillo interactivo con el total en el
 // centro y lista por activo o por wallet; agrupa en «Otros» lo que pasa de 8
@@ -27,7 +28,7 @@ import { COLUMNAS } from './distribucion/columnas'
 const MODE_KEY = 'cflio_allocation_mode'
 const readMode = (): AllocationMode => { try { return localStorage.getItem(MODE_KEY) === 'wallet' ? 'wallet' : 'asset' } catch { return 'asset' } }
 
-export function AllocationChart({ lots, fiatBalances }: { lots: FifoLot[]; fiatBalances: FiatBalance[] }) {
+function AllocationChartVista({ lots, fiatBalances }: { lots: FifoLot[]; fiatBalances: FiatBalance[] }) {
   const { currency, prices, open24, rate, dustThreshold } = useDisplayMarket()
   const [mode, setMode] = useState<AllocationMode>(readMode)
   const [active, setActive] = useState<string | null>(null)
@@ -116,3 +117,7 @@ export function AllocationChart({ lots, fiatBalances }: { lots: FifoLot[]; fiatB
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const AllocationChart = memoPrivacidad(AllocationChartVista)
