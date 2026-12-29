@@ -67,7 +67,7 @@ function Value({ value, format, tone, flash, compact, vacia }: Pick<StatCardProp
   const dir = useFlashOnChange(typeof value === 'number' ? value : 0)
   const flashClass = flash && dir ? (dir === 'up' ? 'flash-up' : 'flash-down') : ''
   return (
-    <span className={`block ${compact ? 'mt-2 text-[15px]' : 'mt-3 text-xl'} font-bold mono tabular-nums truncate rounded-md ${vacia ? 'text-fg-muted' : tone ? TONE[tone] : 'text-fg'} ${flashClass}`}>
+    <span className={`block ${compact ? 'mt-2 text-[15px]' : 'mt-3 text-[clamp(1rem,5.2vw,1.25rem)] sm:text-xl'} font-bold mono tabular-nums [overflow-wrap:anywhere] rounded-md ${vacia ? 'text-fg-muted' : tone ? TONE[tone] : 'text-fg'} ${flashClass}`}>
       {numeric ? <AnimatedNumber value={value} format={format} countUp duration={400} /> : value}
     </span>
   )
@@ -93,7 +93,7 @@ export function StatCard(props: StatCardProps) {
               <Icon size={compact ? 12 : 14} aria-hidden="true" style={{ color }} />
             </span>
           ))}
-          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} text-fg-subtle uppercase tracking-wider sm:tracking-widest truncate`}>{title}</span>
+          <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} text-fg-subtle uppercase tracking-wider sm:tracking-widest min-w-0 leading-snug [overflow-wrap:anywhere] sm:truncate`}>{title}</span>
         </span>
         {loading ? <span className={`block ${compact ? 'mt-2 h-5' : 'mt-3 h-7'} w-32 skeleton rounded-lg`} /> : <Value {...props} />}
         {/* Sobre el botón que cubre la tarjeta: el chip puede ser un control propio. */}

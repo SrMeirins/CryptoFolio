@@ -44,7 +44,7 @@ export function PositionCards({ rows, prices, metrics, onOpen, keyOf }: {
                   <span className="mono font-semibold text-fg">{price > 0 || !crypto ? formatMoney(row.value, currency) : '—'}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 text-xs text-fg-subtle">
-                  <span className="mono truncate">{formatAmount(quantity)} × {price > 0 ? formatPrice(price, currency) : 'sin precio'}</span>
+                  <span className="mono min-w-0 [overflow-wrap:anywhere]">{formatAmount(quantity)} × {price > 0 ? formatPrice(price, currency) : 'sin precio'}</span>
                   {pnl !== null && pnlPct !== null && <PnlPill pct={pnlPct} />}
                 </div>
               </div>

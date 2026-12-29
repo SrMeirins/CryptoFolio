@@ -54,10 +54,10 @@ function CellBody({ cell }: { cell: StatStripCell }) {
       <span className="block text-[10.5px] text-fg-subtle uppercase tracking-widest leading-snug break-words">{cell.label}</span>
       <span className={`mt-1 flex items-center gap-1.5 text-[15px] font-bold mono tabular-nums min-w-0 ${tone?.text ?? 'text-fg'}`}>
         {ToneIcon && <ToneIcon size={13} aria-hidden="true" className="shrink-0" />}
-        <span className="truncate">{value}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{value}</span>
         {tone && <span className="sr-only">({tone.sr})</span>}
       </span>
-      {cell.sub && <span className="block mt-0.5 text-[11px] text-fg-muted truncate">{cell.sub}</span>}
+      {cell.sub && <span className="block mt-0.5 text-[11px] text-fg-muted [overflow-wrap:anywhere]">{cell.sub}</span>}
     </>
   )
 }

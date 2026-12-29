@@ -98,11 +98,11 @@ export function SiVendo({ asset, lots, onLots, onSimulate }: {
             {resumen.partial && ', el último solo en parte'}. Están resaltados en la lista de lotes.
           </p>
           <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 mono tabular-nums text-sm">
-            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Importe</dt><dd className="text-fg truncate">{formatMoney(resumen.proceedsEur, 'EUR')}</dd></div>
-            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Coste FIFO</dt><dd className="text-fg truncate">{formatMoney(resumen.costEur, 'EUR')}</dd></div>
-            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Comisión</dt><dd className="text-fg truncate">{formatMoney(resumen.feeEur, 'EUR')}</dd></div>
+            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Importe</dt><dd className="text-fg">{formatMoney(resumen.proceedsEur, 'EUR')}</dd></div>
+            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Coste FIFO</dt><dd className="text-fg">{formatMoney(resumen.costEur, 'EUR')}</dd></div>
+            <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Comisión</dt><dd className="text-fg">{formatMoney(resumen.feeEur, 'EUR')}</dd></div>
             <div className="min-w-0"><dt className="text-[10px] font-sans text-fg-subtle">Resultado</dt>
-              <dd className={`font-semibold truncate ${pnlColor(resumen.resultEur)}`}>
+              <dd className={`font-semibold ${pnlColor(resumen.resultEur)}`}>
                 {resumen.resultEur >= 0 ? '+' : ''}{formatMoney(resumen.resultEur, 'EUR')}
                 <span className="sr-only">{resumen.resultEur >= 0 ? ' (ganancia)' : ' (pérdida)'}</span>
               </dd></div>

@@ -54,8 +54,8 @@ export function FilaDistribucion({ item, mode, currency, peso, dimmed, open, onA
         : item.kind === 'crypto'
           ? <CryptoIcon symbol={item.label} size={24} ring={item.color} />
           : <span aria-hidden="true" className="w-6 h-6 rounded-md shrink-0" style={{ background: item.kind === 'fiat' ? `repeating-linear-gradient(45deg, ${NEUTRAL_COLOR} 0 3px, rgba(255,255,255,0.35) 3px 5px)` : item.color }} />}
-      <span className="min-w-0 flex-1 text-[13px] font-semibold text-fg truncate">{item.label}</span>
-      <span className={`${COLUMNAS.valor} text-right text-xs mono text-fg shrink-0`}>{formatMoney(item.value, currency)}</span>
+      <span className="min-w-0 flex-1 basis-[calc(100%-2rem)] min-[420px]:basis-0 text-[13px] font-semibold text-fg [overflow-wrap:anywhere] min-[420px]:truncate">{item.label}</span>
+      <span className={`${COLUMNAS.valor} ml-8 min-[420px]:ml-0 text-right text-xs mono text-fg shrink-0`}>{formatMoney(item.value, currency)}</span>
       <span className={`${COLUMNAS.peso} text-right text-xs mono text-fg-muted shrink-0`}>{formatPercent(item.pct, 1)}</span>
       <span className={`${COLUMNAS.coste} text-right text-xs mono text-fg-muted shrink-0`}>
         {peso && (
@@ -70,7 +70,7 @@ export function FilaDistribucion({ item, mode, currency, peso, dimmed, open, onA
       </span>
     </>
   )
-  const claseFila = 'flex flex-1 min-w-0 items-center gap-2 sm:gap-3 px-2 py-1.5 rounded-lg text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
+  const claseFila = 'flex flex-1 min-w-0 flex-wrap min-[420px]:flex-nowrap items-center gap-x-2 gap-y-0.5 sm:gap-x-3 px-2 py-1.5 rounded-lg text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand'
   return (
     <li>
       <div data-testid="fila-distribucion"

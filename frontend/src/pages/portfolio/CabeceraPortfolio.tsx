@@ -73,7 +73,7 @@ export function CabeceraPortfolio({ lots, fiatBalances, inventory, pnlFilter, on
       sub: `${formatPercent(recuperar.margenPct, 1, true)} sobre el coste`, tone: 'positive',
     } : { key: 'recuperar', label: 'Para recuperar el coste', value: 'Sin coste', sub: 'nada que recuperar' },
     top ? {
-      key: 'mayor', label: 'Mayor posición', value: <span className="truncate">{top.asset} {formatPercent(top.pct, 1)}</span>,
+      key: 'mayor', label: 'Mayor posición', value: <span className="min-w-0 [overflow-wrap:anywhere]">{top.asset} {formatPercent(top.pct, 1)}</span>,
       sub: concentrada ? `más del ${umbralConcentracion} % de la cartera` : 'de la cartera',
       tone: concentrada ? 'warning' : undefined,
       onSelect: () => onDetalle(top.asset), destination: `el detalle de ${top.asset}`,
@@ -81,7 +81,7 @@ export function CabeceraPortfolio({ lots, fiatBalances, inventory, pnlFilter, on
     {
       key: 'custodia', label: 'Custodia',
       value: <span className="flex items-center gap-1.5 min-w-0"><CustodyRing selfPct={(inventory.custody.self / Math.max(inventory.total, 1e-9)) * 100} />
-        <span className="truncate">{custodia.todo === 'propia' ? 'Todo propia' : custodia.todo === 'exchanges' ? 'Todo en exchanges' : `${custodia.propia} % propia`}</span></span>,
+        <span className="min-w-0 [overflow-wrap:anywhere]">{custodia.todo === 'propia' ? 'Todo propia' : custodia.todo === 'exchanges' ? 'Todo en exchanges' : `${custodia.propia} % propia`}</span></span>,
       sub: custodia.todo ? (custodia.todo === 'propia' ? 'en autocustodia' : 'custodia de terceros') : `${custodia.exchanges} % en exchanges`,
     },
   ]
@@ -95,10 +95,10 @@ export function CabeceraPortfolio({ lots, fiatBalances, inventory, pnlFilter, on
   return (
     <section aria-label="Resumen de la cartera" className="space-y-3">
       <div className="relative overflow-hidden rounded-2xl border border-border bg-linear-to-br from-brand/10 via-background-card to-background-card px-5 py-4 flex items-center gap-6 flex-wrap">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_14rem]">
           <p className="text-[10.5px] uppercase tracking-widest text-fg-subtle">Valor de la cartera</p>
           <p className="mt-1 mono tabular-nums text-fg font-bold leading-none" aria-label={`Valor de la cartera: ${money(v.totalValue)}`}>
-            <span className="text-4xl">{valor.entero}</span><span className="text-xl text-fg-muted">{valor.resto}</span>
+            <span className="text-[clamp(1.875rem,10vw,2.25rem)]">{valor.entero}</span><span className="text-xl text-fg-muted">{valor.resto}</span>
           </p>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background-card/70 px-2.5 py-1 text-fg-muted">
@@ -107,7 +107,7 @@ export function CabeceraPortfolio({ lots, fiatBalances, inventory, pnlFilter, on
             {cambio.status === 'ok' ? (
               <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${cambio.eur > 0.005 ? 'border-positive/30 bg-positive/10 text-positive' : cambio.eur < -0.005 ? 'border-negative/30 bg-negative/10 text-negative' : 'border-border text-fg-muted'}`}>
                 {cambio.eur > 0.005 ? <TrendingUp size={12} aria-hidden="true" /> : cambio.eur < -0.005 ? <TrendingDown size={12} aria-hidden="true" /> : null}
-                24 h <span className="mono">{cambio.eur > 0 ? '+' : ''}{money(cambio.eur)} ({formatPercent(cambio.pct, 1, true)})</span>
+                <span className="whitespace-nowrap">24 h <span className="mono">{cambio.eur > 0 ? '+' : ''}{money(cambio.eur)} ({formatPercent(cambio.pct, 1, true)})</span></span>
                 {cambio.excluded.length > 0 && <span className="text-fg-subtle">sin {cambio.excluded.join(', ')}</span>}
               </span>
             ) : <span className="inline-flex items-center rounded-full border border-border px-2.5 py-1 text-fg-subtle">24 h: esperando precios</span>}

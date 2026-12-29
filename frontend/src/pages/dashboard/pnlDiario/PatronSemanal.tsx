@@ -48,7 +48,7 @@ export function PatronSemanal({ patron, currency, periodo }: {
                 )}
               </div>
               <span className="text-[10px] font-semibold text-fg-muted">{CORTOS[p.dia]}</span>
-              <span className={`text-[10px] mono tabular-nums truncate max-w-full ${(p.media ?? 0) > 0 ? 'text-positive-ink' : (p.media ?? 0) < 0 ? 'text-negative-ink' : 'text-fg-subtle'}`}>
+              <span className={`text-[10px] mono tabular-nums text-center [overflow-wrap:anywhere] max-w-full ${(p.media ?? 0) > 0 ? 'text-positive-ink' : (p.media ?? 0) < 0 ? 'text-negative-ink' : 'text-fg-subtle'}`}>
                 {p.media === null ? '—' : signedCompact(p.media, currency)}
               </span>
               <span className={`text-[10px] tabular-nums truncate max-w-full ${p.dias < MIN_MUESTRA ? 'text-warning-ink' : 'text-fg-subtle'}`}>

@@ -91,7 +91,7 @@ function AllocationChartVista({ lots, fiatBalances }: { lots: FifoLot[]; fiatBal
 
         <div key={mode} className="min-w-0 animate-page-in">
           {/* Cabecera de columnas; cada fila lleva además su descripción completa en el enlace. */}
-          <div className="flex items-center gap-2 sm:gap-3 px-2 pb-1.5 mb-1 border-b border-border">
+          <div className="hidden min-[420px]:flex items-center gap-2 sm:gap-3 px-2 pb-1.5 mb-1 border-b border-border">
             <span className={`flex-1 ${cabecera}`}>{mode === 'asset' ? 'Activo' : 'Wallet'}</span>
             <span className={`${COLUMNAS.valor} text-right ${cabecera}`}>Valor</span>
             <span className={`${COLUMNAS.peso} text-right ${cabecera}`}>Peso</span>

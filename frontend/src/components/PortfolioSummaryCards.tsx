@@ -34,7 +34,7 @@ const KpiChip = StatChip
 // Ancho de cada tarjeta según el ancho del contenedor (#507): 5 en fila en
 // grande, 3 y 2 en medio y 2 por fila en estrecho; con `grow`, las de la
 // última fila se estiran y no quedan huecos.
-const CARD_WIDTH = 'grow basis-[calc(50%-0.375rem)] @3xl:basis-[calc(33.333%-0.5rem)] @6xl:basis-[calc(20%-0.6rem)] min-w-0'
+const CARD_WIDTH = 'grow basis-full min-[420px]:basis-[calc(50%-0.375rem)] @3xl:basis-[calc(33.333%-0.5rem)] @6xl:basis-[calc(20%-0.6rem)] min-w-0'
 
 /**
  * Las 4-5 tarjetas de resumen del Dashboard (Valor actual / Coste / P&L /

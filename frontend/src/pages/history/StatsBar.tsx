@@ -109,7 +109,7 @@ export function StatsBar({ totals, series, currency, filtered, margin, onInclude
         </p>
       )}
       {/* En móvil, la quinta tarjeta ocupa toda la fila: sin hueco al final. */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 max-md:[&>*:last-child:nth-child(odd)]:col-span-2">
         {cards.map((c, i) => (
           <StatCard key={c.id} title={CARD_TITLES[c.id]} icon={CARD_META[c.id].icon} color={CARD_META[c.id].color}
             value={c.value[currency]} format={format} series={series.map(s => s.valor[c.id][currency])} reserveSlots
