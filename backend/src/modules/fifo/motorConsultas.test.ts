@@ -7,8 +7,8 @@ import { createTestDatabase, TestDatabase } from '../../test/setup-test-db';
 // consultas con 30 días de operaciones que con 600: ninguna por lote ni por
 // operación, salvo los guardados por bloques de 500 filas.
 const { precioDia, precioMomento } = vi.hoisted(() => ({
-  precioDia: vi.fn((asset: string) => Promise.resolve(asset === 'USDT' ? 0.9 : 100)),
-  precioMomento: vi.fn((asset: string) => Promise.resolve(asset === 'EUR' ? { precio: 1, fuente: '1m' } : { precio: 110, fuente: '1m' })),
+  precioDia: vi.fn((asset: string, _fecha: Date) => Promise.resolve(asset === 'USDT' ? 0.9 : 100)),
+  precioMomento: vi.fn((asset: string, _instante: Date) => Promise.resolve(asset === 'EUR' ? { precio: 1, fuente: '1m' } : { precio: 110, fuente: '1m' })),
 }));
 vi.mock('../prices/binance', () => ({ getHistoricalPriceEur: precioDia }));
 vi.mock('../prices/momento', () => ({ getPrecioMomentoEur: precioMomento }));
@@ -113,7 +113,7 @@ describe('motor FIFO: consultas y conexiones por recálculo (#737)', () => {
     precioDia.mockClear();
     await engine.runFifoEngine();
     const usdt = precioDia.mock.calls.filter(([a]) => a === 'USDT');
-    const dias = new Set(usdt.map(([, f]) => (f as Date).toISOString().slice(0, 10)));
+    const dias = new Set(usdt.map(([, f]) => f.toISOString().slice(0, 10)));
     expect(usdt.length).toBe(dias.size);
   });
 
