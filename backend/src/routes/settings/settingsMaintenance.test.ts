@@ -14,6 +14,8 @@ const { getHistoricalPriceEurMock } = vi.hoisted(() => ({
 }));
 vi.mock('../../modules/prices/binance', () => ({
   getHistoricalPriceEur: getHistoricalPriceEurMock,
+  // La cola de recálculos (#737) carga los pares antes de recalcular.
+  loadAssetMetadata: vi.fn(() => Promise.resolve()),
 }));
 
 let testDb: TestDatabase;
