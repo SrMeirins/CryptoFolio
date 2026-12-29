@@ -77,7 +77,7 @@ async function startup(): Promise<void> {
       setSplashAlwaysOnTop(false);
       const { response } = await dialog.showMessageBox({
         type: 'warning',
-        title: 'Falta el fichero de claves — CryptoFolio',
+        title: 'CryptoFolio: falta el fichero de claves',
         message: 'No se encuentra el fichero de claves de la aplicación.',
         detail:
           `Ruta esperada: ${filePath}\n\n` +
@@ -93,7 +93,7 @@ async function startup(): Promise<void> {
     confirmNewKey: async () => {
       const { response } = await dialog.showMessageBox({
         type: 'warning',
-        title: 'Confirmar clave nueva — CryptoFolio',
+        title: 'CryptoFolio: confirmar clave nueva',
         message: '¿Seguro que quieres empezar con una clave nueva?',
         detail: NEW_KEY_CONSEQUENCES,
         buttons: ['Cancelar', 'Sí, empezar con una clave nueva'],
@@ -125,7 +125,7 @@ async function startup(): Promise<void> {
     onCrash: async (detail) => {
       await dialog.showMessageBox({
         type: 'error',
-        title: 'Error crítico — CryptoFolio',
+        title: 'CryptoFolio: error crítico',
         message: 'El backend ha fallado inesperadamente.',
         detail,
         buttons: ['Cerrar'],
