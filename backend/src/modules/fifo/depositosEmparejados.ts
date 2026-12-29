@@ -272,6 +272,49 @@ export async function cargarDepositosEmparejados(q: Consultable): Promise<Map<st
   return emparejarDepositos(await leerMovimientosTraspaso(q));
 }
 
+// Caché de servidor de los emparejamientos (#738, compartida con #739): se
+// valida con la versión de las transacciones (migración 044), que cambia en
+// cualquier escritura, así que no hace falta avisar desde cada ruta. Única
+// excepción: los precios de rendimientos que escribe el motor FIFO
+// (price_per_unit) no la cambian, y los emparejamientos no dependen de ellos. La versión
+// se lee ANTES que los datos: si una escritura se confirma entre las dos
+// lecturas, la entrada queda con la versión vieja y la siguiente petición
+// recarga (nunca se sirve algo más viejo que su versión).
+interface EntradaCache { version: string; emparejados: Map<string, Emparejamiento>; json?: string }
+let cache: EntradaCache | null = null;
+
+type ConsultableVersion = Consultable & { query: (text: string) => Promise<{ rows: Record<string, unknown>[] }> };
+
+async function entradaVigente(q: ConsultableVersion): Promise<EntradaCache> {
+  const v = await q.query(`SELECT version FROM versiones_datos WHERE nombre = 'transacciones'`);
+  const version = String(v.rows[0]?.version ?? '');
+  const actual = cache;
+  if (version && actual && actual.version === version) return actual;
+  const emparejados = await cargarDepositosEmparejados(q);
+  const nueva: EntradaCache = { version, emparejados };
+  if (version) cache = nueva;
+  return nueva;
+}
+
+/**
+ * Como `cargarDepositosEmparejados`, pero reutiliza el resultado mientras no
+ * haya escrituras. Para lecturas fuera de una transacción de escritura (el
+ * motor FIFO, que lee sus propios cambios sin confirmar, no debe usarla). El
+ * mapa devuelto es compartido: no se modifica.
+ */
+export async function cargarDepositosEmparejadosCacheados(q: ConsultableVersion): Promise<ReadonlyMap<string, Emparejamiento>> {
+  return (await entradaVigente(q)).emparejados;
+}
+
+/** `emparejadosJson` de la caché vigente (el JSON también se reutiliza). */
+export async function emparejadosJsonCacheado(q: ConsultableVersion): Promise<string> {
+  const e = await entradaVigente(q);
+  return (e.json ??= emparejadosJson(e.emparejados));
+}
+
+/** Vacía la caché (los tests que cambian datos fuera de la versión). */
+export function vaciarCacheEmparejados(): void { cache = null; }
+
 /**
  * Emparejamientos como objeto JSON por id de operación, para pasarlos a SQL como
  * parámetro: el depósito apunta a su salida y la salida a su llegada, con la

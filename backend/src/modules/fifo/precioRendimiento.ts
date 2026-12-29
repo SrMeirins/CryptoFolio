@@ -47,6 +47,10 @@ export async function guardarPreciosRendimiento(result: FifoRunResult, client: P
   if (!mapa || mapa.size === 0) return 0;
   const filas = [...mapa];
   const CHUNK = 500;
+  // Solo cambia el precio: no altera los emparejamientos ni merece invalidar su
+  // caché, y así el recálculo no espera la fila de versión que retienen las
+  // escrituras de los usuarios (migración 044).
+  await client.query(`SELECT set_config('cryptofolio.sin_version', 'on', true)`);
   let guardados = 0;
   for (let i = 0; i < filas.length; i += CHUNK) {
     const params: unknown[] = [];
@@ -69,5 +73,6 @@ export async function guardarPreciosRendimiento(result: FifoRunResult, client: P
     );
     guardados += r.rowCount ?? 0;
   }
+  await client.query(`SELECT set_config('cryptofolio.sin_version', 'off', true)`);
   return guardados;
 }

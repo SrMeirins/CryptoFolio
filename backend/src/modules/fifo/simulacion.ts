@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { db } from '../../db/client';
-import { ejecutarMotor } from './engine';
+import { bloquearMotor, ejecutarMotor } from './engine';
 import { agruparDeficits } from './avisoDeficit';
 import type { EfectoDeficit } from './constants';
 
@@ -109,6 +109,11 @@ async function simularAhora(preparar: (client: PoolClient) => Promise<string>): 
       let parar: NodeJS.Timeout | undefined = setTimeout(() => { cancelar(); parar = setInterval(cancelar, 1000); }, topeTotal());
       let efecto: EfectoSimulado;
       try {
+        // El bloqueo del motor antes de escribir, como conRecalculo: escribir en transactions toma
+        // la fila de versión (migración 044) y un recálculo que ya tiene el bloqueo la espera;
+        // pedirlo después cerraría un interbloqueo. Con lock_timeout, si el motor está ocupado
+        // falla la simulación (con aviso), no la escritura del usuario.
+        await bloquearMotor(client);
         const id = await preparar(client);
         efecto = await leerEfecto(client, id, await ejecutarMotor(client));
       } finally {

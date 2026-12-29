@@ -739,3 +739,29 @@ CREATE TABLE alertas (
 );
 CREATE UNIQUE INDEX alertas_una_cartera ON alertas (tipo) WHERE tipo = 'cartera';
 CREATE INDEX alertas_activo_idx ON alertas (activo) WHERE activo IS NOT NULL;
+
+-- ============================================================
+-- Versión de las transacciones (#738): un valor opaco que cambia en cada
+-- escritura, para validar cachés de servidor. Ver migración 044 (orden de
+-- bloqueos: el del motor FIFO antes de escribir en transactions).
+-- ============================================================
+CREATE TABLE versiones_datos (
+  nombre  TEXT PRIMARY KEY,
+  version TEXT NOT NULL DEFAULT gen_random_uuid()::text
+);
+INSERT INTO versiones_datos (nombre) VALUES ('transacciones');
+
+CREATE FUNCTION marcar_version_transacciones() RETURNS trigger AS $$
+BEGIN
+  IF current_setting('cryptofolio.sin_version', true) = 'on' THEN RETURN NULL; END IF;
+  UPDATE versiones_datos SET version = gen_random_uuid()::text WHERE nombre = 'transacciones';
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_version_transacciones
+  AFTER INSERT OR UPDATE OR DELETE ON transactions
+  FOR EACH STATEMENT EXECUTE FUNCTION marcar_version_transacciones();
+CREATE TRIGGER trg_version_transacciones_truncate
+  AFTER TRUNCATE ON transactions
+  FOR EACH STATEMENT EXECUTE FUNCTION marcar_version_transacciones();

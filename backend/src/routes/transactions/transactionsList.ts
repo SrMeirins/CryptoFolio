@@ -1,11 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../../db/client';
-import { usdPerEurSql } from '../../modules/fiat/displayCurrency';
 import { getAppTimezone } from '../../modules/time/appTimezone';
 import { historyQuerySchema } from '../../modules/history/listFilters';
-import { filteredValuedCtes, groupingEnabled, historyRowsSql } from '../../modules/history/historyQuery';
+import { groupingEnabled, historyRowsSql, historyTotalsSql, TOTALS_COLUMNS } from '../../modules/history/historyQuery';
 import { sendZodError } from './transactionsShared';
-import { cargarDepositosEmparejados, emparejadosJson } from '../../modules/fifo/depositosEmparejados';
+import { emparejadosJsonCacheado } from '../../modules/fifo/depositosEmparejados';
 
 const router = Router();
 
@@ -36,31 +35,26 @@ router.get('/', async (req: Request, res: Response) => {
   // así «ordenar por valor» abarca todas las páginas.
   const grouped = groupingEnabled(filters);
   // Depósitos que son la llegada de un traspaso (#681): ni entrada en los flujos ni lote propio.
-  const emparejados = emparejadosJson(await cargarDepositosEmparejados(db));
-  const rows = historyRowsSql(filters, tz, { limit: filters.limit, offset: filters.offset }, grouped, undefined, emparejados);
+  // Con caché hasta la siguiente escritura (#738).
+  const emparejados = await emparejadosJsonCacheado(db);
+  // Filas y totales de una sola valoración (#738): los totales (y flujos sobre
+  // todo lo filtrado, #366) viajan en cada fila. Una página vacía no los trae
+  // (offset pasado el final, o nada que mostrar): se piden aparte.
+  const rows = historyRowsSql(filters, tz, { limit: filters.limit, offset: filters.offset }, grouped, undefined, emparejados, true);
   const result = await db.query(rows.sql, rows.params);
-
-  // Total y flujos sobre todo lo filtrado (los mismos CTEs que la página, #366):
-  // entradas y salidas por separado, en ambas monedas.
-  // El recuento es de filas visibles (#371); los flujos, de todo lo filtrado.
-  const { ctes, params } = filteredValuedCtes(filters, tz, grouped, undefined, emparejados);
-  const sumRes = await db.query(
-    `WITH ${ctes},
-     fx AS (SELECT f.*, ${usdPerEurSql('f.timestamp')} AS usd_per_eur FROM filtered f WHERE f.flow_direction IS NOT NULL AND f.value_eur IS NOT NULL)
-     SELECT
-       (SELECT COUNT(*) FROM visible)::int AS total,
-       COALESCE(SUM(value_eur) FILTER (WHERE flow_direction = 'in'), 0)::float  AS in_eur,
-       COALESCE(SUM(value_eur) FILTER (WHERE flow_direction = 'out'), 0)::float AS out_eur,
-       COALESCE(SUM(value_eur * usd_per_eur) FILTER (WHERE flow_direction = 'in'), 0)::float  AS in_usd,
-       COALESCE(SUM(value_eur * usd_per_eur) FILTER (WHERE flow_direction = 'out'), 0)::float AS out_usd,
-       COUNT(*) FILTER (WHERE usd_per_eur IS NULL)::int AS sin_tipo_usd
-     FROM fx`,
-    params
-  );
-  const s = sumRes.rows[0];
+  let s = result.rows[0];
+  if (!s) {
+    const totals = historyTotalsSql(filters, tz, grouped, emparejados);
+    s = (await db.query(totals.sql, totals.params)).rows[0];
+  }
+  const transactions = result.rows.map(r => {
+    const fila = { ...r };
+    for (const c of TOTALS_COLUMNS) delete fila[c];
+    return fila;
+  });
 
   res.json({
-    transactions: result.rows,
+    transactions,
     total: s.total,
     // Flujos de valor en ambas monedas: el cambio EUR ↔ USD no pide nada nuevo (#177).
     // USD es null si a alguna operación le falta el tipo de su fecha.

@@ -1,7 +1,7 @@
 import { usdPerEurSql } from '../fiat/displayCurrency';
 import { feeInPriceSql } from './feeInPrice';
 import { buildHistoryOrderBy, buildHistoryWhere, HistoryFilters } from './listFilters';
-import { comisionImplicitaSql, emparejadoSql, flowDirection, llegadaSql, VALUATION_COLUMNS, VALUATION_CTES, valuationJoins } from './valuationSql';
+import { comisionImplicitaSql, emparejadoSql, flowDirection, llegadaSql, VALUATION_COLUMNS, valuationCtes, valuationJoins } from './valuationSql';
 import { FEE_PARENT_CTES, GROUPED_FEES_COLUMN, feeValuedCte } from './feeGrouping';
 import { FEE_TYPES } from './operationGroups';
 
@@ -50,7 +50,7 @@ export function groupingEnabled(f: Filters): boolean {
  */
 export function filteredValuedCtes(
   f: Filters, tz: string, grouped = false, onlyId?: string, emparejados = '{}',
-): { ctes: string; params: unknown[] } {
+): { ctes: string; params: unknown[]; tzParam: string } {
   const built = buildHistoryWhere(f, tz);
   // Zona de la aplicación (#388, #389): la de los filtros y la de los cierres
   // diarios con que se cruza cada operación.
@@ -68,22 +68,37 @@ export function filteredValuedCtes(
   const range: string[] = [];
   if (f.value_min !== undefined) { all.push(f.value_min); range.push(`${display} >= $${all.length}`); }
   if (f.value_max !== undefined) { all.push(f.value_max); range.push(`${display} <= $${all.length}`); }
+  // Alcance del coste (#738): la valoración se acota al conjunto FILTRADO, no a
+  // la página. Los totales y flujos cubren todo lo filtrado (y ordenar por
+  // valor también), así que sin filtros hay que valorar todo el historial: el
+  // tiempo de una página crece con lo filtrado, no con el total del historial
+  // (unas 14 000 operaciones: 249 ms con filtros estrechos frente a 647 ms sin
+  // filtros; 73 frente a 128 ms con fechas). Aceptado en #738.
+  // `base` (#738): los ids que cumplen los filtros de la consulta, sin valorar.
+  // La valoración (lotes, consumos y precios) se acota a ellos y a las
+  // comisiones agrupables, en vez de recorrer fifo_lots, fifo_lot_consumptions
+  // y las tablas de precios enteras. FEE_PARENT_CTES va antes porque `val_ids`
+  // incluye las comisiones con operación (su valoración va dentro de la fila).
   const ctes = `
-    ${VALUATION_CTES},
+    base AS MATERIALIZED (SELECT t.id FROM transactions t ${where}),
+    ${FEE_PARENT_CTES},
+    val_ids AS (
+      SELECT id FROM base
+      ${grouped ? 'UNION SELECT fee_id FROM fee_parent WHERE parent_id IN (SELECT id FROM base)' : ''}
+    ),
+    ${valuationCtes('val_ids', closesTzParam)},
     valued AS (
       SELECT t.*, ${VALUATION_COLUMNS}, ${flowDirection(emparejado)},
         ${emparejado} AS traspaso_salida_id,
         ${llegadaSql(emparejadosParam)} AS traspaso_llegada_id,
         ${comisionImplicitaSql(emparejadosParam)} AS comision_implicita
       FROM transactions t ${valuationJoins(closesTzParam)}
-      ${where}
+      WHERE t.id = ANY(ARRAY(SELECT id FROM base))
     ),
     filtered AS (
       SELECT t.* FROM valued t
       ${ranged ? `WHERE ${range.join(' AND ')}` : ''}
     ),
-    ${FEE_PARENT_CTES},
-    ${feeValuedCte(closesTzParam)},
     -- Filas que se ven (#371): agrupando, sin las comisiones cuya operación
     -- también está en la vista (van dentro de ella).
     visible AS (
@@ -91,17 +106,49 @@ export function filteredValuedCtes(
       ${grouped ? `WHERE NOT EXISTS (
         SELECT 1 FROM fee_parent fp JOIN filtered p ON p.id = fp.parent_id WHERE fp.fee_id = t.id)` : ''}
     )`;
-  return { ctes, params: all };
+  return { ctes, params: all, tzParam: closesTzParam };
+}
+
+/**
+ * Total y flujos sobre todo lo filtrado (los mismos CTEs que la página, #366):
+ * entradas y salidas por separado, en ambas monedas. El recuento es de filas
+ * visibles (#371); los flujos, de todo lo filtrado. Una fila: CTE `totals`.
+ */
+const TOTALS_CTES = `
+    fx AS (SELECT f.*, ${usdPerEurSql('f.timestamp')} AS usd_per_eur FROM filtered f WHERE f.flow_direction IS NOT NULL AND f.value_eur IS NOT NULL),
+    totals AS (
+      SELECT
+        (SELECT COUNT(*) FROM visible)::int AS total,
+        COALESCE(SUM(value_eur) FILTER (WHERE flow_direction = 'in'), 0)::float  AS in_eur,
+        COALESCE(SUM(value_eur) FILTER (WHERE flow_direction = 'out'), 0)::float AS out_eur,
+        COALESCE(SUM(value_eur * usd_per_eur) FILTER (WHERE flow_direction = 'in'), 0)::float  AS in_usd,
+        COALESCE(SUM(value_eur * usd_per_eur) FILTER (WHERE flow_direction = 'out'), 0)::float AS out_usd,
+        COUNT(*) FILTER (WHERE usd_per_eur IS NULL)::int AS sin_tipo_usd
+      FROM fx
+    )`;
+
+/** Columnas de totales que `historyRowsSql` añade a cada fila con `withTotals`. */
+export const TOTALS_COLUMNS = ['total', 'in_eur', 'out_eur', 'in_usd', 'out_usd', 'sin_tipo_usd'] as const;
+
+/** Solo los totales (página vacía): una fila con TOTALS_COLUMNS. */
+export function historyTotalsSql(
+  f: Filters, tz: string, grouped = false, emparejados = '{}',
+): { sql: string; params: unknown[] } {
+  const { ctes, params } = filteredValuedCtes(f, tz, grouped, undefined, emparejados);
+  return { sql: `WITH ${ctes}, ${TOTALS_CTES} SELECT * FROM totals`, params };
 }
 
 /**
  * SQL y parámetros de las filas filtradas y ordenadas. Con `page`, añade
- * LIMIT/OFFSET como parámetros; sin él devuelve todas (para un cursor).
+ * LIMIT/OFFSET como parámetros; sin él devuelve todas (para un cursor). Con
+ * `withTotals` (#738), cada fila trae además las columnas TOTALS_COLUMNS, de
+ * modo que el listado saca página y totales de una sola valoración.
  */
 export function historyRowsSql(
   f: Filters, tz: string, page?: { limit: number; offset: number }, grouped = false, onlyId?: string, emparejados = '{}',
+  withTotals = false,
 ): { sql: string; params: unknown[] } {
-  const { ctes, params } = filteredValuedCtes(f, tz, grouped, onlyId, emparejados);
+  const { ctes, params, tzParam } = filteredValuedCtes(f, tz, grouped, onlyId, emparejados);
   const all = [...params];
   let paging = '';
   if (page) {
@@ -114,11 +161,15 @@ export function historyRowsSql(
       SELECT t.* FROM visible t
       ${buildHistoryOrderBy(f.sort, f.dir)}
       ${paging}
-    )
+    )${grouped ? `,
+    ${feeValuedCte(tzParam, 'ordered')}` : ''}${withTotals ? `,
+    ${TOTALS_CTES}` : ''}
     SELECT ${ROW_COLUMNS},
       ${grouped ? GROUPED_FEES_COLUMN : `'[]'::json AS grouped_fees`},
       ${usdPerEurSql('t.timestamp')} AS usd_per_eur
+      ${withTotals ? ', tot.total, tot.in_eur, tot.out_eur, tot.in_usd, tot.out_usd, tot.sin_tipo_usd' : ''}
     FROM ordered t
+    ${withTotals ? 'CROSS JOIN totals tot' : ''}
     JOIN wallets w ON w.id = t.wallet_id
     LEFT JOIN wallets dw ON dw.id = t.destination_wallet_id
     LEFT JOIN transactions lt ON lt.id = t.linked_tx_id

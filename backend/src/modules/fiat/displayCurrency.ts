@@ -17,14 +17,23 @@ export type DisplayCurrency = z.infer<typeof currencySchema>;
 export function usdPerEurSql(timestampExpr: string): string {
   const day = `(${timestampExpr} AT TIME ZONE 'UTC')::date`;
   // Rendimiento: primero la fecha exacta (búsqueda por índice); solo si falta
-  // se recorre el histórico buscando la más cercana. COALESCE no evalúa la
-  // segunda subconsulta cuando la primera da valor.
+  // se busca la más cercana con dos búsquedas por índice (el último día anterior
+  // y el primero posterior), sin recorrer ni ordenar el histórico de USDT (#738).
+  // Empate de distancia: gana la posterior. COALESCE no evalúa la segunda
+  // subconsulta cuando la primera da valor.
   return `COALESCE(
     (SELECT 1 / pc.price_eur FROM price_cache pc
      WHERE pc.asset = 'USDT' AND pc.price_date = ${day} AND pc.price_eur > 0),
-    (SELECT 1 / pc.price_eur FROM price_cache pc
-     WHERE pc.asset = 'USDT' AND pc.price_eur > 0
-     ORDER BY abs(pc.price_date - ${day}), pc.price_date DESC
+    (SELECT 1 / near.price_eur FROM (
+       (SELECT pc.price_date, pc.price_eur FROM price_cache pc
+        WHERE pc.asset = 'USDT' AND pc.price_eur > 0 AND pc.price_date < ${day}
+        ORDER BY pc.price_date DESC LIMIT 1)
+       UNION ALL
+       (SELECT pc.price_date, pc.price_eur FROM price_cache pc
+        WHERE pc.asset = 'USDT' AND pc.price_eur > 0 AND pc.price_date > ${day}
+        ORDER BY pc.price_date ASC LIMIT 1)
+     ) near
+     ORDER BY abs(near.price_date - ${day}), near.price_date DESC
      LIMIT 1)
   )`;
 }
