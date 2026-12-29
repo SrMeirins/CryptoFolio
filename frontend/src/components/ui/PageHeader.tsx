@@ -59,7 +59,7 @@ export function PageHeader({ icon: Icon, title, eyebrow, subtitle, badges, actio
         <div className="min-w-0">
           {eyebrow && <p className="text-[11px] uppercase tracking-widest text-fg-subtle">{eyebrow}</p>}
           <div className="flex items-center gap-2 flex-wrap">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg leading-tight">{title}</h1>
+            <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight text-fg leading-tight focus:outline-hidden">{title}</h1>
             {badges}
           </div>
           {subtitle && <p className="text-sm text-fg-subtle mt-0.5">{subtitle}</p>}
