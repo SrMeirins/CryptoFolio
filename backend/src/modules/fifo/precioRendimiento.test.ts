@@ -225,8 +225,13 @@ describe('precio de los rendimientos en la transacción (#707)', () => {
     const pendientes = (await request(app).get('/api/settings/rendimientos-sin-precio')).body;
     expect(pendientes).toEqual([expect.objectContaining({ id: sin, asset: 'ZZZ', operation_type: 'AIRDROP', historicalPrice: null })]);
 
+    // Por la cola de recálculos (#737): se agrupa con otros, cuenta en el estado y deja sus avisos.
+    const cola = await import('./recalculo');
+    const enCola = vi.spyOn(cola, 'recalcular');
     const r = await request(app).post('/api/settings/bulk-set-costs').send({ updates: [{ id: sin, pricePerUnit: 7 }] });
     expect(r.status).toBe(200);
+    expect(enCola).toHaveBeenCalledTimes(1);
+    enCola.mockRestore();
 
     expect(await precio(sin)).toBe(7);
     const fila = (await db.query('SELECT cost_amount FROM transactions WHERE id = $1', [sin])).rows[0];

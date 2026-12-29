@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import { detectarExchange, type Exchange } from '../../modules/csv/exchanges';
 import { retirosExistentes } from '../../modules/csv/retiradas/existentes';
-import { runFifoEngine } from '../../modules/fifo/engine';
+import { recalcular } from '../../modules/fifo/recalculo';
 import { aplicarComisionRetiro } from '../../modules/csv/retiradas/comision';
 import { DestinoInvalido, destinoSchema, escribirDestino, validarDestinosPropios, walletExterna } from '../../modules/csv/retiradas/asignarDestino';
 import { registrarRetiradas } from '../../modules/csv/retiradas/registro';
@@ -80,7 +80,7 @@ router.post('/retiros-existentes', uploadCsv, async (req: Request, res: Response
 
     // Un cambio de destino o de comisión altera lotes y eventos fiscales: se recalcula el FIFO.
     const fifo = resultado.destinos > 0 || resultado.comisiones > 0;
-    if (fifo) await runFifoEngine();
+    if (fifo) await recalcular();
     // Direcciones nuevas o saldos cambiados: se verifican on-chain en segundo plano (#336).
     if (fifo || resultado.direcciones > 0) verificarEnSegundoPlano();
     res.json({ ...resultado, fifo });
