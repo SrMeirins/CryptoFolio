@@ -11,13 +11,13 @@ import { PendingDepositsPanel } from './import/PendingDepositsPanel'
 import { RendimientosSinPrecioPanel } from './import/RendimientosSinPrecioPanel'
 import { AdvancedSection } from './import/AdvancedSection'
 import { resueltasParaEnviar } from './import/resueltas'
-import type { PreviewResult, ProgressEvent, ResultadoExistentes, WizardResult } from './import/types'
+import type { PreviewResult, ProgressEvent, ResultadoExistentes } from './import/types'
 import { invalidateTransactionQueries } from '../utils/queryInvalidation'
 import { exigirExito } from '../utils/exigirExito'
 import { importacionGuardadaConError } from './import/progreso'
 import { portfolioApi } from '../api/portfolio'
 import { waitForImportCommit, readProgressStream } from './import/importStream'
-import { useWithdrawalDestinations, useDepositCosts, clearImportSessionStorage } from './import/useImportSessionState'
+import { useWithdrawalDestinations, useDepositCosts, useResolvedOps, clearImportSessionStorage, FIRMA_KEY } from './import/useImportSessionState'
 import { cardClasses, PageHeader, QueryError } from '../components/ui'
 import { ImportStepper } from './import/ImportStepper'
 import { pasoDeStage, tituloPaso, type Paso } from './import/wizard'
@@ -25,12 +25,10 @@ import { navIcon } from '../constants/navigation'
 import { anadirASeleccion, clasificarArchivo, firmaLote, indicesAConfirmar, type ArchivoSel } from './import/lote'
 import { desfaseDetectado, type DeteccionZona } from './import/zonaHoraria'
 import { useAvisoSalida } from './import/useAvisoSalida'
+import { hayTrabajoEnRevision } from './import/trabajoEnRevision'
 import { useTituloImportacion } from './import/useTituloImportacion'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { failure } from '../utils/queryFailure'
-
-// Firma de la selección: si se vuelven a subir los mismos archivos, se conserva lo asignado (#318, #326).
-const FIRMA_KEY = 'import_file_signature'
 
 /** Exchange con que se leyó el archivo i del lote (o el único). */
 function exchangeDeArchivo(preview: PreviewResult, i: number): 'binance' | 'bitvavo' | null {
@@ -55,7 +53,8 @@ export function ImportPage() {
   const [error, setError]       = useState<string | null>(null)
   const [preview, setPreview]   = useState<PreviewResult | null>(null)
   const [catalogingOp, setCatalogingOp] = useState<string | null>(null)
-  const [resolvedOps, setResolvedOps]   = useState<Record<string, WizardResult>>({})
+  const [resolvedOps, setResolvedOps]   = useResolvedOps()
+  const [confirmandoReinicio, setConfirmandoReinicio] = useState(false)
   const [withdrawalDestinations, setWithdrawalDestinations] = useWithdrawalDestinations()
   const [depositCosts, setDepositCosts] = useDepositCosts()
   const [progressLog, setProgressLog] = useState<ProgressEvent[]>([])
@@ -73,7 +72,9 @@ export function ImportPage() {
   const { data: imports = [] } = importsQ
 
   // Mientras importa: aviso al salir y progreso en el título de la pestaña (#324).
-  const avisoSalida = useAvisoSalida(stage === 'progress')
+  // También en la revisión si ya hay decisiones o asignaciones que se perderían (#725).
+  const hayTrabajo = hayTrabajoEnRevision(stage, { resolvedOps, withdrawalDestinations, depositCosts })
+  const avisoSalida = useAvisoSalida(stage === 'progress' || hayTrabajo)
   useTituloImportacion(progressLog, stage === 'progress' || stage === 'done')
 
   const pendingQ = useQuery({
@@ -318,7 +319,14 @@ export function ImportPage() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
+  // «Empezar de nuevo» descarta lo asignado: con trabajo hecho pide confirmación (#725).
+  function pedirReinicio() {
+    if (hayTrabajo) setConfirmandoReinicio(true)
+    else handleReset()
+  }
+
   function handleReset() {
+    setConfirmandoReinicio(false)
     setStage('upload')
     setPreview(null)
     setError(null)
@@ -329,7 +337,6 @@ export function ImportPage() {
     setSeleccion([])
     if (fileRef.current) fileRef.current.value = ''
     clearImportSessionStorage()
-    try { sessionStorage.removeItem(FIRMA_KEY) } catch { /* sin almacenamiento */ }
   }
 
   async function handleDelete(id: string) {
@@ -352,7 +359,7 @@ export function ImportPage() {
         actions={<>
           <NuevaOperacionButton />
           {stage !== 'upload' && stage !== 'progress' && (
-            <button type="button" onClick={handleReset} className="text-sm text-fg-muted hover:text-fg transition-colors">
+            <button type="button" onClick={pedirReinicio} className="text-sm text-fg-muted hover:text-fg transition-colors">
               Empezar de nuevo
             </button>
           )}
@@ -410,7 +417,7 @@ export function ImportPage() {
           onCatalog={(op) => { setCatalogingOp(op); setStage('catalog') }}
           onConfirm={handleConfirm}
           error={error}
-          onReset={handleReset}
+          onReset={pedirReinicio}
           onVerHistorial={() => navigate('/history')}
           exchange={exchange}
           zonas={transacciones.flatMap((f, i) => exchangeDeArchivo(preview, i) === 'binance'
@@ -467,11 +474,23 @@ export function ImportPage() {
       {stage === 'upload' && <AdvancedSection />}
 
       {/* Salir a medias (#497): diálogo común en lugar de window.confirm. */}
-      {avisoSalida.destino && (
+      {avisoSalida.destino && (stage === 'progress' ? (
         <ConfirmDialog title="¿Salir de la importación?"
           message="La importación sigue en curso. Si sales ahora no verás el resultado, aunque el servidor la terminará igualmente."
           confirmLabel="Salir sin ver el resultado" cancelLabel="Seguir aquí"
           onConfirm={avisoSalida.salir} onCancel={avisoSalida.quedarse} />
+      ) : (
+        <ConfirmDialog title="¿Salir de la revisión?"
+          message="Tienes decisiones sin importar. Se conservan en esta pestaña mientras no la cierres: al volver y subir el mismo archivo las encontrarás. El archivo sí hay que subirlo otra vez."
+          confirmLabel="Salir de la revisión" cancelLabel="Seguir aquí"
+          onConfirm={avisoSalida.salir} onCancel={avisoSalida.quedarse} />
+      ))}
+
+      {confirmandoReinicio && (
+        <ConfirmDialog title="¿Empezar de nuevo?" danger
+          message="Se descartan el archivo y las decisiones que ya has tomado en la revisión (tipos catalogados o ignorados, destinos de retiradas y costes de depósitos)."
+          confirmLabel="Descartar y empezar de nuevo" cancelLabel="Seguir revisando"
+          onConfirm={handleReset} onCancel={() => setConfirmandoReinicio(false)} />
       )}
     </div>
   )
