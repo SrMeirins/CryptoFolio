@@ -11,7 +11,7 @@ const BASE = 'inline-flex items-center justify-center gap-2 rounded-lg font-medi
   + 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40 disabled:cursor-not-allowed'
 const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-brand-solid text-on-brand hover:bg-brand-solid/90',
-  secondary: 'bg-background-tertiary text-fg border border-border hover:border-fg-subtle',
+  secondary: 'bg-background-tertiary text-fg border border-border-control hover:border-fg-subtle',
   ghost: 'text-fg-muted hover:text-fg hover:bg-overlay/5',
   danger: 'bg-negative text-on-negative hover:bg-negative/90',
   success: 'bg-positive text-on-positive hover:bg-positive/90',
@@ -126,7 +126,7 @@ export function fieldClasses(size: FieldSize = 'md', invalid = false, extra = ''
     'focus:outline-hidden focus-visible:ring-2 disabled:opacity-50 disabled:cursor-not-allowed',
     size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3 py-2 text-sm',
     invalid
-      ? 'border-negative/60 focus:border-negative focus-visible:ring-negative/25'
+      ? 'border-negative focus-visible:ring-negative/25'
       : 'border-border-control hover:border-fg-subtle focus:border-brand focus-visible:ring-brand/25',
     extra,
   ].join(' '))

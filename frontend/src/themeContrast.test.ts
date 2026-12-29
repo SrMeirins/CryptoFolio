@@ -84,6 +84,14 @@ describe('bordes de control y ejes de gráfico (#747)', () => {
         expect(contrastRatio(vars['border-control'], vars[bg])).toBeGreaterThanOrEqual(3)
       })
     }
+    for (const bg of ['bg-card', 'bg-tertiary']) {
+      it(`tema ${theme}: negative (borde de campo con error) sobre ${bg} ≥ 3:1`, () => {
+        expect(contrastRatio(vars['negative'], vars[bg])).toBeGreaterThanOrEqual(3)
+      })
+      it(`tema ${theme}: brand (borde y anillo de foco) sobre ${bg} ≥ 3:1`, () => {
+        expect(contrastRatio(vars['brand'], vars[bg])).toBeGreaterThanOrEqual(3)
+      })
+    }
     for (const eje of ['chart-axis', 'chart-axis-muted']) {
       it(`tema ${theme}: ${eje} sobre bg-card ≥ 4,5:1`, () => {
         expect(contrastRatio(vars[eje], vars['bg-card'])).toBeGreaterThanOrEqual(4.5)

@@ -77,7 +77,7 @@ export function DepositRow({ dep, cost, reviewed, onSetCost, resaltado }: {
             onChange={e => handleInput(e.target.value)}
             aria-label={`Coste por unidad de ${dep.asset} del ${date}`}
             className={`w-full bg-background-primary border rounded-lg pl-3 pr-12 py-1.5 text-sm text-fg placeholder-fg-subtle focus:outline-hidden mono transition-colors ${
-              reviewed && cost != null ? 'border-positive/40 focus:border-positive' : 'border-border focus:border-brand'
+              reviewed && cost != null ? 'border-positive/40 focus:border-positive' : 'border-border-control focus:border-brand'
             }`}
           />
           <span className="absolute right-3 text-sm text-fg-subtle pointer-events-none">€/ud.</span>

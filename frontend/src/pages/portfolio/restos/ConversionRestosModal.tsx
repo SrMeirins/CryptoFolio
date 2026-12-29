@@ -96,7 +96,7 @@ export function ConversionRestosModal({ fichas, sugerencias, onClose, onDone }: 
             <input id={`${titleId}-recibido`} list={`${titleId}-sugerencias`} value={recibido} autoComplete="off"
               aria-invalid={recibido !== '' && !simboloOk} aria-describedby={`${titleId}-recibido-ayuda`}
               onChange={e => cambiar(() => setRecibido(e.target.value))}
-              className="w-full rounded-lg border border-border bg-background-tertiary px-3 py-2 text-sm mono uppercase text-fg focus:outline-hidden focus:border-brand" />
+              className="w-full rounded-lg border border-border-control bg-background-tertiary px-3 py-2 text-sm mono uppercase text-fg focus:outline-hidden focus:border-brand" />
             <datalist id={`${titleId}-sugerencias`}>{sugerencias.map(s => <option key={s} value={s} />)}</datalist>
             <p id={`${titleId}-recibido-ayuda`} className={`text-[11px] ${recibido !== '' && !simboloOk ? 'text-negative-ink' : 'text-fg-subtle'}`}>
               {recibido !== '' && !simboloOk ? 'Símbolo no válido o es uno de los restos' : 'Por ejemplo, BNB'}
@@ -112,14 +112,14 @@ export function ConversionRestosModal({ fichas, sugerencias, onClose, onDone }: 
             <input id={`${titleId}-total`} inputMode="decimal" autoComplete="off" value={totalRaw} placeholder="0,0012"
               aria-invalid={totalRaw !== '' && !(total && total > 0)}
               onChange={e => cambiar(() => { setTotalRaw(e.target.value); setPartesRaw({}) })}
-              className="w-full rounded-lg border border-border bg-background-tertiary px-3 py-2 text-sm mono text-fg focus:outline-hidden focus:border-brand" />
+              className="w-full rounded-lg border border-border-control bg-background-tertiary px-3 py-2 text-sm mono text-fg focus:outline-hidden focus:border-brand" />
             <p className="text-[11px] text-fg-subtle">Ya neto de comisión</p>
           </div>
           <div className="space-y-1">
             <label htmlFor={`${titleId}-fecha`} className="block text-xs font-medium text-fg-muted">Fecha de la conversión</label>
             <input id={`${titleId}-fecha`} type="datetime-local" step={1} value={toZonedInput(fecha, getAppTimezone())}
               onChange={e => e.target.value && cambiar(() => setFecha(fromZonedInput(e.target.value, getAppTimezone())))}
-              className="w-full rounded-lg border border-border bg-background-tertiary px-3 py-2 text-sm text-fg scheme-dark focus:outline-hidden focus:border-brand" />
+              className="w-full rounded-lg border border-border-control bg-background-tertiary px-3 py-2 text-sm text-fg scheme-dark focus:outline-hidden focus:border-brand" />
           </div>
         </div>
 
@@ -149,7 +149,7 @@ export function ConversionRestosModal({ fichas, sugerencias, onClose, onDone }: 
                         value={partesRaw[f.key] ?? (reparto[f.key] !== undefined ? fmt8(reparto[f.key]) : '')}
                         aria-invalid={partes[i] !== null ? !(partes[i]! > 0) : (partesRaw[f.key] ?? '') !== ''}
                         onChange={e => cambiar(() => setPartesRaw(prev => ({ ...prev, [f.key]: e.target.value })))}
-                        className="w-32 rounded-md border border-border bg-background-tertiary px-2 py-1 text-right mono text-fg focus:outline-hidden focus:border-brand" />
+                        className="w-32 rounded-md border border-border-control bg-background-tertiary px-2 py-1 text-right mono text-fg focus:outline-hidden focus:border-brand" />
                     </td>
                     {preview && (
                       <td className={`px-3 py-2 text-right mono ${p?.gainLossEur != null ? pnlColor(p.gainLossEur) : 'text-fg-subtle'}`}>

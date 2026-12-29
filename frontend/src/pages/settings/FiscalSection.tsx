@@ -182,7 +182,7 @@ export function FiscalSection() {
             </button>
           ))}
           <span className="text-xs text-fg-subtle ml-1">o un valor propio:</span>
-          <div className={`flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${thresholdError ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+          <div className={`flex items-center bg-background-tertiary border rounded-lg overflow-hidden transition-colors ${thresholdError ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
             <input type="text" inputMode="numeric" value={thresholdInput} aria-label="Umbral del Modelo 721 en euros"
               aria-invalid={!!thresholdError} aria-describedby={thresholdError ? 'umbral-error' : undefined}
               onChange={e => { setThresholdDraft(e.target.value.replace(/[^0-9]/g, '')); setThresholdError(null) }}
@@ -233,7 +233,7 @@ export function FiscalSection() {
             return (
               <div key={`${year}-${t.label}`} className="flex items-center gap-3 flex-wrap">
                 <span className="text-xs text-fg-subtle w-44 shrink-0">{t.label}</span>
-                <div className={`flex items-center gap-1.5 bg-background-tertiary border rounded-lg overflow-hidden transition-colors w-24 ${error ? 'border-negative' : 'border-border focus-within:border-brand'}`}>
+                <div className={`flex items-center gap-1.5 bg-background-tertiary border rounded-lg overflow-hidden transition-colors w-24 ${error ? 'border-negative' : 'border-border-control focus-within:border-brand'}`}>
                   <input type="text" inputMode="decimal" aria-label={`Tipo del tramo ${t.label} en ${year}`}
                     value={rateDrafts[i] ?? String(storedTipos[i])}
                     aria-invalid={!!error} aria-describedby={error ? `tramo-error-${i}` : undefined}

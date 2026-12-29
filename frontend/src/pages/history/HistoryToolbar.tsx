@@ -96,7 +96,7 @@ export const HistoryToolbar = forwardRef<HTMLInputElement, {
             aria-haspopup={movil ? 'dialog' : undefined}
             aria-label={`Filtros${enPanel ? `, ${enPanel} ${enPanel === 1 ? 'activo' : 'activos'}` : ''}`}
             className={`flex shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${
-              abierto || enPanel ? 'bg-brand/10 border-brand/40 text-brand-ink' : 'bg-background-tertiary border-border text-fg-muted hover:border-brand/30'}`}>
+              abierto || enPanel ? 'bg-brand/10 border-brand/40 text-brand-ink' : 'bg-background-tertiary border-border-control text-fg-muted hover:border-fg-subtle'}`}>
             <SlidersHorizontal size={12} aria-hidden="true" /> Filtros
             {enPanel > 0 && <span aria-hidden="true" className="min-w-4 h-4 px-1 rounded-full bg-brand-solid text-white text-[10px] leading-4 text-center">{enPanel}</span>}
             <ChevronDown size={12} aria-hidden="true" className={`transition-transform ${abierto && !movil ? 'rotate-180' : ''}`} />

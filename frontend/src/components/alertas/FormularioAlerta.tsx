@@ -48,7 +48,7 @@ export function FormularioAlerta({ activo, inicial, onGuardar, onCancelar, guard
           <label htmlFor={`${id}-precio`} className="block text-[11px] text-fg-subtle mb-1">Precio ({simbolo})</label>
           <input id={`${id}-precio`} inputMode="decimal" value={precio} onChange={e => setPrecio(e.target.value)} onBlur={() => setTocado(true)}
             aria-invalid={tocado && invalido} aria-describedby={tocado && invalido ? `${id}-error` : undefined}
-            className="w-36 rounded-lg border border-border bg-background-card px-2.5 py-1.5 text-sm mono text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-invalid:border-negative" />
+            className="w-36 rounded-lg border border-border-control bg-background-card px-2.5 py-1.5 text-sm mono text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-invalid:border-negative" />
         </div>
         <div>
           <span className="block text-[11px] text-fg-subtle mb-1">Avisar</span>

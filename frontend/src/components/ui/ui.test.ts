@@ -119,8 +119,10 @@ describe('fieldClasses (#199)', () => {
   })
   it('estado de error en rojo, sin el borde normal', () => {
     const c = fieldClasses('md', true)
-    expect(c).toContain('border-negative/60')
+    expect(c).toMatch(/(^|\s)border-negative(\s|$)/)
+    expect(c).not.toContain('border-negative/')
     expect(c).not.toMatch(/(^|\s)border-border(\s|$)/)
+    expect(c).not.toContain('border-border-control')
   })
   it('tamaños y clases extra (p. ej. hueco para un icono)', () => {
     expect(fieldClasses('sm')).toContain('text-xs')

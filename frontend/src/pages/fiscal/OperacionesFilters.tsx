@@ -59,7 +59,7 @@ export function OperacionesFilters({ filters, search, onSearch, onChange, tones,
           <input type="search" value={search} onChange={e => onSearch(e.target.value)} placeholder="Activo, wallet o clave"
             maxLength={40} className={fieldClasses('sm', false, 'pl-7 py-1')} />
         </label>
-        <div className="flex bg-background-tertiary border border-border rounded-lg overflow-hidden text-xs" role="group" aria-label="Filtrar por resultado">
+        <div className="flex bg-background-tertiary border border-border-control rounded-lg overflow-hidden text-xs" role="group" aria-label="Filtrar por resultado">
           {RESULTS.map(r => (
             <button key={r.value} type="button" aria-pressed={filters.result === r.value} onClick={() => onChange({ result: r.value })}
               className={`px-2.5 py-1 transition-colors ${filters.result === r.value ? r.on : 'text-fg-subtle hover:text-fg'}`}>
