@@ -192,4 +192,44 @@ describe('motor FIFO: consultas y conexiones por recálculo (#737)', () => {
     fila.instante = new Date('2024-08-02T10:00:00Z');
     expect(await pasadas(true)).toBe(1);
   });
+  it('el bloqueo del motor se pide una vez por transacción y antes de escribir en transactions (#737, migración 044)', async () => {
+    await historial(30);
+    const { simularEfecto } = await import('./simulacion');
+    const original = db.transaction.bind(db);
+    let porTransaccion: string[][] = [];
+    const tx = vi.spyOn(db, 'transaction').mockImplementation((async (fn: (c: PoolClient) => Promise<unknown>) => original(async client => {
+      const sentencias: string[] = [];
+      porTransaccion.push(sentencias);
+      const anotado = new Proxy(client, {
+        get(target, prop) {
+          if (prop === 'query') return (...a: unknown[]) => { sentencias.push(String(a[0])); return (target.query as (...x: unknown[]) => unknown)(...a); };
+          const v = Reflect.get(target, prop, target) as unknown;
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+        },
+      }) as PoolClient;
+      return fn(anotado);
+    })) as typeof db.transaction);
+    const nueva = async (client: PoolClient, dia: string) => (await client.query(
+      `INSERT INTO transactions (operation_type, timestamp, asset, amount, amount_net, wallet_id, account)
+       VALUES ('AIRDROP', $1, 'DOT', 1, 1, $2, 'Spot') RETURNING id`, [new Date(dia), spot])).rows[0].id as string;
+    const comprobar = () => {
+      // Sin ajuste de la precarga, el precio de DOT falta y hay un segundo intento: también con el bloqueo primero.
+      expect(porTransaccion.length).toBeGreaterThan(1);
+      for (const sentencias of porTransaccion) {
+        const bloqueos = sentencias.map((q, i) => (q.includes('pg_advisory_xact_lock') ? i : -1)).filter(i => i >= 0);
+        const escritura = sentencias.findIndex(q => /INSERT INTO transactions|UPDATE transactions/.test(q));
+        expect(bloqueos).toHaveLength(1);
+        expect(escritura).toBeGreaterThan(bloqueos[0]);
+      }
+    };
+    try {
+      await simularEfecto(c => nueva(c, '2024-09-01T10:00:00Z'));
+      comprobar();
+      porTransaccion = [];
+      await engine.conRecalculo(c => nueva(c, '2024-09-02T10:00:00Z'));
+      comprobar();
+    } finally {
+      tx.mockRestore();
+    }
+  });
 });

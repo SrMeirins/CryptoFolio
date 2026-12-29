@@ -186,6 +186,11 @@ export interface OpcionesEjecucion {
   precios?: TablaPrecios;
   /** Último intento: lo que falte se valora sin precio en vez de pedir repetir. */
   ultimo?: boolean;
+  /**
+   * El llamador ya tiene el bloqueo del motor en esta transacción: lo tomó antes
+   * de escribir en transactions (migración 044), así que no se vuelve a pedir.
+   */
+  bloqueado?: boolean;
 }
 
 /**
@@ -207,7 +212,7 @@ export async function ejecutarMotor(
   // Serializa ejecuciones concurrentes: una segunda llamada a runFifoEngine()
   // espera aquí hasta que la primera haga COMMIT/ROLLBACK, en vez de
   // entrelazar sus DELETE/INSERT sobre las mismas filas.
-  await bloquearMotor(client);
+  if (!ejecucion.bloqueado) await bloquearMotor(client);
 
   // La marca de pendiente (#712) se lee antes que las operaciones y se quita al
   // final solo si nadie la ha vuelto a poner (#713): sin bloquear su fila
@@ -424,7 +429,7 @@ export async function conRecalculo<T>(
     const valor = await cambio(client);
     if (!(await recalcular(valor, client))) return { valor, fifo: null };
     try {
-      return { valor, fifo: await ejecutarMotor(client, undefined, { precios, ultimo }) };
+      return { valor, fifo: await ejecutarMotor(client, undefined, { precios, ultimo, bloqueado: true }) };
     } catch (e) {
       if (e instanceof PreciosIncompletos) throw e;
       throw new RecalculoFallido(e);

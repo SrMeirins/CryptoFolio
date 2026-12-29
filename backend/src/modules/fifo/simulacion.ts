@@ -143,7 +143,7 @@ async function simularConPrecios(preparar: Preparar, precios: TablaPrecios, ulti
         // falla la simulación (con aviso), no la escritura del usuario.
         await bloquearMotor(client);
         const id = await preparar(client);
-        efecto = await leerEfecto(client, id, await ejecutarMotor(client, undefined, { precios, ultimo }));
+        efecto = await leerEfecto(client, id, await ejecutarMotor(client, undefined, { precios, ultimo, bloqueado: true }));
       } finally {
         terminada = true;
         clearTimeout(parar);
