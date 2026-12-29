@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Info, ListChecks, Scale, TrendingDown, TrendingUp, XCircle } from 'lucide-react'
 import { portfolioApi, type Notification } from '../../../api/portfolio'
 import { CryptoIcon } from '../../../components/CryptoIcon'
@@ -8,7 +8,7 @@ import { AnimatedNumber } from '../../../components/AnimatedNumber'
 import { PanelHeader, panelSurface, QueryError } from '../../../components/ui'
 import { useCurrencyQuery } from '../../../hooks/useCurrencyQuery'
 import { useLiveDayPnl } from '../../../hooks/useLiveDayPnl'
-import { dailyPnlQuery, dayDetailQuery } from '../../../queries/currencyQueries'
+import { dailyPnlQuery, daysDetailQuery } from '../../../queries/currencyQueries'
 import { useBellStore } from '../../../store/bellStore'
 import { usePrivacyStore } from '../../../store/privacyStore'
 import { T } from '../../../utils/colors'
@@ -69,9 +69,13 @@ export function ResumenSemana({ valorAhora, onIrAPnl }: {
   }, [data, live, desde, hoy])
   const valor = useMemo(() => (data ? cambioValor(data.days, hoy, valorAhora) : null), [data, hoy, valorAhora])
 
-  // consulta de fondo (#498): sin el detalle de algún día, la celda dice que lo está calculando.
-  const detallesQ = useQueries({ queries: diasSemana(hoy).map(d => dayDetailQuery(currency, d)) })
-  const extremos = mejorYPeor(detallesQ.map(q => q.data))
+  // consulta de fondo (#498): una sola petición con los siete días (#739); sin ella, la celda dice
+  // que lo está calculando. Sin serie diaria (base vacía) no se pide nada: no hay actividad que repartir.
+  const semana = diasSemana(hoy)
+  const detallesQ = useQuery({ ...daysDetailQuery(currency, semana), enabled: data !== undefined && data.days.length > 0 })
+  const extremos = !data ? null
+    : data.days.length === 0 ? mejorYPeor([])
+      : detallesQ.data?.currency === currency ? mejorYPeor(detallesQ.data.days) : null
 
   // consulta de fondo (#498): sin el recuento, la celda lo dice y lleva al Historial.
   const opsQ = useQuery({

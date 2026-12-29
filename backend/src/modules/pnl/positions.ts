@@ -22,7 +22,44 @@ export interface PositionEvent {
 
 const TRANSFER_TYPES = ['TRANSFER_INTERNAL', 'WITHDRAW'];
 
-export async function loadPositionEvents(): Promise<PositionEvent[]> {
+// Caché de servidor de los eventos (#739): se valida con las versiones de las
+// transacciones (044) y de los lotes (045), que cubren también lo que escribe el
+// motor FIFO (la 044 no cubre el precio de los rendimientos, y los lotes se
+// reescriben tras confirmar la operación). Las versiones se leen ANTES que los
+// datos: si una escritura se confirma entre las dos lecturas, la entrada queda
+// con la versión vieja y la siguiente petición recarga. Peticiones simultáneas
+// con la misma versión comparten una sola carga. El resultado es compartido: no
+// se modifica.
+interface EntradaEventos { version: string; eventos: Promise<readonly PositionEvent[]> }
+let cacheEventos: EntradaEventos | null = null;
+
+/** Vacía la caché (los tests que cambian datos sin pasar por las versiones). */
+export function vaciarCacheEventos(): void { cacheEventos = null; }
+
+/**
+ * Versión conjunta de los datos de los que sale el P&L (transacciones y lotes);
+ * vacía si el esquema no trae las dos filas. Se lee ANTES que los datos.
+ */
+export async function versionDatosPnl(): Promise<string> {
+  const v = await db.query(`SELECT string_agg(nombre || ':' || version, '|' ORDER BY nombre) AS version
+                            FROM versiones_datos WHERE nombre IN ('transacciones', 'lotes')`);
+  const version: string = v.rows[0]?.version ?? '';
+  return version.includes('lotes:') && version.includes('transacciones:') ? version : '';
+}
+
+export async function loadPositionEvents(): Promise<readonly PositionEvent[]> {
+  const version = await versionDatosPnl();
+  // Sin las dos versiones (esquema antiguo) no se cachea.
+  if (!version) return leerEventos();
+  if (cacheEventos?.version === version) return cacheEventos.eventos;
+  const entrada: EntradaEventos = { version, eventos: leerEventos() };
+  cacheEventos = entrada;
+  // Un fallo no se queda en la caché.
+  entrada.eventos.catch(() => { if (cacheEventos === entrada) cacheEventos = null; });
+  return entrada.eventos;
+}
+
+async function leerEventos(): Promise<PositionEvent[]> {
   const fiat = [...FIAT_NO_LOT];
   const [lots, consumptions, eur] = await Promise.all([
     db.query(

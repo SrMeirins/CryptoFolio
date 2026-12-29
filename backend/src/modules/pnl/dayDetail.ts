@@ -65,42 +65,64 @@ export function priceContributions(
 
 /** Detalle del día; null si no hay actividad ese día (anterior a la primera operación). */
 export async function getDayDetail(date: string, currency: DisplayCurrency = 'EUR', now = Date.now()): Promise<DayDetail | null> {
+  return (await getDaysDetail([date], currency, now))[0] ?? null;
+}
+
+/**
+ * Detalle de varios días de una vez (#739): una serie diaria, una carga de
+ * eventos y una lectura de cierres para todo el rango, en lugar de repetirlo por
+ * día. Cada día sale igual que con `getDayDetail`; los días sin actividad se
+ * omiten (la respuesta puede ser vacía). Salvo en carteras ínfimas, donde el %
+ * del día depende del umbral del rango (minBaseFor), las cifras coinciden.
+ * Los días anteriores a la primera operación tampoco aparecen (la serie diaria
+ * devuelve uno con valor 0 cuando todo el rango es anterior). Ordenado por fecha.
+ */
+export async function getDaysDetail(dates: readonly string[], currency: DisplayCurrency = 'EUR', now = Date.now()): Promise<DayDetail[]> {
+  const sorted = [...new Set(dates)].sort();
+  if (sorted.length === 0) return [];
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
   const tz = await getAppTimezone(db);
   const today = localDateOf(tz, now);
-  const [daily, events] = await Promise.all([getDailyPnl({ from: date, to: date, currency }), loadPositionEvents()]);
-  const day = daily.days.find(d => d.date === date);
-  if (!day) return null;
+  const [daily, events] = await Promise.all([getDailyPnl({ from: first, to: last, currency }), loadPositionEvents()]);
+  const byDate = new Map(daily.days.map(d => [d.date, d]));
+  const primeraActividad = events.length > 0 ? localDateOf(tz, events.reduce((min, e) => Math.min(min, e.at), Infinity)) : null;
+  const present = sorted.filter(d => byDate.has(d) && primeraActividad !== null && d >= primeraActividad);
+  if (present.length === 0) return [];
 
-  const prevDay = previousDay(date);
-  const [holdings] = holdingsAtInstants(events, [closeInstant(tz, prevDay).getTime()]);
+  const prevDays = present.map(previousDay);
+  const holdingsList = holdingsAtInstants(events, prevDays.map(d => closeInstant(tz, d).getTime()));
   const assets = new Set<string>();
-  for (const a of holdings.keys()) if (a !== 'EUR') assets.add(priceAsset(a));
+  for (const h of holdingsList) for (const a of h.keys()) if (a !== 'EUR') assets.add(priceAsset(a));
   if (currency === 'USD') assets.add('USDT');
-  const closes = await getCachedCloses([...assets], prevDay, date, tz);
+  const closes = await getCachedCloses([...assets], prevDays[0], present[present.length - 1], tz);
   const live = getAllLivePrices();
 
-  const price = (asset: string, when: 'prev' | 'day'): number | null => {
-    const key = priceAsset(asset);
-    if (when === 'day' && date === today) {
-      const lp = live.get(key);
-      if (lp && lp > 0) return lp;
-    }
-    const p = closes.get(key)?.get(when === 'prev' ? prevDay : date);
-    return p !== undefined && p > 0 ? p : null;
-  };
-  const fxAt = (when: 'prev' | 'day'): number | null => {
-    if (currency === 'EUR') return 1;
-    const usdt = price('USDT', when);
-    return usdt ? 1 / usdt : null;
-  };
-  const fxPrev = fxAt('prev');
-  const fxDay = fxAt('day');
-  const contributions = fxPrev && fxDay ? priceContributions(holdings, price, { prev: fxPrev, day: fxDay }) : [];
-  const explained = contributions.reduce((s, c) => s + c.pnl, 0);
-
-  return {
-    date, currency, live: day.live, complete: day.complete,
-    value: day.value, pnl: day.pnl, pct: day.pct, inflow: day.inflow, outflow: day.outflow,
-    contributions, other: redondearEur(day.pnl - explained),
-  };
+  return present.map((date, i) => {
+    const day = byDate.get(date)!;
+    const prevDay = prevDays[i];
+    const price = (asset: string, when: 'prev' | 'day'): number | null => {
+      const key = priceAsset(asset);
+      if (when === 'day' && date === today) {
+        const lp = live.get(key);
+        if (lp && lp > 0) return lp;
+      }
+      const p = closes.get(key)?.get(when === 'prev' ? prevDay : date);
+      return p !== undefined && p > 0 ? p : null;
+    };
+    const fxAt = (when: 'prev' | 'day'): number | null => {
+      if (currency === 'EUR') return 1;
+      const usdt = price('USDT', when);
+      return usdt ? 1 / usdt : null;
+    };
+    const fxPrev = fxAt('prev');
+    const fxDay = fxAt('day');
+    const contributions = fxPrev && fxDay ? priceContributions(holdingsList[i], price, { prev: fxPrev, day: fxDay }) : [];
+    const explained = contributions.reduce((s, c) => s + c.pnl, 0);
+    return {
+      date, currency, live: day.live, complete: day.complete,
+      value: day.value, pnl: day.pnl, pct: day.pct, inflow: day.inflow, outflow: day.outflow,
+      contributions, other: redondearEur(day.pnl - explained),
+    };
+  });
 }

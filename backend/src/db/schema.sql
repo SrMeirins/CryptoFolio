@@ -765,3 +765,22 @@ CREATE TRIGGER trg_version_transacciones
 CREATE TRIGGER trg_version_transacciones_truncate
   AFTER TRUNCATE ON transactions
   FOR EACH STATEMENT EXECUTE FUNCTION marcar_version_transacciones();
+
+-- Versión de los lotes FIFO (#739): cambia en cada sentencia sobre fifo_lots o
+-- fifo_lot_consumptions, para validar la caché de eventos de posición del P&L.
+-- Ver migración 045.
+INSERT INTO versiones_datos (nombre) VALUES ('lotes');
+
+CREATE FUNCTION marcar_version_lotes() RETURNS trigger AS $$
+BEGIN
+  UPDATE versiones_datos SET version = gen_random_uuid()::text WHERE nombre = 'lotes';
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_version_lotes
+  AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON fifo_lots
+  FOR EACH STATEMENT EXECUTE FUNCTION marcar_version_lotes();
+CREATE TRIGGER trg_version_consumos
+  AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE ON fifo_lot_consumptions
+  FOR EACH STATEMENT EXECUTE FUNCTION marcar_version_lotes();
