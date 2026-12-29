@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState, type MutableRefObject } from 'react'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ReferenceArea, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Customized,
@@ -18,6 +18,8 @@ import { EvolutionTooltip } from '../EvolutionTooltip'
 import { LiveDot } from '../LiveDot'
 import { FlowMarkerLayer, FlowMarkerTooltip, type ActiveMarker } from '../FlowMarkers'
 import { CruzExchange, EtiquetaUltimo } from './CruzExchange'
+import { usePuntoTeclado, type ControlPunto } from '../../../hooks/usePuntoTeclado'
+import { PistaTeclado, PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
 
 // Gráfico de evolución (#509), común a las pestañas P&L (en % o en euros) y
 // Valor: curva con degradado del color del resultado, cruz de exchange con
@@ -32,7 +34,7 @@ export type ModoEvolucion = 'pct' | 'pnl' | 'value'
 /** Fila del gráfico: el valor de la serie es null en los días sin posiciones (sin curva). */
 type Fila = PuntoConReferencia & { serie: number | null; gana: [number, number] | null; pierde: [number, number] | null; refSerie: number | null }
 
-export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKey, conAportado = true, referencia = null }: {
+export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKey, conAportado = true, referencia = null, tecladoRef }: {
   puntos: readonly PuntoConReferencia[]
   /** Referencia con la que se compara (#510), en la misma base que la cartera. */
   referencia?: Referencia | null
@@ -42,6 +44,8 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
   animationKey: string
   /** En Valor, la línea del capital aportado (se puede ocultar desde la leyenda). */
   conAportado?: boolean
+  /** La tarjeta le pasa aquí el manejador de Alt+flechas (#749): el foco está en su contenedor. */
+  tecladoRef?: MutableRefObject<ControlPunto | null>
 }) {
   const c = useChartColors()
   const reduceMotion = useReducedMotion()
@@ -87,11 +91,30 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
   const color = positivo ? c.up : c.down
   const fmt = (v: number, dec = 2) => (modo === 'pct' ? formatPercent(v, dec, true) : dec === 0 ? formatMoneyCompact(v, currency) : formatMoney(v, currency))
   const fmtEje = (v: number) => (modo === 'pct' ? formatPercent(v, yDecimals) : yDecimals === 0 ? formatMoneyCompact(v, currency) : formatMoney(v, currency))
-  const punto = hover !== null ? filas[hover] : null
+  const teclado = usePuntoTeclado(filas.length)
+  useEffect(() => {
+    if (!tecladoRef) return
+    tecladoRef.current = { onKeyDown: teclado.onKeyDown, alEnfocar: teclado.alEnfocar, alPerderFoco: teclado.alPerderFoco }
+    return () => { tecladoRef.current = null }
+  }, [tecladoRef, teclado.onKeyDown, teclado.alEnfocar, teclado.alPerderFoco])
+  // El ratón manda mientras pasa por encima; si no, el punto elegido con el teclado.
+  const punto = hover !== null ? filas[hover] : teclado.indice !== null ? filas[teclado.indice] : null
+  const textoPunto = (f: Fila) => {
+    const base = `${formatPointDateShort(f.x, intraday)}: ${f.serie === null ? 'sin posiciones' : fmt(f.serie)}`
+    return referencia && f.refSerie !== null ? `${base}, ${referencia} ${fmt(f.refSerie)}` : base
+  }
   const anchoEje = modo === 'pct' ? 56 : 80
 
   return (
     <>
+      <PistaTeclado visible={teclado.enfocado} />
+      <PuntoActivoAnuncio texto={teclado.indice !== null && filas[teclado.indice] ? textoPunto(filas[teclado.indice]) : null} />
+      <TablaGrafico caption={`Evolución ${modo === 'value' ? 'del valor' : 'del P&L'}`} columnaEtiqueta={intraday ? 'Hora' : 'Día'}
+        columnas={[modo === 'value' ? 'Valor' : modo === 'pct' ? 'Rentabilidad' : 'P&L', ...(modo === 'value' && conAportado ? ['Aportado'] : []), ...(referencia ? [referencia] : [])]}
+        filas={filas.map((f, i) => ({
+          id: i, etiqueta: formatPointDateShort(f.x, intraday),
+          celdas: [f.serie === null ? 'Sin posiciones' : fmt(f.serie), ...(modo === 'value' && conAportado ? [fmt(f.aportado)] : []), ...(referencia ? [f.refSerie === null ? '' : fmt(f.refSerie)] : [])],
+        }))} />
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={filas} margin={{ top: 12, right: 76, left: 0, bottom: 26 }}
           onMouseMove={(s: { activeTooltipIndex?: number }) => setHover(typeof s?.activeTooltipIndex === 'number' ? s.activeTooltipIndex : null)}
@@ -153,7 +176,7 @@ export function GraficoEvolucion({ puntos, modo, currency, intraday, animationKe
           <Customized component={<EtiquetaUltimo x={last?.x ?? null} y={last?.serie ?? null} texto={last?.serie != null ? fmt(last.serie) : ''} color={color} />} />
           <Customized component={
             <CruzExchange x={punto?.serie != null ? punto.x : null} y={punto?.serie ?? null}
-              textoY={punto?.serie != null ? fmt(punto.serie) : ''} textoX={punto ? formatPointDateShort(punto.x, intraday) : ''}
+              textoY={punto?.serie != null ? fmt(punto.serie) : ''} textoX={punto && hover !== null ? formatPointDateShort(punto.x, intraday) : ''}
               colores={{ linea: c.cursor, fondo: c.gridStrong, texto: c.tooltipLabel }} />
           } />
         </AreaChart>

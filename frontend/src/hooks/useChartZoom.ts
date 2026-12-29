@@ -153,7 +153,8 @@ export function useChartZoom(
     setVentana(previa)
   }
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!v || !extent) return
+    // Una tecla ya consumida (marcadores, Alt+flechas del punto activo) no mueve el zoom (#749).
+    if (e.defaultPrevented || !v || !extent) return
     const paso = (v.to - v.from) * 0.1
     const acciones: Record<string, () => void> = {
       '+': () => zoom(1 / ZOOM_STEP), '=': () => zoom(1 / ZOOM_STEP), '-': () => zoom(ZOOM_STEP),

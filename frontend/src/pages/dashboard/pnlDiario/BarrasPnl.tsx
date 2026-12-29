@@ -8,6 +8,8 @@ import { useChartColors } from '../../../hooks/useChartColors'
 import { useReducedMotion } from '../../../hooks/useReducedMotion'
 import { useTransientFlag } from '../../../hooks/useTransientFlag'
 import { signedMoney } from '../calendar/format'
+import { usePuntoTeclado } from '../../../hooks/usePuntoTeclado'
+import { PistaTeclado, PuntoActivoAnuncio, TablaGrafico } from '../../../components/TablaGrafico'
 
 // Gráfico del periodo del panel P&L diario (#511): una barra por día, semana o
 // mes (verde si gana, roja si pierde) y la línea del acumulado con su propio
@@ -66,9 +68,19 @@ export function BarrasPnl({ barras, agrupacion, currency, oculto, animationKey, 
   const ultimo = barras[barras.length - 1]
   const indice = (s: { activeTooltipIndex?: number } | null) => (typeof s?.activeTooltipIndex === 'number' ? barras[s.activeTooltipIndex] : undefined)
 
+  const teclado = usePuntoTeclado(barras.length)
+  const activa = teclado.indice !== null ? barras[teclado.indice] : null
+  const textoBarra = (b: BarraPnl) => `${tituloBarra(b, agrupacion)}${b.enCurso ? ', en curso' : ''}: P&L ${signedMoney(b.pnl, currency)}, acumulado ${signedMoney(b.acumulado, currency)}`
   return (
-    <div role="img" data-testid="barras-pnl-periodo" className="h-[220px]"
-      aria-label={`P&L por ${nombreAgrupacion(agrupacion)}: ${barras.length} barras; acumulado del periodo ${ultimo ? signedMoney(ultimo.acumulado, currency) : formatMoney(0, currency)}`}>
+    <div role="group" tabIndex={0} data-testid="barras-pnl-periodo"
+      className="relative h-[220px] rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+      aria-label={`P&L por ${nombreAgrupacion(agrupacion)}: ${barras.length} barras; acumulado del periodo ${ultimo ? signedMoney(ultimo.acumulado, currency) : formatMoney(0, currency)}. Alt con las flechas recorre las barras.`}
+      aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
+      onKeyDown={e => { teclado.onKeyDown(e) }} onFocus={teclado.alEnfocar} onBlur={teclado.alPerderFoco}>
+      <PistaTeclado visible={teclado.enfocado} />
+      <PuntoActivoAnuncio texto={activa ? textoBarra(activa) : null} />
+      <TablaGrafico caption={`P&L por ${nombreAgrupacion(agrupacion)}`} columnas={['P&L', 'Acumulado']}
+        filas={barras.map(b => ({ id: b.key, etiqueta: `${tituloBarra(b, agrupacion)}${b.enCurso ? ', en curso' : ''}`, celdas: [signedMoney(b.pnl, currency), signedMoney(b.acumulado, currency)] }))} />
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={barras as BarraPnl[]} margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap="18%"
           onMouseMove={s => onHover?.(agrupacion === 'dia' ? indice(s)?.desde ?? null : null)}
@@ -89,8 +101,9 @@ export function BarrasPnl({ barras, agrupacion, currency, oculto, animationKey, 
             isAnimationActive={!reduceMotion && animating} animationDuration={600} animationEasing="ease-out">
             {barras.map(b => {
               const color = b.pnl >= 0 ? c.up : c.down
+              const marcada = b === activa
               return <Cell key={b.key} fill={color} fillOpacity={b.enCurso ? 0.4 : 0.9}
-                stroke={b.enCurso ? color : 'none'} strokeDasharray={b.enCurso ? '3 2' : undefined} strokeWidth={b.enCurso ? 1.25 : 0} />
+                stroke={marcada ? c.axis : b.enCurso ? color : 'none'} strokeDasharray={b.enCurso && !marcada ? '3 2' : undefined} strokeWidth={marcada ? 2 : b.enCurso ? 1.25 : 0} />
             })}
           </Bar>
           <Line yAxisId="acumulado" type="monotone" dataKey="acumulado" name="Acumulado" stroke={c.brand} strokeWidth={2}

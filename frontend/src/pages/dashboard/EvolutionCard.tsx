@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import type { ControlPunto } from '../../hooks/usePuntoTeclado'
 import { useQuery } from '@tanstack/react-query'
 import { Download, Expand, ImageDown, LineChart, Maximize2, Shrink, Undo2, ZoomIn, ZoomOut } from 'lucide-react'
 import { EvolutionSummary } from './EvolutionSummary'
@@ -110,6 +111,7 @@ function EvolutionCardVista() {
     ? { ventana: ventanaIntradia, set: setVentanaIntradia }
     : ventanaUrl)
   const { v, containerRef, handlers, tramo, arrastrando } = zoom
+  const tecladoPunto = useRef<ControlPunto | null>(null)
   const vf = v?.from ?? 0
   const vt = v?.to ?? 0
   const visibles = useMemo(() => (vt > vf ? rebasarVentana(full, vf, vt) : []), [full, vf, vt])
@@ -305,12 +307,13 @@ function EvolutionCardVista() {
         <ChartFrame loading={active.isLoading} error={active.isError} onRetry={() => void active.refetch()} empty={visibles.length === 0}
           alto={pantalla.activa ? 'h-[calc(100vh-24rem)] min-h-[320px]' : 'h-[320px]'}
           errorText={tab === 'pnl' ? 'No se pudo cargar la rentabilidad.' : 'No se pudo cargar el valor de la cartera.'}>
-          <div ref={containerRef} {...handlers} tabIndex={0} role="img" data-testid="grafico-evolucion"
+          <div ref={containerRef} {...handlers} tabIndex={0} role="group" data-testid="grafico-evolucion"
+            onKeyDown={e => { if (!tecladoPunto.current?.onKeyDown(e)) handlers.onKeyDown(e) }} onFocus={() => tecladoPunto.current?.alEnfocar()} onBlur={e => tecladoPunto.current?.alPerderFoco(e)}
             onKeyDownCapture={e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey && pantalla.disponible) { e.preventDefault(); pantalla.alternar() } }}
-            aria-label={`Evolución ${tab === 'pnl' ? 'del P&L' : 'del valor'}: ${subtitulo}. Usa más y menos para acercar o alejar, las flechas para desplazarte, Retroceso para deshacer y Escape para ver todo.`}
-            aria-keyshortcuts="+ - ArrowLeft ArrowRight Backspace Escape F"
+            aria-label={`Evolución ${tab === 'pnl' ? 'del P&L' : 'del valor'}: ${subtitulo}. Usa más y menos para acercar o alejar, las flechas para desplazarte, Retroceso para deshacer y Escape para ver todo. Alt con las flechas lee el valor de cada punto.`}
+            aria-keyshortcuts="+ - ArrowLeft ArrowRight Backspace Escape F Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
             className={`relative h-full rounded-lg select-none touch-none outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${arrastrando ? 'cursor-grabbing' : 'cursor-crosshair'}`}>
-            <GraficoEvolucion puntos={conRef} modo={modo} currency={currency} intraday={intradia}
+            <GraficoEvolucion tecladoRef={tecladoPunto} puntos={conRef} modo={modo} currency={currency} intraday={intradia}
               animationKey={animationKey} conAportado={conAportado} referencia={sinPreciosRef ? null : referencia} />
             {tramo && (
               <span aria-hidden="true" data-testid="tramo-zoom" className="absolute inset-y-0 bg-brand/15 border-x-2 border-brand/60 pointer-events-none"

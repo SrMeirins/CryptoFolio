@@ -1,3 +1,4 @@
+import { useState, type KeyboardEvent } from 'react'
 import { formatMoney, type Currency } from '../../utils/format'
 import type { FlowBucket } from '../../utils/evolutionSummary'
 import { zonedFormat } from '../../utils/zonedFormat'
@@ -6,7 +7,9 @@ import { zonedFormat } from '../../utils/zonedFormat'
 // - Cada grupo (día, semana o mes según el periodo) tiene una zona de impacto
 //   invisible de 24 px (objetivo mínimo de WCAG 2.2): el punto visible es
 //   pequeño y antes costaba acertar con el ratón.
-// - Se pueden enfocar con Tab; al pasar o enfocar se abre su propio tooltip.
+// - Una sola parada de Tab para todos (tabulación itinerante, #749): dentro se
+//   recorren con las flechas izquierda y derecha, Inicio y Fin; al pasar o
+//   enfocar se abre su propio tooltip.
 // - Con entradas y salidas en el mismo grupo se dibujan dos puntos (verde
 //   arriba, rojo abajo) en vez de compensarlas.
 // - Con `franja` (#510) van en una franja bajo el gráfico, fuera de la curva:
@@ -53,13 +56,36 @@ export function FlowMarkerLayer({ xAxisMap, yAxisMap, offset, width = 0, buckets
   intraday: boolean
   currency: Currency
 }) {
+  const [parada, setParada] = useState<number | null>(null)
   const xScale = xAxisMap ? Object.values(xAxisMap)[0]?.scale : undefined
   const yScale = yAxisMap ? Object.values(yAxisMap)[0]?.scale : undefined
   if (!xScale || !yScale) return null
   // Franja: a media altura del margen inferior, bajo las fechas del eje.
   const yFranja = offset ? offset.top + offset.height + 34 : 0
+  // Marcadores que se dibujan de verdad: solo ellos pueden ser la parada de Tab.
+  const visibles = buckets.filter(b => {
+    const cx = xScale(b.anchor.x)
+    const cy = franja ? yFranja : yScale(b.anchor[yKey])
+    if (!Number.isFinite(cx) || !Number.isFinite(cy)) return false
+    return !(franja && offset && (cx < offset.left - 1 || cx > offset.left + offset.width + 1))
+  })
+  const paradaValida = visibles.some(b => b.start === parada) ? parada : visibles[0]?.start ?? null
+  const mover = (e: KeyboardEvent<SVGCircleElement>) => {
+    const saltos: Record<string, (i: number) => number> = {
+      ArrowLeft: i => i - 1, ArrowRight: i => i + 1, Home: () => 0, End: () => visibles.length - 1,
+    }
+    const calc = saltos[e.key]
+    if (!calc || e.altKey || e.ctrlKey || e.metaKey) return
+    const marcadores = Array.from(e.currentTarget.closest('g.flow-markers')?.querySelectorAll<SVGCircleElement>('circle[data-marcador]') ?? [])
+    const destino = marcadores[Math.max(0, Math.min(marcadores.length - 1, calc(marcadores.indexOf(e.currentTarget))))]
+    if (!destino) return
+    // Consumida: si subiera al contenedor del gráfico, las flechas y Inicio moverían el zoom y se perdería el foco.
+    e.preventDefault()
+    e.stopPropagation()
+    destino.focus()
+  }
   return (
-    <g className="flow-markers">
+    <g className="flow-markers" role="group" aria-label="Depósitos y retiradas. Una sola parada de tabulación: usa las flechas izquierda y derecha para pasar de uno a otro.">
       {franja && offset && (
         <line x1={offset.left} x2={offset.left + offset.width} y1={yFranja} y2={yFranja} stroke={colors.ring} strokeOpacity={0.25} />
       )}
@@ -84,10 +110,11 @@ export function FlowMarkerLayer({ xAxisMap, yAxisMap, offset, width = 0, buckets
               {b.withdrawals >= 0.01 && <circle cx={cx} cy={both ? cy + 4 : cy} r={r} fill={colors.down} stroke={colors.bg} strokeWidth={2} />}
             </>}
             <circle
-              cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" tabIndex={0} role="img"
+              cx={cx} cy={cy} r={HIT_RADIUS} fill="transparent" role="button" data-marcador={b.start}
+              tabIndex={b.start === paradaValida ? 0 : -1} onKeyDown={mover}
               aria-label={describe(b, intraday, currency)}
               className="cursor-pointer focus:outline-hidden"
-              onMouseEnter={activate} onFocus={activate}
+              onMouseEnter={activate} onFocus={() => { setParada(b.start); activate() }}
               onMouseLeave={() => onActivate(null)} onBlur={() => onActivate(null)}
             />
           </g>

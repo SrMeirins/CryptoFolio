@@ -1,4 +1,6 @@
 import { useId, useMemo, useRef } from 'react'
+import { usePuntoTeclado } from '../../hooks/usePuntoTeclado'
+import { PuntoActivoAnuncio, TablaGrafico } from '../../components/TablaGrafico'
 import { useQuery } from '@tanstack/react-query'
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ReferenceDot, ResponsiveContainer, Customized } from 'recharts'
 import { Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
@@ -156,6 +158,7 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
   const keepDays = useMemo(() => operationDays(buys, sales, closedBuys), [buys, sales, closedBuys])
   // Muestreo sobre lo visible: al acercar se ven todos los cierres del tramo.
   const points = useMemo(() => (vt > vf ? samplePoints(puntosEnVentana(full, { from: vf, to: vt }), keepDays) : []), [full, vf, vt, keepDays])
+  const teclado = usePuntoTeclado(points.length)
   const overview = useMemo(() => samplePoints(full, NO_DAYS, 240), [full])
   const stats = useMemo(() => rangeStats(points.filter(p => p.t >= vf && p.t <= vt)), [points, vf, vt])
   const markers = useMemo(
@@ -208,11 +211,12 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
   }
 
   const hasAvg = avgPrice !== null && avgPrice > 0
+  const puntoTeclado = teclado.indice !== null ? points[teclado.indice] ?? null : null
   const stroke = !hasAvg ? 'var(--cf-brand)' : split.stroke === null ? (split.solid === 'up' ? c.up : c.down) : `url(#${id}-stroke)`
   const first = points.find(p => p.t >= v.from) ?? points[0]
   const last = [...points].reverse().find(p => p.t <= v.to) ?? points[points.length - 1]
   const changePct = first.price > 0 ? ((last.price - first.price) / first.price) * 100 : null
-  const label = `Precio de ${asset}, ${textoTramo.toLowerCase()}: de ${formatPrice(first.price, currency)} a ${formatPrice(last.price, currency)}. Usa más y menos para acercar o alejar, las flechas para desplazarte e Inicio para volver a la vista inicial.`
+  const label = `Precio de ${asset}, ${textoTramo.toLowerCase()}: de ${formatPrice(first.price, currency)} a ${formatPrice(last.price, currency)}. Usa más y menos para acercar o alejar, las flechas para desplazarte e Inicio para volver a la vista inicial. Alt con las flechas lee el precio de cada día.`
   const liveVisible = livePriceEur !== undefined && v.to >= extent.to - 43_200_000
   const etiqueta = (m: ChartMarker) => `${MARKER_LABEL[m.kind]} · ${fmtDayYear(m.t)} · ${formatAmount(m.quantity)} a ${formatPrice(m.price, currency)}`
   const margin = {
@@ -232,8 +236,13 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
           </span>
         )}
       </div>
-      <div ref={containerRef} {...handlers} tabIndex={0} role="img" aria-label={label} data-testid="grafico-precio"
+      <div ref={containerRef} {...handlers} tabIndex={0} role="group" aria-label={label} data-testid="grafico-precio"
+        aria-keyshortcuts="+ - ArrowLeft ArrowRight Home Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
+        onKeyDown={e => { if (!teclado.onKeyDown(e)) handlers.onKeyDown(e) }} onFocus={teclado.alEnfocar} onBlur={teclado.alPerderFoco}
         className={`h-64 rounded-lg select-none touch-none outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${arrastrando ? 'cursor-grabbing' : 'cursor-crosshair'}`}>
+        <PuntoActivoAnuncio texto={puntoTeclado ? `${fmtDayYear(puntoTeclado.t)}: ${formatPrice(puntoTeclado.price, currency)}` : null} />
+        <TablaGrafico caption={`Precio de ${asset}, ${textoTramo.toLowerCase()}`} columnas={['Precio']} columnaEtiqueta="Día"
+          filas={points.map(p => ({ id: p.t, etiqueta: fmtDayYear(p.t), celdas: [formatPrice(p.price, currency)] }))} />
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={points} margin={margin}>
             <defs>
@@ -288,6 +297,9 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
               <Customized component={<MarcasBanderas markers={markers} lado={marcas === 'banderas-arriba' ? 'arriba' : 'abajo'}
                 colorCompra={c.up} colorVenta={c.down} resaltadoDia={highlightDay} etiqueta={etiqueta} />} />
             )}
+            {puntoTeclado && (
+              <ReferenceDot x={puntoTeclado.t} y={puntoTeclado.price} r={5} fill={c.brand} stroke="var(--cf-bg-card)" strokeWidth={2} ifOverflow="visible" />
+            )}
             {/* Precio en vivo: el último punto late (sin animación con «reducir movimiento»). */}
             {liveVisible && (
               <ReferenceDot x={last.t} y={last.price} ifOverflow="visible"
@@ -298,7 +310,7 @@ export function AssetPriceChart({ asset, currency, rate, livePriceEur, avgPrice,
       </div>
       <NavegadorPrecio points={overview} extent={extent} v={v} onChange={setVentana} color={c.brand} etiqueta={fmtDayYear} />
       <Leyenda markers={markers} hasAvg={hasAvg} live={liveVisible} marcas={marcas} />
-      <p className="text-[11px] text-fg-subtle">Rueda para acercar o alejar, arrastra para desplazarte y doble clic para volver a la vista inicial.</p>
+      <p className="text-[11px] text-fg-subtle">Rueda para acercar o alejar, arrastra para desplazarte y doble clic para volver a la vista inicial. Con el gráfico enfocado, Alt y las flechas leen el precio de cada día.</p>
     </div>
   )
 }
