@@ -5,7 +5,9 @@
 // tarjeta (lo vigila themeContrast.test.ts). Las líneas de la rejilla (grid,
 // gridStrong, incluida la referencia del cero) son decorativas (WCAG 1.4.11 no
 // las exige): la escala la dan las etiquetas de los ejes y el valor exacto, el
-// tooltip y las tablas, así que se mantienen tenues a propósito.
+// tooltip y las tablas, así que se mantienen tenues a propósito. La línea del cero
+// (EvolucionMensual) no es la única referencia de signo: lo da el color de la barra
+// (ganancia o pérdida), la etiqueta «0» del eje y el tooltip.
 export const CHART_COLOR_VARS = {
   up: '--cf-chart-up',
   down: '--cf-chart-down',

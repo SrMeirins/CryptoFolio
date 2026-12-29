@@ -6,8 +6,9 @@ import { compareYm, type YearMonth } from '../../../utils/pnlCalendar'
 import type { Currency } from '../../../utils/format'
 import { CalendarLegend } from './CalendarLegend'
 import { signedMoney, signedPct } from './format'
+// Bordes decorativos (#747): cada tesela lleva el nombre del mes y su importe, así que su contorno no necesita 3:1.
 
-// Vista anual (#216, rehecha en #512): cabecera con el total del año y su %
+// Bordes decorativos (#747): cada tesela lleva el nombre del mes y su importe, así que su contorno no necesita 3:1.
 // por Dietz modificado; 12 teselas opacas con el importe, el % Dietz del mes y
 // una mini tira de barras de sus días; el mejor y el peor mes señalados con
 // icono y texto; el mes en curso, en vivo. Al pulsar un mes se abre en la
