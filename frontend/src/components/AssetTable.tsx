@@ -1,3 +1,4 @@
+import { useCallbackEstable } from '../hooks/useCallbackEstable'
 import { useState, useMemo, useRef, type ReactNode, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpDown, Download } from 'lucide-react'
@@ -66,9 +67,10 @@ export function AssetTable({ rows, portfolioTotal, compact = false, hideWalletCh
   const tbodyRef = useRef<HTMLTableSectionElement>(null)
   // El simulador de venta es fiscal y trabaja siempre en EUR: recibe el precio
   // en EUR del store en el momento del clic, sea cual sea la moneda mostrada.
-  const simulate = onSimulate
+  // Con identidad fija (#740): las filas memoizadas no se repintan por un cierre nuevo.
+  const simulate = useCallbackEstable(onSimulate
     ? (asset: string, qty: number) => onSimulate(asset, qty, usePricesStore.getState().prices[asset] ?? 0)
-    : undefined
+    : undefined)
   const { data: lockedAmounts = [] } = useQuery({
     queryKey: ['locked-amounts'],
     queryFn: portfolioApi.getLockedAmounts,
@@ -143,11 +145,9 @@ export function AssetTable({ rows, portfolioTotal, compact = false, hideWalletCh
   )
   const defaultOrder = sortKey === 'value' && sortDir === 'desc'
   // El detalle recibe el orden visible de la tabla (#528).
-  const openDetail = useMemo(() => {
-    if (!onOpen) return undefined
-    const order = sorted.filter(r => r.kind === 'crypto').map(r => r.asset)
-    return (asset: string) => onOpen(asset, order)
-  }, [onOpen, sorted])
+  const openDetail = useCallbackEstable(onOpen
+    ? (asset: string) => onOpen(asset, sorted.filter(r => r.kind === 'crypto').map(r => r.asset))
+    : undefined)
   const totals = useMemo(() => tableTotals(rows, prices, portfolioTotal), [rows, prices, portfolioTotal])
 
   // Solo se anima la reordenación provocada por el usuario: orden o conjunto de filas.

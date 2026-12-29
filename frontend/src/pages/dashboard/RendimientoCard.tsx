@@ -20,6 +20,7 @@ import { dayMs } from '../../utils/chartAxes'
 import { RejillaPeriodos } from './rendimiento/RejillaPeriodos'
 import { VistaRiesgo } from './rendimiento/VistaRiesgo'
 import { redondearEur } from '../../utils/redondeo'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Panel Rendimiento (#517), bajo Evolución: dos vistas sobre la misma
 // historia diaria (la caché de Evolución y del P&L diario), con hoy en vivo.
@@ -32,7 +33,7 @@ type Vista = 'periodos' | 'riesgo'
 const PRESETS: readonly RangoPreset[] = ['30d', '90d', '6m', '1a', 'anio', 'todo']
 const DEFECTO: RangoValor = { tipo: 'preset', preset: 'todo' }
 
-export function RendimientoCard() {
+function RendimientoCardVista() {
   const [vista, setVista] = useState<Vista>('periodos')
   const [rango, setRango] = useRangoUrl('rendimiento', PRESETS, DEFECTO)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -88,3 +89,7 @@ export function RendimientoCard() {
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const RendimientoCard = memoPrivacidad(RendimientoCardVista)

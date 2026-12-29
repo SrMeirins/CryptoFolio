@@ -15,6 +15,7 @@ import { PanelHeader, SegmentedControl, Skeleton, panelSurface, SkeletonGroup, F
 import { MapaActividad } from './actividad/MapaActividad'
 import { TiraActividad } from './actividad/TiraActividad'
 import { FilaActividad, type ItemActividad } from './actividad/FilaActividad'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Actividad reciente (#237): línea de tiempo agrupada por día en la zona de la
 // app, con filtros rápidos por tipo; cada operación abre el Historial. Desde
@@ -31,7 +32,7 @@ const FILTERS: Array<{ value: ActivityFilter; label: string }> = [
   { value: 'transfer', label: 'Movimientos' },
 ]
 
-export function RecentActivity() {
+function RecentActivityVista() {
   const currency = useCurrency()
   const [filter, setFilter] = useState<ActivityFilter>('all')
   const [dia, setDia] = useState<string | null>(null)
@@ -142,3 +143,7 @@ export function RecentActivity() {
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const RecentActivity = memoPrivacidad(RecentActivityVista)

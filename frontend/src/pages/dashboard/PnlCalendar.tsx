@@ -25,6 +25,7 @@ import { timezoneLabel } from '../../utils/timezoneLabel'
 import { failure } from '../../utils/queryFailure'
 import { signedMoney, signedPct } from './calendar/format'
 import { redondearEur } from '../../utils/redondeo'
+import { memoPrivacidad } from '../../utils/memoPrivacidad'
 
 // Calendario de ganancias y pérdidas diarias (#167), sobre GET /api/v1/pnl/daily.
 // El día de hoy se recalcula con cada precio en vivo (#213). Desde #216: vista
@@ -44,7 +45,7 @@ const navButton = iconButtonClasses('sm', false, 'disabled:hover:bg-transparent'
 const PRESETS: readonly RangoPreset[] = ['7d', '30d', '90d', '6m', '1a', 'anio', 'todo']
 const DEFECTO: RangoValor = { tipo: 'preset', preset: '30d' }
 
-export function PnlCalendar() {
+function PnlCalendarVista() {
   const today = localToday()
   const current = ymOf(today)
   const [view, setView] = useState<View>('month')
@@ -252,3 +253,7 @@ export function PnlCalendar() {
     </div>
   )
 }
+
+
+// Memoizada (#740): un tick de precios no la repinta; el modo privacidad, sí.
+export const PnlCalendar = memoPrivacidad(PnlCalendarVista)

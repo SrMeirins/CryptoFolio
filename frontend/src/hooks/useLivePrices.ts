@@ -7,11 +7,13 @@ interface LiveMessage {
   payload?: unknown
 }
 
+// Las acciones del almacén se leen con getState(): suscribirse al almacén entero
+// (#740) volvía a pintar App en cada tick y en cada mensaje de estado.
 export function useLivePrices() {
-  const { setPrices, mergePrices, mergeOpen24, setConnected, setFeedStatus } = usePricesStore()
 
   // Carga inicial via REST — instantáneo, sin esperar WebSocket
   useEffect(() => {
+    const { setPrices } = usePricesStore.getState()
     fetch('/api/prices/live')
       .then((r) => r.json())
       .then((data: Record<string, number>) => {
@@ -20,7 +22,7 @@ export function useLivePrices() {
         }
       })
       .catch(() => {/* ignorar, el WS lo cubrirá */})
-  }, [setPrices])
+  }, [])
 
   // WebSocket para actualizaciones continuas. La reconexión, la detección de
   // un socket mudo y la limpieza al desmontar viven en createLiveSocket (#194).
@@ -32,6 +34,7 @@ export function useLivePrices() {
     const wsUrl = import.meta.env.VITE_WS_URL
       || `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${window.location.host}`
 
+    const { mergePrices, mergeOpen24, setConnected, setFeedStatus } = usePricesStore.getState()
     const live = createLiveSocket({
       url: `${wsUrl}/ws/prices`,
       // El WebSocket del navegador cumple SocketLike en ejecución; sus tipos DOM
@@ -55,5 +58,5 @@ export function useLivePrices() {
     })
 
     return () => live.close()
-  }, [mergePrices, mergeOpen24, setConnected, setFeedStatus])
+  }, [])
 }

@@ -16,10 +16,11 @@ import { PnlPill, WeightCell } from './AssetTableCells'
 import { AntiguedadCell, IngresosCell, MaximoCell, ResultadoCell } from './AssetTableMetricCells'
 import { valueIndex, type ColumnDef } from '../utils/portfolioColumns'
 import type { RowMetrics } from '../utils/positionMetrics'
+import { igualesEstructural, memoPrivacidad } from '../utils/memoPrivacidad'
 
 const flashClass = (f: FlashDirection) => (f === 'up' ? 'flash-up' : f === 'down' ? 'flash-down' : '')
 
-export function CryptoRowComponent({ row, columns, showQty = true, metrics, prices, yesterdayPrices, totalPortfolioValue, compact = false, onSimulate, lockedAmounts = [], hideWalletChips = false, onOpen, spark, rowKey }: {
+function CryptoRow({ row, columns, showQty = true, metrics, prices, yesterdayPrices, totalPortfolioValue, compact = false, onSimulate, lockedAmounts = [], hideWalletChips = false, onOpen, spark, rowKey }: {
   row: CryptoRow
   /** Columnas visibles, sin «Activo» ni «Valor» (#527). */
   columns: readonly ColumnDef[]
@@ -292,3 +293,16 @@ export function CryptoRowComponent({ row, columns, showQty = true, metrics, pric
     </>
   )
 }
+
+type CryptoRowProps = Parameters<typeof CryptoRow>[0]
+
+// La fila solo lee el precio de su activo (#740): comparar los mapas enteros la
+// volvería a pintar con cada tick de cualquier otro activo. Fila, métricas y
+// serie se rehacen en cada cálculo, de ahí la igualdad por contenido.
+function filaIgual(a: Readonly<CryptoRowProps>, b: Readonly<CryptoRowProps>): boolean {
+  const asset = a.row.asset
+  if (asset !== b.row.asset || a.prices[asset] !== b.prices[asset] || a.yesterdayPrices[asset] !== b.yesterdayPrices[asset]) return false
+  return igualesEstructural({ ...a, prices: undefined, yesterdayPrices: undefined }, { ...b, prices: undefined, yesterdayPrices: undefined })
+}
+
+export const CryptoRowComponent = memoPrivacidad(CryptoRow, filaIgual)
