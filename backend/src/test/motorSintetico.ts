@@ -119,3 +119,51 @@ export async function volcado(db: Bd, decimales = 9): Promise<string[]> {
   ];
 }
 
+/** Operaciones que el historial base no tiene, en días repartidos por el periodo. */
+export function extras(): Op[] {
+  const inicio = Date.UTC(2023, 0, 1, 9, 0, 0);
+  const ts = (dia: number, h: number, m = 0) => new Date(inicio + dia * 86_400_000 + h * 3_600_000 + m * 60_000);
+  const spot = 'Binance Spot', staking = 'Binance Staking', bitvavo = 'Bitvavo';
+  const ops: Op[] = [];
+  for (let dia = 30; dia < 420; dia += 45) {
+    // Traspaso emparejado de nivel 1: misma cantidad, llega 30 min después; con comisión registrada.
+    ops.push({ tipo: 'WITHDRAW', ts: ts(dia, 8), asset: 'BTC', amount: 0.004, feeAsset: 'BTC', feeAmount: 0.00002, wallet: spot, destino: bitvavo });
+    ops.push({ tipo: 'DEPOSIT_CRYPTO', ts: ts(dia, 8, 30), asset: 'BTC', amount: 0.004, wallet: bitvavo });
+    // Nivel 2: sin comisión registrada y llega un 0,5 % menos (comisión implícita).
+    ops.push({ tipo: 'WITHDRAW', ts: ts(dia + 1, 9), asset: 'ETH', amount: 0.05, wallet: spot, destino: bitvavo });
+    ops.push({ tipo: 'DEPOSIT_CRYPTO', ts: ts(dia + 1, 11), asset: 'ETH', amount: 0.04975, wallet: bitvavo });
+    // Nivel 0: mismo hash, llega menos de lo que sale y la salida no tiene lotes suficientes la primera vez.
+    const hash = `${'a'.repeat(60)}${String(dia).padStart(4, '0')}`;
+    ops.push({ tipo: 'WITHDRAW', ts: ts(dia + 2, 10), asset: 'SOL', amount: dia === 30 ? 50 : 0.2, wallet: staking, destino: bitvavo, hash });
+    ops.push({ tipo: 'DEPOSIT_CRYPTO', ts: ts(dia + 2, 10, 20), asset: 'SOL', amount: dia === 30 ? 49.5 : 0.198, wallet: bitvavo, hash });
+    // Comisión en lo vendido mayor que lo cobrado (#704).
+    ops.push({ tipo: 'SELL', ts: ts(dia + 3, 12), asset: 'ETH', amount: 0.001, costAsset: 'EUR', costAmount: 0.5, feeAsset: 'ETH', feeAmount: 0.002, wallet: spot });
+    // Compra y venta con EUR registradas como *_FIAT, y venta de EUR por cripto con comisión en BNB.
+    ops.push({ tipo: 'BUY_FIAT', ts: ts(dia + 4, 13), asset: 'BTC', amount: 0.003, costAsset: 'EUR', costAmount: 90, feeAsset: 'EUR', feeAmount: 0.5, wallet: spot });
+    ops.push({ tipo: 'SELL_FIAT', ts: ts(dia + 5, 14), asset: 'BTC', amount: 0.001, costAsset: 'EUR', costAmount: 31, wallet: spot });
+    ops.push({ tipo: 'SELL_FIAT', ts: ts(dia + 6, 15), asset: 'EUR', amount: 120, costAsset: 'SOL', costAmount: 2.4, feeAsset: 'BNB', feeAmount: 0.001, wallet: spot });
+    // Comisión ya incluida en lo pagado, en cripto (USDT).
+    ops.push({ tipo: 'BUY', ts: ts(dia + 7, 16), asset: 'ETH', amount: 0.05, costAsset: 'USDT', costAmount: 100, incluidaAsset: 'USDT', incluidaAmount: 0.1, wallet: spot });
+  }
+  return ops;
+}
+
+/** Guarda en la caché de la BD los precios de una de cada tres operaciones, con otro valor que la fórmula. */
+export async function precargarCache(db: Bd, ops: Op[]): Promise<void> {
+  await db.query('DELETE FROM price_cache');
+  await db.query('DELETE FROM price_momento');
+  for (let i = 0; i < ops.length; i += 3) {
+    const o = ops[i];
+    for (const a of [o.asset, o.costAsset, o.feeAsset].filter((x): x is string => !!x && x !== 'EUR')) {
+      await db.query(
+        `INSERT INTO price_cache (asset, price_eur, price_date, source) VALUES ($1, $2, $3, 'binance') ON CONFLICT DO NOTHING`,
+        // Uno de cada 7, el centinela «sin precio».
+        [a, i % 7 === 0 ? -1 : 37 + (i % 11), o.ts.toISOString().slice(0, 10)]);
+      if (i % 2 === 0) {
+        await db.query(
+          `INSERT INTO price_momento (asset, momento, price_eur, fuente) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+          [a, new Date(Math.floor(o.ts.getTime() / 60_000) * 60_000), 41 + (i % 13), i % 4 === 0 ? '1m' : '1h']);
+      }
+    }
+  }
+}
