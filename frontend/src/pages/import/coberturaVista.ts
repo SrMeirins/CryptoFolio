@@ -64,11 +64,12 @@ export function textoEncaje(c: CambioEncaje): string {
 /** Estado de las retiradas complementarias de Binance (#548), en lenguaje claro; null si no hay nada que decir. */
 export function textoRetiradas(r: CoberturaRetiradas | null | undefined): { ok: boolean; texto: string } | null {
   if (!r) return null
-  const retiros = `${r.retiros} ${r.retiros === 1 ? 'retiro' : 'retiros'}`
+  const uno = r.retiros === 1
+  const retiros = `${r.retiros} ${uno ? 'retiro' : 'retiros'}`
   switch (r.estado) {
-    case 'completa': return { ok: true, texto: `Retiradas de Binance importadas: cubren tus ${retiros}.` }
+    case 'completa': return { ok: true, texto: `Retiradas de Binance importadas: cubren ${uno ? 'tu' : 'tus'} ${retiros}.` }
     case 'parcial': return { ok: false, texto: `Retiradas de Binance incompletas: ${r.sinCubrir} de ${retiros} quedan fuera de los historiales importados.` }
-    case 'falta': return { ok: false, texto: `Faltan las retiradas de Binance: sin su historial, a tus ${retiros} pueden faltarles dirección, red y hash. Impórtalo en este paso.` }
+    case 'falta': return { ok: false, texto: `Faltan las retiradas de Binance: sin su historial, ${uno ? 'a tu retiro puede faltarle' : `a tus ${retiros} pueden faltarles`} dirección, red y hash. Impórtalo en este paso.` }
   }
 }
 
@@ -94,6 +95,16 @@ export function etiquetaMes(mes: string): string {
   const [a, m] = mes.split('-').map(Number)
   const corto = new Date(Date.UTC(a, m - 1, 1)).toLocaleDateString('es-ES', { month: 'short', timeZone: 'UTC' }).replace('.', '')
   return `${corto} ${a}`
+}
+
+/** Meses «YYYY-MM» en lenguaje claro: «oct, nov y dic 2026»; de cuatro en adelante, «de oct 2026 a mar 2027». */
+export function textoRangoMeses(meses: readonly string[]): string {
+  if (meses.length === 0) return ''
+  if (meses.length > 3) return `de ${etiquetaMes(meses[0])} a ${etiquetaMes(meses[meses.length - 1])}`
+  const mismoAnio = meses.every(m => m.slice(0, 4) === meses[0].slice(0, 4))
+  const nombres = mismoAnio ? meses.map(m => etiquetaMes(m).split(' ')[0]) : meses.map(etiquetaMes)
+  const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+  return mismoAnio ? `${lista} ${meses[0].slice(0, 4)}` : lista
 }
 
 /** Resumen de meses: «14 meses con actividad, sin ella: mar 2026, abr 2026» (hasta 3; si hay más, solo el recuento). */

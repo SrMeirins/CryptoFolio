@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avisoReimportar, fechasParaCopiar, marcasAnio, mesesSinActividad, rangoExportar, segmento, textoEncaje, textoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
+import { avisoReimportar, fechasParaCopiar, marcasAnio, mesesSinActividad, rangoExportar, segmento, textoEncaje, textoMeses, textoRangoMeses, textoRetiradas, textoUltimaImportacion } from './coberturaVista'
 
 // Cobertura temporal (#328). Datos sintéticos.
 describe('coberturaVista', () => {
@@ -33,6 +33,9 @@ describe('coberturaVista', () => {
     expect(textoRetiradas(null)).toBeNull()
     expect(textoRetiradas({ estado: 'completa', retiros: 1, sinCubrir: 0, importaciones: [] })).toMatchObject({ ok: true })
     expect(textoRetiradas({ estado: 'falta', retiros: 3, sinCubrir: 3, importaciones: [] })).toMatchObject({ ok: false, texto: expect.stringContaining('Faltan las retiradas de Binance') })
+    expect(textoRetiradas({ estado: 'falta', retiros: 1, sinCubrir: 1, importaciones: [] })?.texto).toContain('a tu retiro puede faltarle dirección')
+    expect(textoRetiradas({ estado: 'falta', retiros: 3, sinCubrir: 3, importaciones: [] })?.texto).toContain('a tus 3 retiros pueden faltarles dirección')
+    expect(textoRetiradas({ estado: 'completa', retiros: 1, sinCubrir: 0, importaciones: [] })?.texto).toContain('cubren tu 1 retiro.')
     expect(textoRetiradas({ estado: 'parcial', retiros: 4, sinCubrir: 1, importaciones: [] })?.texto).toContain('1 de 4 retiros')
   })
 })
@@ -63,5 +66,14 @@ describe('cobertura enriquecida (#549)', () => {
   it('muestra la fecha de la última importación', () => {
     expect(textoUltimaImportacion('2026-10-03T08:00:00Z')).toContain('2026')
     expect(textoUltimaImportacion(undefined)).toBeNull()
+  })
+})
+
+describe('textoRangoMeses (#726)', () => {
+  it('nombra los meses de un tramo', () => {
+    expect(textoRangoMeses(['2026-10'])).toBe('oct 2026')
+    expect(textoRangoMeses(['2026-10', '2026-11', '2026-12'])).toBe('oct, nov y dic 2026')
+    expect(textoRangoMeses(['2026-12', '2027-01'])).toBe('dic 2026 y ene 2027')
+    expect(textoRangoMeses(['2026-11', '2026-12', '2027-01', '2027-02'])).toBe('de nov 2026 a feb 2027')
   })
 })

@@ -4,7 +4,7 @@ import { avisoReimportar, finEscala } from './coberturaVista'
 // Cobertura por meses (#549): una rejilla de años por 12 meses que se lee de un
 // vistazo, y un estado resumido por exchange. Lógica pura; fechas «YYYY-MM-DD» UTC.
 
-/** actividad: hay operaciones; cubierto: dentro de lo importado, sin operaciones; falta: hay que importar; nuevo: lo aportan los archivos en revisión; fuera: antes del primer dato o después del último. */
+/** actividad: hay operaciones; cubierto: dentro de lo importado, sin operaciones; falta: hay que importar (un hueco o el pendiente sin revisar toca el mes, tenga o no operaciones); nuevo: lo aportan los archivos en revisión; fuera: antes del primer dato o después del último. */
 export type EstadoMes = 'actividad' | 'cubierto' | 'falta' | 'nuevo' | 'fuera'
 
 export interface CeldaMes { mes: string; estado: EstadoMes }
@@ -26,8 +26,8 @@ export function rejillaMeses(c: CoberturaExchange): FilaAnio[] {
       const mes = `${a}-${String(m).padStart(2, '0')}`
       let estado: EstadoMes
       if (mes < primero || mes > ultimo) estado = 'fuera'
-      else if (conActividad.has(mes)) estado = nuevos.some(i => solapa(i.desde, i.hasta, mes)) && !antiguos.some(i => solapa(i.desde, i.hasta, mes)) ? 'nuevo' : 'actividad'
       else if (faltas.some(h => solapa(h.desde, h.hasta, mes))) estado = 'falta'
+      else if (conActividad.has(mes)) estado = nuevos.some(i => solapa(i.desde, i.hasta, mes)) && !antiguos.some(i => solapa(i.desde, i.hasta, mes)) ? 'nuevo' : 'actividad'
       else estado = 'cubierto'
       celdas.push({ mes, estado })
     }
@@ -36,30 +36,25 @@ export function rejillaMeses(c: CoberturaExchange): FilaAnio[] {
   return filas
 }
 
+/** Meses por importar que cubre un hueco o el pendiente (casillas «falta» de la rejilla que toca). */
+export function mesesDeTramo(c: CoberturaExchange, h: { desde: string; hasta: string }): string[] {
+  return rejillaMeses(c).flatMap(f => f.celdas).filter(x => x.estado === 'falta' && solapa(h.desde, h.hasta, x.mes)).map(x => x.mes)
+}
+
 export type TipoEstado = 'al_dia' | 'faltan' | 'reimportar'
 export interface EstadoExchange { tipo: TipoEstado; texto: string; mesesFalta: number }
 
-/** Estado de un vistazo: meses que faltan, si conviene reimportar o al día. */
-/** Meses que toca algún hueco o el pendiente sin revisar, aunque el mes tenga operaciones a medias. */
+/** Meses por importar: las casillas «falta» de la rejilla (#726). Una sola definición para la insignia, la rejilla y «Qué falta»: un mes con operaciones también cuenta si un hueco o el pendiente lo toca (p. ej. el mes de la última operación). */
 export function mesesPorImportar(c: CoberturaExchange): number {
-  const meses = new Set<string>()
-  for (const h of [...c.huecos, ...(c.pendiente ? [c.pendiente] : [])]) {
-    if (h.revisionId) continue
-    let [a, m] = h.desde.slice(0, 7).split('-').map(Number)
-    const fin = h.hasta.slice(0, 7)
-    for (;;) {
-      const clave = `${a}-${String(m).padStart(2, '0')}`
-      if (clave > fin) break
-      meses.add(clave)
-      if (++m > 12) { m = 1; a++ }
-    }
-  }
-  return meses.size
+  return rejillaMeses(c).reduce((n, f) => n + f.celdas.filter(x => x.estado === 'falta').length, 0)
 }
+
+/** Estado de un vistazo: meses que faltan, si conviene reimportar o al día. */
+export const textoMesesPorImportar = (n: number) => `${n} ${n === 1 ? 'mes' : 'meses'}`
 
 export function estadoExchange(c: CoberturaExchange, ahora: Date = new Date()): EstadoExchange {
   const mesesFalta = mesesPorImportar(c)
-  if (mesesFalta > 0) return { tipo: 'faltan', texto: `Faltan ${mesesFalta} ${mesesFalta === 1 ? 'mes' : 'meses'}`, mesesFalta }
+  if (mesesFalta > 0) return { tipo: 'faltan', texto: `Faltan ${textoMesesPorImportar(mesesFalta)}`, mesesFalta }
   if (avisoReimportar(c.ultimaImportacion, ahora)) return { tipo: 'reimportar', texto: 'Reimportar', mesesFalta }
   return { tipo: 'al_dia', texto: 'Al día', mesesFalta }
 }
